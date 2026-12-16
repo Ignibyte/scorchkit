@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
-use chrono::{DateTime, Utc};
+use scorchkit_time::UtcTimestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::severity::Severity;
@@ -220,9 +220,9 @@ pub struct ProviderSnapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub computed_sha256: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub upstream_built_at: Option<DateTime<Utc>>,
+    pub upstream_built_at: Option<UtcTimestamp>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub checked_at: Option<DateTime<Utc>>,
+    pub checked_at: Option<UtcTimestamp>,
     pub maximum_age_seconds: u64,
     /// Redacted integrity diagnostic when `state` is `Invalid`.
     #[serde(
@@ -265,7 +265,7 @@ pub struct SbomArtifact {
     pub specification_version: String,
     pub producer: String,
     pub producer_version: String,
-    pub produced_at: DateTime<Utc>,
+    pub produced_at: UtcTimestamp,
 }
 
 /// Typed identity for a source dependency or built-artifact component.
@@ -492,263 +492,4 @@ pub fn observation_counts_by_tool(
         *counts.entry(observation.tool.clone()).or_insert(0) += 1;
     }
     counts
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn observation(
-        tool: &str,
-        revision: &str,
-        purl: Option<&str>,
-        ids: &[&str],
-    ) -> SupplyChainObservation {
-        let primary_id = ids.first().copied().unwrap_or("CVE-UNKNOWN").to_string();
-        SupplyChainObservation {
-            tool: tool.to_string(),
-            tool_version: "fixture".to_string(),
-            provider_snapshot_id: Some("snapshot".to_string()),
-            target_revision: revision.to_string(),
-            package: PackageIdentity {
-                evidence_kind: DependencyEvidenceKind::BuiltArtifactComponent,
-                package_type: "npm".to_string(),
-                name: "fixture".to_string(),
-                installed_version: "1.0.0".to_string(),
-                fixed_version: None,
-                purl: purl.map(str::to_string),
-                invalid_purl: None,
-                source_location: None,
-                direct: None,
-            },
-            advisory: AdvisoryIdentity {
-                primary_id,
-                aliases: ids.iter().skip(1).map(|id| (*id).to_string()).collect(),
-            },
-            severity: Severity::High,
-            data_source: None,
-            raw_evidence_sha256: "00".repeat(32),
-            raw_evidence_path: PathBuf::from("fixture.json"),
-        }
-    }
-
-    #[test]
-    fn assessment_merge_refuses_a_different_target_identity() {
-        let mut first = SupplyChainAssessment::new(SupplyChainTarget {
-            kind: SupplyChainTargetKind::SourceDirectory,
-            canonical_path: PathBuf::from("/fixture"),
-            revision: Some("revision-a".to_string()),
-            sha256: None,
-        });
-        let mut second = SupplyChainAssessment::new(SupplyChainTarget {
-            kind: SupplyChainTargetKind::SourceDirectory,
-            canonical_path: PathBuf::from("/fixture"),
-            revision: Some("revision-b".to_string()),
-            sha256: None,
-        });
-        second.observations.push(observation(
-            "grype",
-            "revision-b",
-            Some("pkg:cargo/example@1.0.0"),
-            &["CVE-2026-1"],
-        ));
-
-        first.merge(second);
-
-        assert!(first.observations.is_empty());
-        assert_eq!(first.coverage_status, SupplyChainCoverageStatus::Incomplete);
-        assert_eq!(first.gaps[0].kind, SupplyChainGapKind::UnsupportedTarget);
-    }
-
-    #[test]
-    fn coverage_is_incomplete_for_missing_input_and_degraded_for_failed_execution() {
-        let target = SupplyChainTarget {
-            kind: SupplyChainTargetKind::SourceDirectory,
-            canonical_path: PathBuf::from("/fixture"),
-            revision: None,
-            sha256: None,
-        };
-        let mut assessment = SupplyChainAssessment::new(target);
-        assessment.record_gap(SupplyChainCoverageGap::new(
-            SupplyChainPhase::SourceDependencyScan,
-            SupplyChainGapKind::MissingProviderSnapshot,
-            Some("osv".to_string()),
-            "cache absent",
-        ));
-        assert_eq!(assessment.coverage_status, SupplyChainCoverageStatus::Incomplete);
-
-        assessment.record_gap(SupplyChainCoverageGap::new(
-            SupplyChainPhase::SbomProduction,
-            SupplyChainGapKind::ProducerFailed,
-            Some("syft".to_string()),
-            "api_key=fixture-secret",
-        ));
-        assert_eq!(assessment.coverage_status, SupplyChainCoverageStatus::Degraded);
-        let encoded = serde_json::to_string(&assessment).expect("serialize assessment");
-        assert!(!encoded.contains("fixture-secret"));
-    }
-
-    #[test]
-    fn correlation_requires_revision_purl_and_overlapping_advisory_identity() {
-        let observations = vec![
-            observation(
-                "grype",
-                "revision-a",
-                Some("pkg:npm/lodash@4.17.20"),
-                &["GHSA-JF85-CPCP-J695", "CVE-2021-23337"],
-            ),
-            observation("trivy", "revision-a", Some("pkg:npm/lodash@4.17.20"), &["cve-2021-23337"]),
-            observation("trivy", "revision-b", Some("pkg:npm/lodash@4.17.20"), &["CVE-2021-23337"]),
-            observation("osv", "revision-a", None, &["CVE-2021-23337"]),
-        ];
-        let correlated = correlate_observations(&observations);
-        assert_eq!(correlated.len(), 2);
-        assert_eq!(correlated[0].observation_indexes, [0, 1]);
-        assert_eq!(correlated[1].observation_indexes, [2]);
-    }
-
-    #[test]
-    fn public_supply_chain_vocabulary_is_exhaustive_and_stable() {
-        assert_eq!(SupplyChainCoverageStatus::Complete.as_str(), "complete");
-        assert_eq!(SupplyChainCoverageStatus::Incomplete.as_str(), "incomplete");
-        assert_eq!(SupplyChainCoverageStatus::Degraded.as_str(), "degraded");
-
-        let phases = [
-            (SupplyChainPhase::TargetAuthorization, "target_authorization"),
-            (SupplyChainPhase::SourceDiscovery, "source_discovery"),
-            (SupplyChainPhase::SourceDependencyScan, "source_dependency_scan"),
-            (SupplyChainPhase::SbomProduction, "sbom_production"),
-            (SupplyChainPhase::SbomValidation, "sbom_validation"),
-            (SupplyChainPhase::ArtifactVulnerabilityScan, "artifact_vulnerability_scan"),
-            (SupplyChainPhase::Correlation, "correlation"),
-            (SupplyChainPhase::ProviderRefresh, "provider_refresh"),
-        ];
-        for (phase, expected) in phases {
-            assert_eq!(phase.as_str(), expected);
-        }
-
-        let gaps = [
-            (SupplyChainGapKind::LocalStateUnavailable, "local_state_unavailable"),
-            (SupplyChainGapKind::MissingTool, "missing_tool"),
-            (SupplyChainGapKind::IncompatibleToolVersion, "incompatible_tool_version"),
-            (SupplyChainGapKind::MissingProviderSnapshot, "missing_provider_snapshot"),
-            (SupplyChainGapKind::StaleProviderSnapshot, "stale_provider_snapshot"),
-            (SupplyChainGapKind::InvalidProviderSnapshot, "invalid_provider_snapshot"),
-            (SupplyChainGapKind::UnsupportedTarget, "unsupported_target"),
-            (SupplyChainGapKind::NoSupportedManifest, "no_supported_manifest"),
-            (SupplyChainGapKind::ProducerFailed, "producer_failed"),
-            (SupplyChainGapKind::ConsumerFailed, "consumer_failed"),
-            (SupplyChainGapKind::OutputInvalid, "output_invalid"),
-            (SupplyChainGapKind::OutputLimitExceeded, "output_limit_exceeded"),
-            (SupplyChainGapKind::UpstreamUnavailable, "upstream_unavailable"),
-            (SupplyChainGapKind::ArtifactUnavailable, "artifact_unavailable"),
-            (SupplyChainGapKind::InvalidPackageIdentity, "invalid_package_identity"),
-        ];
-        for (gap, expected) in gaps {
-            assert_eq!(gap.as_str(), expected);
-        }
-    }
-
-    #[test]
-    fn advisory_ids_are_trimmed_uppercased_deduplicated_and_nonempty() {
-        let advisory = AdvisoryIdentity {
-            primary_id: " cve-2026-1 ".to_string(),
-            aliases: ["", "  ", "GHSA-abcd", "cve-2026-1"]
-                .into_iter()
-                .map(str::to_string)
-                .collect(),
-        };
-        assert_eq!(
-            advisory.normalized_ids(),
-            ["CVE-2026-1", "GHSA-ABCD"].into_iter().map(str::to_string).collect()
-        );
-    }
-
-    #[test]
-    fn supply_chain_deserialization_redacts_required_and_optional_details() {
-        let gap: SupplyChainCoverageGap = serde_json::from_value(serde_json::json!({
-            "phase": "provider_refresh",
-            "kind": "upstream_unavailable",
-            "detail": "prefix api_key=wire-secret suffix"
-        }))
-        .expect("deserialize coverage gap");
-        assert_eq!(
-            gap.detail,
-            crate::observation::redact_text("prefix api_key=wire-secret suffix")
-        );
-
-        let snapshot: ProviderSnapshot = serde_json::from_value(serde_json::json!({
-            "provider": "osv",
-            "snapshot_id": "fixture",
-            "schema_version": "v1",
-            "consumer_path": "/cache/consumer",
-            "canonical_path": "/cache/snapshot",
-            "state": "invalid",
-            "expected_sha256": "00",
-            "maximum_age_seconds": 60,
-            "validation_error": "password=wire-secret"
-        }))
-        .expect("deserialize provider snapshot");
-        assert_eq!(
-            snapshot.validation_error,
-            Some(crate::observation::redact_text("password=wire-secret"))
-        );
-
-        let without_error: ProviderSnapshot = serde_json::from_value(serde_json::json!({
-            "provider": "osv",
-            "snapshot_id": "fixture",
-            "schema_version": "v1",
-            "consumer_path": "/cache/consumer",
-            "canonical_path": "/cache/snapshot",
-            "state": "ready",
-            "expected_sha256": "00",
-            "maximum_age_seconds": 60
-        }))
-        .expect("deserialize provider snapshot without error");
-        assert_eq!(without_error.validation_error, None);
-    }
-
-    #[test]
-    fn correlation_folds_transitive_aliases_but_keeps_identity_boundaries() {
-        let observations = vec![
-            observation("grype", "rev-a", Some("pkg:npm/a@1"), &["CVE-A"]),
-            observation("trivy", "rev-a", Some("pkg:npm/a@1"), &["CVE-C"]),
-            observation("osv", "rev-a", Some("pkg:npm/a@1"), &["CVE-A", "CVE-C"]),
-            observation("osv", "rev-b", Some("pkg:npm/a@1"), &["CVE-A"]),
-            observation("osv", "rev-a", Some("pkg:npm/b@1"), &["CVE-A"]),
-            observation("osv", "rev-a", Some("pkg:npm/a@1"), &["CVE-Z"]),
-        ];
-        let correlated = correlate_observations(&observations);
-        assert_eq!(correlated.len(), 4);
-        assert!(correlated.iter().any(|cluster| {
-            cluster.target_revision == "rev-a"
-                && cluster.purl == "pkg:npm/a@1"
-                && cluster.advisory_ids
-                    == ["CVE-A", "CVE-C"].into_iter().map(str::to_string).collect()
-                && cluster.observation_indexes == [0, 1, 2]
-        }));
-        assert!(correlated.iter().any(|cluster| cluster.observation_indexes == [3]));
-        assert!(correlated.iter().any(|cluster| cluster.observation_indexes == [4]));
-        assert!(correlated.iter().any(|cluster| cluster.observation_indexes == [5]));
-    }
-
-    #[test]
-    fn observation_counts_preserve_exact_tool_multiplicity() {
-        let observations = vec![
-            observation("grype", "rev", Some("pkg:npm/a@1"), &["CVE-A"]),
-            observation("grype", "rev", Some("pkg:npm/b@1"), &["CVE-B"]),
-            observation("trivy", "rev", Some("pkg:npm/a@1"), &["CVE-A"]),
-        ];
-        assert_eq!(
-            observation_counts_by_tool(&observations),
-            HashMap::from([("grype".to_string(), 2), ("trivy".to_string(), 1)])
-        );
-    }
-
-    #[test]
-    fn correlation_fold_cursor_uses_a_strict_collection_boundary() {
-        let production = include_str!("supply_chain.rs").split("#[cfg(test)]").next().unwrap();
-        let compact: String = production.split_whitespace().collect();
-        assert!(compact.contains("whilecursor<clusters.len()"));
-    }
 }

@@ -14,12 +14,12 @@ pub fn print_diff(baseline: &ScanResult, current: &ScanResult) {
     println!(
         "  Baseline: {} ({})",
         escape_terminal_text(&baseline.scan_id).dimmed(),
-        baseline.started_at.format("%Y-%m-%d %H:%M")
+        super::report_minute(baseline.started_at)
     );
     println!(
         "  Current:  {} ({})",
         escape_terminal_text(&current.scan_id).dimmed(),
-        current.started_at.format("%Y-%m-%d %H:%M")
+        super::report_minute(current.started_at)
     );
     println!();
 

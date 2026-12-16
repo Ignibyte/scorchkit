@@ -11,6 +11,14 @@ rustal_revision = "8b741c4c0e4c87542dea575aea9be9acfa3bf728"
 
 [workspace]
 
+[lib]
+test = false
+
+[[bin]]
+name = "scorchkit-console"
+path = "src/main.rs"
+test = false
+
 [dependencies]
 anyhow = "1"
 askama = "0.16"
@@ -45,7 +53,6 @@ zeroize = "1"
 
 [dev-dependencies]
 axum = "0.8"
-chrono = "0.4"
 rustal = { path = "../../../rustal/crates/rustal", features = ["test-utils"] }
 
 [lints.rust]

@@ -704,6 +704,11 @@ fn signature_and_publisher_tampering_fail_closed() -> Result<(), Box<dyn std::er
 #[test]
 fn catalog_validity_checks_order_start_and_end_as_independent_boundaries(
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let malformed = inspect_error_after(|fixture| {
+        fixture.payload.valid_from = "2020-01-01T00:00:00+0000".to_string();
+        Ok(())
+    })?;
+    assert!(malformed.contains("validity timestamp is invalid"), "{malformed}");
     let reversed = inspect_error_after(|fixture| {
         fixture.payload.valid_from = "2099-01-01T00:00:00Z".to_string();
         fixture.payload.valid_until = "2020-01-01T00:00:00Z".to_string();
@@ -814,3 +819,6 @@ fn catalog_cli_propagates_lifecycle_errors_instead_of_reporting_success(
     Command::cargo_bin("scorchkit")?.args(["catalog", "status"]).assert().failure();
     Ok(())
 }
+
+#[path = "extension_catalog/cli.rs"]
+mod cli;

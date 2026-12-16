@@ -4,7 +4,23 @@ All notable changes to ScorchKit will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **[Managed inventory review](docs/guide/managed-review.md) (TICKET-037)** —
+  Open a named review, count retained package entries, cite the result and
+  resume after restart. Use the dedicated MCP session or authenticated team
+  API. Read the decision in JSON, plain text or a local HTML timeline. Team
+  deployments need migration 015. Syft and Trivy hints cover imports only.
+- **Investigation ledger (TICKET-036)** — Record goals, questions, decisions,
+  evidence references and coverage gaps. Reopen a saved review and verify the
+  task bound to its revision. A proposed step grants no permission to act.
+- **Integration coverage** — Exercise saved reviews, reports, offline provider
+  updates, recovery and module outcomes through public interfaces.
+
+
 ### Changed
+- Infrastructure and cloud reviews now report incomplete work when a required
+  tool is missing and degraded results when a module fails. Stored errors and
+  events use redacted text. Both lockfiles now use serde_json 1.0.157.
 - **Bounded mutation survivor repair (TICKET-025 / SK-047)** — Stopped the remaining scheduled
   broad shards at the repository owner's direction and preserved two complete shards plus one
   partial shard as incomplete discovery evidence. Added fail-closed exact-name mutation selection,

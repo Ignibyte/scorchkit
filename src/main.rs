@@ -27,13 +27,25 @@ async fn main() {
         _ => "trace",
     };
 
-    tracing_subscriber::fmt()
+    let subscriber = tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(filter)),
         )
-        .with_target(false)
-        .init();
+        .with_target(false);
+    #[cfg(feature = "team")]
+    let review_output = matches!(cli.command, scorchkit::cli::args::Commands::Review { .. });
+    #[cfg(not(feature = "team"))]
+    let review_output = false;
+    #[cfg(feature = "mcp")]
+    let stdio = matches!(cli.command, scorchkit::cli::args::Commands::Serve { remote: false });
+    #[cfg(not(feature = "mcp"))]
+    let stdio = false;
+    if stdio || review_output {
+        subscriber.with_writer(std::io::stderr).init();
+    } else {
+        subscriber.init();
+    }
 
     if let Err(e) = Box::pin(runner::execute(cli)).await {
         eprintln!("error: {}", scorchkit::report::terminal::escape_terminal_text(&e.to_string()));

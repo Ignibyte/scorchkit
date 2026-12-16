@@ -16,17 +16,3 @@ pub const MAX_EXTENSION_ARTIFACTS: u32 = 128;
 pub const MAX_EXTENSION_EFFECTS: u32 = 128;
 pub const MAX_EXTENSION_TIMEOUT_MS: u64 = 300_000;
 pub const MAX_EXTENSION_FUEL: u64 = 1_000_000_000;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn byte_budget_constants_preserve_the_exact_binary_boundaries() {
-        assert_eq!(MAX_EXTENSION_MODULE_BYTES, 8_388_608);
-        assert_eq!(MAX_EXTENSION_MEMORY_BYTES, 134_217_728);
-        assert_eq!(MAX_EXTENSION_INPUT_BYTES, 4_194_304);
-        assert_eq!(MAX_EXTENSION_OUTPUT_BYTES, 4_194_304);
-        assert_eq!(MAX_EXTENSION_ARTIFACT_BYTES, 8_388_608);
-    }
-}

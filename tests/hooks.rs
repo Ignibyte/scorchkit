@@ -62,3 +62,7 @@ fn test_hook_config_default() {
     assert!(config.fail_open);
     assert!(config.is_empty());
 }
+
+#[cfg(unix)]
+#[path = "hooks/processed_review.rs"]
+mod processed_review;

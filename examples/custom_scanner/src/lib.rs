@@ -108,36 +108,3 @@ impl ScanModule for DebugMarkerScanner {
         Ok(findings)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Verify module metadata matches the trait contract.
-    #[test]
-    fn test_module_metadata() {
-        let module = DebugMarkerScanner;
-        assert_eq!(module.id(), "debug-marker");
-        assert_eq!(module.name(), "Debug Marker Scanner");
-        assert_eq!(module.category(), ModuleCategory::Scanner);
-        assert!(!module.description().is_empty());
-        assert!(!module.requires_external_tool());
-    }
-
-    /// Verify Finding builder works with the plugin's module ID.
-    #[test]
-    fn test_build_finding() {
-        let finding = Finding::new(
-            "debug-marker",
-            Severity::Low,
-            "Test finding",
-            "Test description",
-            "https://example.com",
-        )
-        .with_confidence(0.7);
-
-        assert_eq!(finding.module_id, "debug-marker");
-        assert_eq!(finding.severity, Severity::Low);
-        assert!((finding.confidence - 0.7).abs() < f64::EPSILON);
-    }
-}

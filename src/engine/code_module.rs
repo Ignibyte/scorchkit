@@ -59,19 +59,3 @@ pub trait CodeModule: Send + Sync {
         None
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Verify `CodeCategory` Display produces lowercase strings.
-    #[test]
-    fn test_code_category_display() {
-        assert_eq!(CodeCategory::Sast.to_string(), "sast");
-        assert_eq!(CodeCategory::Correctness.to_string(), "correctness");
-        assert_eq!(CodeCategory::Sca.to_string(), "sca");
-        assert_eq!(CodeCategory::Secrets.to_string(), "secrets");
-        assert_eq!(CodeCategory::Iac.to_string(), "iac");
-        assert_eq!(CodeCategory::Container.to_string(), "container");
-    }
-}

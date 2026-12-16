@@ -10,6 +10,8 @@ pub mod instructions;
 pub mod prompts;
 pub mod remote;
 pub mod resources;
+#[cfg(feature = "team")]
+pub(crate) mod review;
 pub mod server;
 pub mod tools;
 pub mod types;

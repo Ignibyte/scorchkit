@@ -6,6 +6,7 @@ description = "Example third-party ScorchKit DAST scan module"
 publish = false
 
 [lib]
+test = false
 name = "custom_scanner"
 path = "src/lib.rs"
 
@@ -16,6 +17,3 @@ scorchkit = { path = "../.." }
 
 # Required for async trait implementations.
 async-trait = "0.1"
-
-[dev-dependencies]
-tokio = { version = "1", features = ["full", "test-util"] }

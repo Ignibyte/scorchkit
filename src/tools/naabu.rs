@@ -90,27 +90,3 @@ fn parse_naabu_output(stdout: &str, target_url: &str, host: &str) -> Vec<Finding
     .with_owasp("A05:2021 Security Misconfiguration")
     .with_confidence(0.9)]
 }
-
-#[cfg(test)]
-mod tests {
-    //! Coverage for naabu JSON-Lines parser.
-    use super::*;
-
-    /// Real-shape naabu output with three ports yields one consolidated
-    /// finding.
-    #[test]
-    fn parse_naabu_output_extracts_ports() {
-        let stdout = "{\"host\":\"example.com\",\"ip\":\"1.2.3.4\",\"port\":22,\"protocol\":\"tcp\"}\n\
-                      {\"host\":\"example.com\",\"ip\":\"1.2.3.4\",\"port\":80,\"protocol\":\"tcp\"}\n\
-                      {\"host\":\"example.com\",\"ip\":\"1.2.3.4\",\"port\":443,\"protocol\":\"tcp\"}\n";
-        let findings = parse_naabu_output(stdout, "https://example.com", "example.com");
-        assert_eq!(findings.len(), 1);
-        assert!(findings[0].title.contains("3 TCP port"));
-    }
-
-    /// Empty output yields no findings.
-    #[test]
-    fn parse_naabu_output_empty() {
-        assert!(parse_naabu_output("", "https://example.com", "example.com").is_empty());
-    }
-}

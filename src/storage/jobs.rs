@@ -86,11 +86,11 @@ impl JobStore for PostgresJobStore {
         .bind(job.state.as_str())
         .bind(revision_to_i64(job.revision)?)
         .bind(job.owner_id)
-        .bind(job.lease_expires_at)
+        .bind(job.lease_expires_at.map(super::postgres_record_timestamp).transpose()?)
         .bind(document)
-        .bind(job.created_at)
-        .bind(job.updated_at)
-        .bind(job.finished_at)
+        .bind(super::postgres_record_timestamp(job.created_at)?)
+        .bind(super::postgres_record_timestamp(job.updated_at)?)
+        .bind(job.finished_at.map(super::postgres_record_timestamp).transpose()?)
         .execute(&mut *transaction)
         .await
         .map_err(|error| ScorchError::Database(format!("create scan job failed: {error}")))?;
@@ -102,7 +102,7 @@ impl JobStore for PostgresJobStore {
         .bind(audit_event.job_id)
         .bind(revision_to_i64(audit_event.revision)?)
         .bind(audit_event.state.as_str())
-        .bind(audit_event.occurred_at)
+        .bind(super::postgres_record_timestamp(audit_event.occurred_at)?)
         .bind(audit_document)
         .execute(&mut *transaction)
         .await
@@ -152,7 +152,7 @@ impl JobStore for PostgresJobStore {
         }
         let cursor = if let Some(id) = after {
             Some(
-                sqlx::query_as::<_, (chrono::DateTime<chrono::Utc>, Uuid)>(
+                sqlx::query_as::<_, (time::OffsetDateTime, Uuid)>(
                     "SELECT created_at, id FROM scan_jobs WHERE id = $1",
                 )
                 .bind(id)
@@ -193,13 +193,13 @@ impl JobStore for PostgresJobStore {
             .collect()
     }
 
-    async fn list_recoverable(&self, now: chrono::DateTime<chrono::Utc>) -> Result<Vec<ScanJob>> {
+    async fn list_recoverable(&self, now: scorchkit_time::UtcTimestamp) -> Result<Vec<ScanJob>> {
         self.list_recoverable_bounded(now, 1_000).await
     }
 
     async fn list_recoverable_bounded(
         &self,
-        now: chrono::DateTime<chrono::Utc>,
+        now: scorchkit_time::UtcTimestamp,
         limit: usize,
     ) -> Result<Vec<ScanJob>> {
         if !(1..=1_001).contains(&limit) {
@@ -214,7 +214,7 @@ impl JobStore for PostgresJobStore {
              ORDER BY created_at, id
              LIMIT $2",
         )
-        .bind(now)
+        .bind(super::postgres_record_timestamp(now)?)
         .bind(i64::try_from(limit).map_err(|_| {
             ScorchError::Database("recoverable scan job limit overflow".to_string())
         })?)
@@ -277,10 +277,10 @@ impl JobStore for PostgresJobStore {
         .bind(job.state.as_str())
         .bind(revision_to_i64(job.revision)?)
         .bind(job.owner_id)
-        .bind(job.lease_expires_at)
+        .bind(job.lease_expires_at.map(super::postgres_record_timestamp).transpose()?)
         .bind(document)
-        .bind(job.updated_at)
-        .bind(job.finished_at)
+        .bind(super::postgres_record_timestamp(job.updated_at)?)
+        .bind(job.finished_at.map(super::postgres_record_timestamp).transpose()?)
         .bind(job.id)
         .bind(revision_to_i64(expected_revision)?)
         .execute(&mut *transaction)
@@ -295,7 +295,7 @@ impl JobStore for PostgresJobStore {
             .bind(audit_event.job_id)
             .bind(revision_to_i64(audit_event.revision)?)
             .bind(audit_event.state.as_str())
-            .bind(audit_event.occurred_at)
+            .bind(super::postgres_record_timestamp(audit_event.occurred_at)?)
             .bind(audit_document)
             .execute(&mut *transaction)
             .await

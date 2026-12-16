@@ -592,3 +592,7 @@ async fn user_plugin_executes_through_the_shared_contract() -> Result<()> {
     assert_eq!(invocation.args, ["--target", "https://example.com/path?id=1"]);
     Ok(())
 }
+
+#[cfg(all(feature = "infra", feature = "cloud"))]
+#[path = "external_tool_contract/retained.rs"]
+mod retained;

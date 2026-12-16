@@ -2,6 +2,13 @@
 
 #![cfg(feature = "team")]
 
+#[path = "team_service/evidence_ownership.rs"]
+mod evidence_ownership;
+#[path = "team_service/managed.rs"]
+mod managed;
+#[path = "team_service/review_archive.rs"]
+mod review_archive;
+
 use std::error::Error;
 use std::ffi::OsString;
 use std::io;
@@ -10,7 +17,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
-use chrono::{DateTime, Utc};
 use scorchkit::config::{
     AppConfig, TeamCellConfig, TeamKeyReferenceConfig, TeamPrincipalBindingConfig, TeamQuotaConfig,
     TeamRetentionConfig, TeamServiceConfig, TeamTlsTermination,
@@ -264,6 +270,7 @@ fn fixture_bindings() -> Vec<TeamPrincipalBindingConfig> {
 }
 
 async fn exercise_two_cells(
+    managed_review: bool,
     base_url: &str,
     names: &[String],
     roots: &[tempfile::TempDir],
@@ -318,6 +325,19 @@ async fn exercise_two_cells(
     ];
     let bind = reserve_loopback_address()?;
     let config = team_config(bind, cells, fixture_bindings());
+    if managed_review {
+        return Box::pin(managed::exercise(&config, bind, &alpha_url, &beta_url)).await;
+    }
+    Box::pin(review_archive::check(
+        &config,
+        bind,
+        &alpha_operator_token,
+        &alpha_reader_token,
+        &beta_reader_token,
+        &alpha_admin_token,
+        &alpha_url,
+    ))
+    .await?;
     let service = TeamService::from_app_config(Arc::clone(&config)).await?;
     let debug = format!("{service:?}");
     assert!(debug.contains("TeamService"));
@@ -328,7 +348,7 @@ async fn exercise_two_cells(
         &service,
         [&alpha_reader_token, &alpha_operator_token, &alpha_admin_token, &beta_reader_token],
         [alpha_project, beta_project],
-        &alpha_url,
+        [&alpha_url, &beta_url],
         roots,
     ))
     .await?;
@@ -660,7 +680,7 @@ async fn assert_cell_boundaries(
     service: &TeamService,
     tokens: [&str; 4],
     projects: [Uuid; 2],
-    alpha_url: &str,
+    database_urls: [&str; 2],
     roots: &[tempfile::TempDir],
 ) -> Result<(String, String), Box<dyn Error>> {
     let [alpha_project, beta_project] = projects;
@@ -696,12 +716,13 @@ async fn assert_cell_boundaries(
     assert!(matches!(first.result, ControlResponseOutcomeV1::Success(_)));
     assert!(matches!(second.result, ControlResponseOutcomeV1::Success(_)));
 
+    Box::pin(evidence_ownership::check(&alpha_reader, &beta_reader, database_urls)).await?;
     assert_object_and_audit_boundaries(
         &alpha_reader,
         &alpha_operator,
         &alpha_admin,
         &beta_reader,
-        alpha_url,
+        database_urls[0],
         roots[0].path(),
     )
     .await
@@ -862,7 +883,11 @@ async fn seed_object_fixtures(
     let metadata = operator
         .put_object(Uuid::new_v4(), TeamObjectKindV1::Evidence, b"immutable metadata")
         .await?;
-    let (_, plaintext) = reader.read_object(Uuid::new_v4(), &primary.object_id).await?;
+    let (reloaded, plaintext) = reader.read_object(Uuid::new_v4(), &primary.object_id).await?;
+    assert_eq!(reloaded, primary);
+    let (created, nanos) = primary.created_at.unix_parts();
+    assert_eq!(nanos % 1_000, 0);
+    assert_eq!(primary.expires_at.unix_parts(), (created + 30 * 86_400, nanos));
     assert_eq!(plaintext.as_slice(), b"cell-local evidence");
     #[cfg(unix)]
     {
@@ -891,6 +916,16 @@ async fn assert_object_and_audit_boundaries(
     let objects =
         seed_object_fixtures(alpha_reader, alpha_operator, beta_reader, alpha_root).await?;
     let alpha_pool = scorchkit::storage::connect(alpha_url).await?;
+    sqlx::query("UPDATE team_objects SET expires_at = expires_at + interval '1 microsecond' WHERE object_id = $1")
+        .bind(&objects.metadata)
+        .execute(&alpha_pool)
+        .await?;
+    assert!(alpha_reader.read_object(Uuid::new_v4(), &objects.metadata).await.is_err());
+    sqlx::query("UPDATE team_objects SET expires_at = expires_at - interval '1 microsecond' WHERE object_id = $1")
+        .bind(&objects.metadata)
+        .execute(&alpha_pool)
+        .await?;
+    assert!(alpha_reader.read_object(Uuid::new_v4(), &objects.metadata).await.is_ok());
     sqlx::query(
         "UPDATE team_objects SET plaintext_bytes = plaintext_bytes + 1 WHERE object_id = $1",
     )
@@ -938,6 +973,15 @@ async fn assert_object_and_audit_boundaries(
     assert!(alpha_admin.read_audit(Uuid::new_v4(), 0, 0).await.is_err());
     assert!(alpha_admin.read_audit(Uuid::new_v4(), 0, 201).await.is_err());
     let audit = alpha_admin.read_audit(Uuid::new_v4(), 0, 200).await?;
+    let first = audit.first().ok_or_else(|| other_error("expected audit events"))?;
+    let stored: time::OffsetDateTime =
+        sqlx::query_scalar("SELECT occurred_at FROM team_audit_events WHERE sequence = $1")
+            .bind(i64::try_from(first.sequence)?)
+            .fetch_one(&alpha_pool)
+            .await?;
+    let historical = chrono::DateTime::from_timestamp(stored.unix_timestamp(), stored.nanosecond())
+        .ok_or_else(|| other_error("invalid audit timestamp"))?;
+    assert_eq!(serde_json::to_value(first.occurred_at)?, serde_json::to_value(historical)?);
     assert!(audit.iter().all(|event| {
         event.cell_id == "alpha"
             && event.organization_id == "org-alpha"
@@ -1032,7 +1076,7 @@ async fn assert_recovery_attribution(
         project_id: administrator.principal().project_id,
         engagement_id: administrator.principal().engagement_id,
         database_identity_sha256: database_identity(pool).await?,
-        migration_versions: (1..=14).collect(),
+        migration_versions: (1..=15).collect(),
         database_snapshot: b"team recovery attribution fixture".to_vec(),
         objects: vec![(
             TeamRecoveryObjectV1 {
@@ -1043,7 +1087,7 @@ async fn assert_recovery_attribution(
             },
             ciphertext,
         )],
-        created_at: DateTime::<Utc>::UNIX_EPOCH + chrono::Duration::seconds(1_700_000_000),
+        created_at: "2023-11-14T22:13:20Z".parse()?,
     };
     let manifest = create_recovery_manifest(&input)?;
     let destination = "f".repeat(64);
@@ -1196,6 +1240,18 @@ async fn assert_audit_projection_integrity(
 
 #[tokio::test]
 async fn two_real_cells_isolate_identity_rbac_objects_and_audit() -> Result<(), Box<dyn Error>> {
+    Box::pin(run_cells(false)).await
+}
+
+#[tokio::test]
+async fn managed_investigation_reopens_and_checks_inputs_across_transports(
+) -> Result<(), Box<dyn Error>> {
+    Box::pin(run_cells(true)).await
+}
+
+async fn run_cells(managed_review: bool) -> Result<(), Box<dyn Error>> {
+    static ENVIRONMENT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _environment = ENVIRONMENT.lock().await;
     let _ = tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::new("scorchkit=warn"))
         .with_test_writer()
@@ -1221,7 +1277,7 @@ async fn two_real_cells_isolate_identity_rbac_objects_and_audit() -> Result<(), 
             attempted.push(name.clone());
             create_database(&admin, name, &suffix).await?;
         }
-        Box::pin(exercise_two_cells(&database_url, &names, &roots)).await
+        Box::pin(exercise_two_cells(managed_review, &database_url, &names, &roots)).await
     })
     .await;
     let cleanup = cleanup_databases(&admin, &attempted, &suffix).await;

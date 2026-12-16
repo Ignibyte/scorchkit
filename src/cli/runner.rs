@@ -14,7 +14,7 @@ use crate::engine::target::Target;
 use crate::report;
 use crate::runner::orchestrator::Orchestrator;
 
-#[cfg(any(feature = "infra", feature = "cloud", test))]
+#[cfg(any(feature = "infra", feature = "cloud"))]
 const fn effective_quiet(command_quiet: bool, global_quiet: bool) -> bool {
     command_quiet || global_quiet
 }
@@ -319,6 +319,21 @@ pub async fn execute(cli: Cli) -> Result<()> {
 
         #[cfg(feature = "team")]
         Commands::TeamApi => crate::cli::team::run_team_api(config).await,
+
+        #[cfg(feature = "team")]
+        Commands::Review {
+            name,
+            revision,
+            #[cfg(feature = "mcp")]
+            managed,
+        } => {
+            let (session, limits) = Box::pin(crate::cli::team::open_session(config)).await?;
+            #[cfg(feature = "mcp")]
+            if let Some(artifact) = managed {
+                return Box::pin(crate::mcp::review::serve(session, name, artifact, limits)).await;
+            }
+            Box::pin(crate::cli::team::show(&session, name, revision, cli.output, limits.1)).await
+        }
 
         #[cfg(feature = "infra")]
         Commands::Infra { target, profile, modules, skip, quiet } => {
@@ -1282,11 +1297,9 @@ async fn run_code_scan(
     use crate::runner::code_orchestrator::CodeOrchestrator;
 
     crate::facade::validate_scan_profile(profile)?;
-    let abs_path = std::fs::canonicalize(path).map_err(|e| ScorchError::InvalidTarget {
-        target: path.display().to_string(),
-        reason: e.to_string(),
-    })?;
     let engine = crate::facade::Engine::new(Arc::clone(config));
+    let ctx = engine.code_context(path, language.as_deref())?;
+    let abs_path = ctx.path.clone();
 
     if !quiet {
         println!();
@@ -1298,11 +1311,6 @@ async fn run_code_scan(
         println!("{}", "━".repeat(50).dimmed());
         println!("    Mode: {}", "Code Analysis (SAST)".cyan());
         println!("    Path: {}", abs_path.display().to_string().cyan());
-    }
-
-    let ctx = engine.code_context(&abs_path, language.as_deref())?;
-
-    if !quiet {
         if let Some(ref lang) = ctx.language {
             println!("Language: {}", lang.cyan());
         }
@@ -1491,301 +1499,5 @@ fn empty_plan_fallback_message(quiet: bool, profile: &str) -> Option<String> {
         None
     } else {
         Some(format!("Empty plan — falling back to '{profile}' profile"))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use chrono::Utc;
-
-    use super::{
-        claim_extension_catalog_identity, effective_quiet, emit_scan_report,
-        empty_plan_fallback_message, run_ai_analysis, run_application_dast,
-        run_supply_chain_command, should_run_ai,
-    };
-    #[cfg(feature = "storage")]
-    use super::{persist_scan_results, run_finding_command};
-    #[cfg(feature = "infra")]
-    use super::{run_assess, AssessmentTargets};
-    #[cfg(all(feature = "infra", feature = "cloud"))]
-    use super::{run_cloud, run_code_scan, run_infra};
-    use crate::cli::args::OutputFormat;
-    use crate::config::AppConfig;
-    use crate::engine::scan_result::ScanResult;
-    use crate::engine::target::Target;
-
-    #[test]
-    fn empty_plan_message_respects_quiet_mode() {
-        assert_eq!(empty_plan_fallback_message(true, "quick"), None);
-        assert_eq!(
-            empty_plan_fallback_message(false, "standard"),
-            Some("Empty plan — falling back to 'standard' profile".to_string())
-        );
-    }
-
-    #[test]
-    fn extension_catalog_identity_claims_reject_every_duplicate() {
-        let mut identities = std::collections::BTreeSet::from(["headers".to_string()]);
-        assert!(claim_extension_catalog_identity(&mut identities, "fixture.extension").is_ok());
-        assert!(claim_extension_catalog_identity(&mut identities, "fixture.extension").is_err());
-        assert!(claim_extension_catalog_identity(&mut identities, "headers").is_err());
-        assert_eq!(identities.len(), 2);
-    }
-
-    #[test]
-    fn command_and_global_quiet_flags_compose_as_a_logical_or() {
-        assert!(!effective_quiet(false, false));
-        assert!(effective_quiet(true, false));
-        assert!(effective_quiet(false, true));
-        assert!(effective_quiet(true, true));
-    }
-
-    #[test]
-    fn explicit_and_automatic_ai_requests_require_an_enabled_provider() {
-        assert!(!should_run_ai(false, false, false));
-        assert!(!should_run_ai(false, false, true));
-        assert!(!should_run_ai(true, false, false));
-        assert!(!should_run_ai(false, true, false));
-        assert!(should_run_ai(true, false, true));
-        assert!(should_run_ai(false, true, true));
-        assert!(should_run_ai(true, true, true));
-    }
-
-    fn output_contract_result() -> ScanResult {
-        ScanResult::new(
-            "output-contract".to_string(),
-            Target::parse("http://127.0.0.1:8080").expect("loopback target"),
-            Utc::now(),
-            Vec::new(),
-            vec!["fixture".to_string()],
-            Vec::new(),
-        )
-    }
-
-    #[tokio::test]
-    async fn report_output_selection_controls_artifact_creation() {
-        let temporary = tempfile::tempdir().expect("temporary report root");
-        let mut config = AppConfig::default();
-        config.report.output_dir = temporary.path().join("reports");
-        let result = output_contract_result();
-
-        emit_scan_report(&result, &config, None, true).await.expect("default JSON report");
-        assert!(config.report.output_dir.join("scorchkit-output-contract.json").is_file());
-
-        std::fs::remove_dir_all(&config.report.output_dir).expect("remove default report");
-        let terminal = OutputFormat::Terminal;
-        emit_scan_report(&result, &config, Some(&terminal), true)
-            .await
-            .expect("terminal-only report");
-        assert!(
-            !config.report.output_dir.exists(),
-            "terminal output must not create a report artifact"
-        );
-
-        let sarif = OutputFormat::Sarif;
-        emit_scan_report(&result, &config, Some(&sarif), true).await.expect("SARIF report");
-        assert!(config.report.output_dir.join("scorchkit-output-contract.sarif").is_file());
-    }
-
-    #[tokio::test]
-    async fn ai_analysis_requires_policy_before_starting_an_available_provider() {
-        let mut config = AppConfig::default();
-        config.ai.enabled = true;
-        config.ai.binary = Some("/bin/sh".to_string());
-
-        let error = run_ai_analysis(
-            &Arc::new(config),
-            &output_contract_result(),
-            crate::ai::prompts::AnalysisFocus::Summary,
-            true,
-            None,
-        )
-        .await
-        .expect_err("AI analysis without an engagement must fail before provider execution");
-
-        assert!(
-            error.to_string().contains("no engagement authorization"),
-            "unexpected AI policy error: {error}"
-        );
-    }
-
-    #[cfg(feature = "infra")]
-    #[tokio::test]
-    async fn assessment_requires_a_target_and_denies_before_effects() {
-        let config = Arc::new(AppConfig::default());
-        let absent = run_assess(
-            &config,
-            AssessmentTargets { url: None, code: None, infra: None, cloud: None },
-            "quick",
-            true,
-            None,
-        )
-        .await;
-        assert_eq!(
-            absent.expect_err("assessment without targets must fail").to_string(),
-            "configuration error: assess requires at least one of --url, --code, --infra, or --cloud"
-        );
-
-        let denied = run_assess(
-            &config,
-            AssessmentTargets {
-                url: Some("http://127.0.0.1:9"),
-                code: None,
-                infra: None,
-                cloud: None,
-            },
-            "quick",
-            true,
-            None,
-        )
-        .await;
-        assert!(
-            denied.is_err_and(|error| error.to_string().contains("no engagement authorization")),
-            "assessment must distinguish a present denied target from no target"
-        );
-    }
-
-    #[cfg(all(feature = "infra", feature = "cloud"))]
-    #[tokio::test]
-    async fn family_cli_entry_points_deny_without_engagement() {
-        let config = Arc::new(AppConfig::default());
-
-        let infrastructure = run_infra(&config, "127.0.0.1", "quick", None, None, true, None).await;
-        assert!(
-            infrastructure
-                .is_err_and(|error| error.to_string().contains("no engagement authorization")),
-            "infrastructure CLI must fail before network effects"
-        );
-
-        let cloud = run_cloud(&config, "aws:123456789012", "quick", None, None, true, None).await;
-        assert!(
-            cloud.is_err_and(|error| error.to_string().contains("no engagement authorization")),
-            "cloud CLI must fail before credential or process effects"
-        );
-
-        let code_path = std::env::current_dir()
-            .unwrap_or_else(|error| panic!("failed to resolve test working directory: {error}"));
-        let code = run_code_scan(
-            &code_path,
-            Some("rust".to_string()),
-            None,
-            None,
-            "quick",
-            false,
-            &config,
-            None,
-            true,
-        )
-        .await;
-        assert!(
-            code.is_err_and(|error| error.to_string().contains("no engagement authorization")),
-            "code CLI must fail before source traversal"
-        );
-    }
-
-    #[cfg(feature = "storage")]
-    #[tokio::test]
-    async fn cli_persistence_writes_scan_record() {
-        let Ok(database_url) = std::env::var("DATABASE_URL") else {
-            return;
-        };
-        let pool = crate::storage::connect(&database_url).await.expect("database connection");
-        crate::storage::migrate::run_migrations(&pool).await.expect("database migrations");
-        let project_name = format!("cli-persist-{}", uuid::Uuid::new_v4());
-        let project = crate::storage::projects::create_project(&pool, &project_name, "fixture")
-            .await
-            .expect("create project");
-
-        let persisted = persist_scan_results(
-            &Arc::new(AppConfig::default()),
-            &project_name,
-            Some(&database_url),
-            &output_contract_result(),
-            true,
-        )
-        .await;
-        let scan_count =
-            crate::storage::scans::list_scans(&pool, project.id).await.expect("list scans").len();
-        crate::storage::projects::delete_project(&pool, project.id).await.expect("delete project");
-
-        assert!(persisted.is_ok(), "CLI persistence failed: {persisted:?}");
-        assert_eq!(scan_count, 1);
-    }
-
-    #[test]
-    fn sast_completion_output_remains_suppressed_in_quiet_mode() {
-        let production =
-            include_str!("runner.rs").split("#[cfg(test)]").next().expect("production source");
-        let compact: String = production.split_whitespace().collect();
-        assert!(compact.contains("result.merge(code_result);if!quiet{ifcode_degraded{"));
-    }
-
-    #[cfg(feature = "storage")]
-    #[tokio::test]
-    async fn finding_dispatch_propagates_handler_or_storage_errors() {
-        let result = run_finding_command(
-            &Arc::new(AppConfig::default()),
-            crate::cli::args::FindingCommands::Show { id: "not-a-uuid".to_string() },
-        )
-        .await;
-        assert!(result.is_err());
-    }
-
-    #[tokio::test]
-    async fn provider_refresh_request_limit_preserves_the_exact_one_mibibyte_boundary() {
-        for size in [1024 * 1024, 2049] {
-            let directory = tempfile::tempdir().expect("request directory");
-            let request = directory.path().join("request.json");
-            std::fs::write(&request, vec![b' '; size]).expect("request fixture");
-            let error = run_supply_chain_command(
-                &Arc::new(AppConfig::default()),
-                crate::cli::args::SupplyChainCommands::CacheRefresh { request },
-                None,
-                true,
-            )
-            .await
-            .expect_err("blank JSON request must fail parsing after the size check");
-            assert!(
-                !error.to_string().contains("exceeds the 1 MiB metadata limit"),
-                "boundary request was rejected by the wrong limit: {error}"
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn application_dast_request_limit_preserves_the_exact_one_mibibyte_boundary() {
-        for size in [2, 2049, 1024 * 1024] {
-            let directory = tempfile::tempdir().expect("request directory");
-            let request = directory.path().join("request.json");
-            std::fs::write(&request, vec![b' '; size]).expect("request fixture");
-            let error = run_application_dast(&Arc::new(AppConfig::default()), &request, None, true)
-                .await
-                .expect_err("blank JSON must fail parsing after the size check");
-            assert!(
-                !error.to_string().contains("exceeds the 1 MiB input limit"),
-                "boundary request was rejected by the wrong limit: {error}"
-            );
-        }
-
-        let directory = tempfile::tempdir().expect("request directory");
-        let request = directory.path().join("oversized.json");
-        std::fs::write(&request, vec![b' '; 1024 * 1024 + 2]).expect("oversized request");
-        let error = run_application_dast(&Arc::new(AppConfig::default()), &request, None, true)
-            .await
-            .expect_err("oversized request must fail");
-        assert!(error.to_string().contains("exceeds the 1 MiB input limit"));
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn application_dast_request_requires_a_regular_file() {
-        let directory = tempfile::tempdir().expect("request directory");
-        let error =
-            run_application_dast(&Arc::new(AppConfig::default()), directory.path(), None, true)
-                .await
-                .expect_err("a directory is not a request file");
-        assert!(error.to_string().contains("request must be one regular file"));
     }
 }

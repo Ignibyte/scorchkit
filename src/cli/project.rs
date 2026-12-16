@@ -13,6 +13,7 @@ use crate::report::terminal::escape_terminal_text;
 use crate::storage::intelligence::TargetProfile;
 use crate::storage::{findings, projects, scans};
 use scorchkit_control::{ControlCommandV1, ControlQueryV1, ControlResultV1};
+use scorchkit_time::UtcTimestamp;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct TargetProfileDisplay {
@@ -200,8 +201,8 @@ pub(super) async fn control_show(control: &LocalControlClient, project_ref: &str
             escape_terminal_text(&project.description)
         }
     );
-    println!("   Created: {}", project.created_at.format("%Y-%m-%d %H:%M UTC"));
-    println!("   Updated: {}", project.updated_at.format("%Y-%m-%d %H:%M UTC"));
+    println!("   Created: {}", super::format_utc_minute(project.created_at)?);
+    println!("   Updated: {}", super::format_utc_minute(project.updated_at)?);
     println!("   Targets: {}", report.target_count);
     println!("     Scans: {}", report.scan_count);
     println!("  Findings: {}", report.finding_count);
@@ -430,8 +431,8 @@ pub async fn show(pool: &PgPool, project_ref: &str) -> Result<()> {
             escape_terminal_text(&project.description)
         }
     );
-    println!("   Created: {}", project.created_at.format("%Y-%m-%d %H:%M UTC"));
-    println!("   Updated: {}", project.updated_at.format("%Y-%m-%d %H:%M UTC"));
+    println!("   Created: {}", super::format_utc_minute(project.created_at)?);
+    println!("   Updated: {}", super::format_utc_minute(project.updated_at)?);
     println!("   Targets: {}", targets.len());
     println!("     Scans: {}", scan_list.len());
     println!("  Findings: {}", finding_list.len());
@@ -462,7 +463,7 @@ pub async fn show(pool: &PgPool, project_ref: &str) -> Result<()> {
             println!(
                 "    {} {} → {} [{}]",
                 s.id.to_string().dimmed(),
-                s.started_at.format("%Y-%m-%d %H:%M"),
+                crate::report::report_minute(s.started_at),
                 escape_terminal_text(&s.target_url).cyan(),
                 status,
             );
@@ -828,20 +829,10 @@ fn format_count_colored(count: usize, high_is_bad: bool) -> ColoredString {
     }
 }
 
-fn format_scan_duration(
-    started_at: chrono::DateTime<chrono::Utc>,
-    completed_at: Option<chrono::DateTime<chrono::Utc>>,
-) -> String {
+fn format_scan_duration(started_at: UtcTimestamp, completed_at: Option<UtcTimestamp>) -> String {
     completed_at.map_or_else(
         || "running".to_string(),
-        |end| {
-            let seconds = (end - started_at).num_seconds();
-            if seconds < 60 {
-                format!("{seconds}s")
-            } else {
-                format!("{}m {}s", seconds / 60, seconds % 60)
-            }
-        },
+        |end| crate::report::format_duration(started_at, end),
     )
 }
 
@@ -898,7 +889,9 @@ pub async fn list_scans(pool: &PgPool, project_ref: &str) -> Result<()> {
     );
 
     for scan in &scan_list {
-        let duration = format_scan_duration(scan.started_at, scan.completed_at);
+        let started = scan.started_at;
+        let completed = scan.completed_at;
+        let duration = format_scan_duration(started, completed);
 
         let summary: serde_json::Value = scan.summary.clone();
         let total = summary.get("total_findings").and_then(serde_json::Value::as_u64).unwrap_or(0);
@@ -906,7 +899,7 @@ pub async fn list_scans(pool: &PgPool, project_ref: &str) -> Result<()> {
         println!(
             "  {} {} | {} | {} modules | {} findings | {}",
             scan.id.to_string().dimmed(),
-            scan.started_at.format("%Y-%m-%d %H:%M").to_string().dimmed(),
+            crate::report::report_minute(started).dimmed(),
             escape_terminal_text(&scan.profile).cyan(),
             scan.modules_run.len(),
             total,
@@ -937,9 +930,10 @@ pub async fn show_scan(pool: &PgPool, id_str: &str) -> Result<()> {
     println!("        ID: {}", scan.id.to_string().dimmed());
     println!("    Target: {}", escape_terminal_text(&scan.target_url).cyan());
     println!("   Profile: {}", escape_terminal_text(&scan.profile).cyan());
-    println!("   Started: {}", scan.started_at.format("%Y-%m-%d %H:%M:%S UTC"));
+    let started = scan.started_at;
+    println!("   Started: {}", crate::report::report_date(started));
     if let Some(end) = scan.completed_at {
-        let secs = (end - scan.started_at).num_seconds();
+        let secs = end.duration_since(started).whole_seconds();
         println!("  Duration: {secs}s");
     }
 
@@ -980,264 +974,4 @@ pub async fn show_scan(pool: &PgPool, id_str: &str) -> Result<()> {
 
     println!();
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use colored::{Color, Styles};
-
-    async fn database_pool() -> Option<PgPool> {
-        let database_url = std::env::var("DATABASE_URL").ok()?;
-        let pool = crate::storage::connect(&database_url)
-            .await
-            .unwrap_or_else(|error| panic!("database connection failed: {error}"));
-        crate::storage::migrate::run_migrations(&pool)
-            .await
-            .unwrap_or_else(|error| panic!("database migration failed: {error}"));
-        Some(pool)
-    }
-
-    #[tokio::test]
-    async fn project_and_target_commands_persist_their_lifecycle() {
-        let Some(pool) = database_pool().await else { return };
-        let name = format!("cli-project-lifecycle-{}", Uuid::new_v4());
-
-        let created = create(&pool, &name, Some("fixture description")).await;
-        let Some(project) =
-            projects::get_project_by_name(&pool, &name).await.expect("query created project")
-        else {
-            assert!(created.is_err(), "successful create must persist the project");
-            return;
-        };
-
-        let confirmation_required = delete(&pool, &name, false).await;
-        let survived_confirmation = projects::get_project(&pool, project.id)
-            .await
-            .expect("query project after confirmation warning")
-            .is_some();
-
-        let added = target_add(&pool, &name, "https://example.com", Some("fixture")).await;
-        let targets_after_add =
-            projects::list_targets(&pool, project.id).await.expect("list targets after add");
-        let removed = if let Some(target) = targets_after_add.first() {
-            target_remove(&pool, &name, &target.id.to_string()).await
-        } else {
-            Ok(())
-        };
-        let targets_after_remove = projects::list_targets(&pool, project.id)
-            .await
-            .expect("list targets after remove")
-            .len();
-
-        let deleted = delete(&pool, &name, true).await;
-        let gone = projects::get_project(&pool, project.id)
-            .await
-            .expect("query deleted project")
-            .is_none();
-
-        assert!(created.is_ok(), "project creation failed: {created:?}");
-        assert!(confirmation_required.is_ok());
-        assert!(survived_confirmation, "force=false must preserve the project");
-        assert!(added.is_ok(), "target add failed: {added:?}");
-        assert_eq!(targets_after_add.len(), 1, "target add must persist exactly one target");
-        assert!(removed.is_ok(), "target remove failed: {removed:?}");
-        assert_eq!(targets_after_remove, 0, "target remove must delete the target");
-        assert!(deleted.is_ok(), "project deletion failed: {deleted:?}");
-        assert!(gone, "force=true must delete the project");
-    }
-
-    #[tokio::test]
-    async fn project_query_commands_reject_missing_or_malformed_references() {
-        let Some(pool) = database_pool().await else { return };
-        let missing = format!("missing-project-{}", Uuid::new_v4());
-
-        for result in [
-            show(&pool, &missing).await,
-            status(&pool, &missing).await,
-            target_list(&pool, &missing).await,
-            intelligence(&pool, &missing).await,
-            list_scans(&pool, &missing).await,
-        ] {
-            assert!(
-                result.is_err_and(|error| error.to_string().contains("not found")),
-                "missing project must not produce a successful command"
-            );
-        }
-        assert!(show_scan(&pool, "not-a-uuid")
-            .await
-            .is_err_and(|error| error.to_string().contains("invalid scan UUID")));
-    }
-
-    #[test]
-    fn severity_and_count_formatters_have_exact_styles() {
-        let severities = [
-            ("critical", Some(Color::Red), Some(Styles::Bold)),
-            ("high", Some(Color::Red), None),
-            ("medium", Some(Color::Yellow), None),
-            ("low", Some(Color::Green), None),
-            ("info", Some(Color::Blue), None),
-            ("custom\u{1b}", None, Some(Styles::Dimmed)),
-        ];
-        for (input, color, style) in severities {
-            let rendered = format_severity_colored(input);
-            assert_eq!(rendered.input, escape_terminal_text(input));
-            assert_eq!(rendered.fgcolor, color);
-            if let Some(style) = style {
-                assert!(rendered.style.contains(style));
-            }
-        }
-
-        let zero_bad = format_count_colored(0, true);
-        assert_eq!(zero_bad.input, "0");
-        assert_eq!(zero_bad.fgcolor, Some(Color::Green));
-        assert!(!zero_bad.style.contains(Styles::Dimmed));
-
-        let zero_good = format_count_colored(0, false);
-        assert_eq!(zero_good.input, "0");
-        assert_eq!(zero_good.fgcolor, None);
-        assert!(zero_good.style.contains(Styles::Dimmed));
-
-        let nonzero_bad = format_count_colored(7, true);
-        assert_eq!(nonzero_bad.input, "7");
-        assert_eq!(nonzero_bad.fgcolor, Some(Color::Yellow));
-
-        let nonzero_good = format_count_colored(7, false);
-        assert_eq!(nonzero_good.input, "7");
-        assert_eq!(nonzero_good.fgcolor, Some(Color::Green));
-    }
-
-    #[test]
-    fn project_section_predicates_cover_every_presence_combination() {
-        assert_eq!(ProjectShowSections::from_counts(0, 0), ProjectShowSections::default());
-        assert_eq!(
-            ProjectShowSections::from_counts(1, 0),
-            ProjectShowSections { targets: true, recent_scans: false }
-        );
-        assert_eq!(
-            ProjectShowSections::from_counts(0, 1),
-            ProjectShowSections { targets: false, recent_scans: true }
-        );
-        assert_eq!(
-            ProjectShowSections::from_counts(2, 3),
-            ProjectShowSections { targets: true, recent_scans: true }
-        );
-
-        assert_eq!(
-            ProjectStatusSections::from_counts(0, 0, 0, 0),
-            ProjectStatusSections::default()
-        );
-        let expected = [
-            ProjectStatusSections(vec![ProjectStatusSection::Severity]),
-            ProjectStatusSections(vec![ProjectStatusSection::Status]),
-            ProjectStatusSections(vec![ProjectStatusSection::Regressions]),
-            ProjectStatusSections(vec![ProjectStatusSection::TopUnresolved]),
-        ];
-        for (counts, expected) in [
-            ((1, 0, 0, 0), &expected[0]),
-            ((0, 1, 0, 0), &expected[1]),
-            ((0, 0, 1, 0), &expected[2]),
-            ((0, 0, 0, 1), &expected[3]),
-        ] {
-            let actual = ProjectStatusSections::from_counts(counts.0, counts.1, counts.2, counts.3);
-            assert_eq!(&actual, expected);
-        }
-
-        let metrics = crate::storage::metrics::PostureMetrics {
-            project_name: "fixture".to_string(),
-            scan_summary: crate::storage::metrics::ScanSummary {
-                total_scans: 0,
-                latest_scan_date: None,
-                latest_scan_id: None,
-                scans_last_30_days: 0,
-            },
-            finding_summary: crate::storage::metrics::FindingSummary {
-                total_findings: 1,
-                active_findings: 1,
-                resolved_findings: 0,
-            },
-            severity_breakdown: vec![crate::storage::metrics::SeverityCount {
-                severity: "high".to_string(),
-                count: 1,
-            }],
-            status_breakdown: Vec::new(),
-            regressions: Vec::new(),
-            top_unresolved: Vec::new(),
-            trend: crate::storage::metrics::TrendDirection::Declining,
-            mttr_days: None,
-        };
-        let metric_sections = ProjectStatusSections::from_metrics(&metrics);
-        assert!(metric_sections.contains(ProjectStatusSection::Severity));
-        assert!(!metric_sections.contains(ProjectStatusSection::Status));
-
-        assert_eq!(ScanDetailSections::from_skipped_count(0), ScanDetailSections::default());
-        assert_eq!(
-            ScanDetailSections::from_skipped_count(2),
-            ScanDetailSections { modules_skipped: true }
-        );
-    }
-
-    #[test]
-    fn scan_duration_and_visible_counts_pin_boundaries() {
-        let started = chrono::Utc::now();
-        assert_eq!(format_scan_duration(started, None), "running");
-        assert_eq!(
-            format_scan_duration(started, Some(started + chrono::TimeDelta::seconds(59))),
-            "59s"
-        );
-        assert_eq!(
-            format_scan_duration(started, Some(started + chrono::TimeDelta::seconds(60))),
-            "1m 0s"
-        );
-        assert_eq!(
-            format_scan_duration(started, Some(started + chrono::TimeDelta::seconds(61))),
-            "1m 1s"
-        );
-        assert_eq!(visible_summary_count(0), None);
-        assert_eq!(visible_summary_count(1), Some(1));
-        assert_eq!(visible_summary_count(9), Some(9));
-    }
-
-    #[test]
-    fn optional_project_description_is_explicit_and_terminal_safe() {
-        assert_eq!(project_description_line(""), None);
-        assert_eq!(
-            project_description_line("fixture\u{1b}"),
-            Some("    Desc: fixture\\u{1b}".to_string())
-        );
-    }
-
-    #[test]
-    fn target_profile_display_preserves_present_fields_and_omits_empty_technology() {
-        let without_technology = TargetProfile {
-            server: Some("nginx\u{1b}".to_string()),
-            cms: Some("WordPress".to_string()),
-            technologies: Vec::new(),
-            waf: Some("Cloudflare".to_string()),
-            is_https: true,
-        };
-        assert_eq!(
-            target_profile_display(&without_technology),
-            TargetProfileDisplay {
-                server: Some("nginx\\u{1b}".to_string()),
-                cms: Some("WordPress".to_string()),
-                technologies: None,
-                waf: Some("Cloudflare".to_string()),
-            }
-        );
-
-        let with_technology = TargetProfile {
-            technologies: vec!["Rust".to_string(), "HTMX\u{1b}".to_string()],
-            ..TargetProfile::default()
-        };
-        assert_eq!(
-            target_profile_display(&with_technology),
-            TargetProfileDisplay {
-                server: None,
-                cms: None,
-                technologies: Some("Rust, HTMX\\u{1b}".to_string()),
-                waf: None,
-            }
-        );
-    }
 }

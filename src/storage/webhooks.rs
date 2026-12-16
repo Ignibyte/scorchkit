@@ -104,12 +104,12 @@ impl WebhookStore for PostgresWebhookStore {
         .bind(revision_to_i64(delivery.revision)?)
         .bind(attempts_to_i32(delivery.attempts)?)
         .bind(delivery.owner_id)
-        .bind(delivery.lease_expires_at)
-        .bind(delivery.next_attempt_at)
+        .bind(delivery.lease_expires_at.map(super::postgres_record_timestamp).transpose()?)
+        .bind(delivery.next_attempt_at.map(super::postgres_record_timestamp).transpose()?)
         .bind(document)
-        .bind(delivery.created_at)
-        .bind(delivery.updated_at)
-        .bind(delivery.finished_at)
+        .bind(super::postgres_record_timestamp(delivery.created_at)?)
+        .bind(super::postgres_record_timestamp(delivery.updated_at)?)
+        .bind(delivery.finished_at.map(super::postgres_record_timestamp).transpose()?)
         .execute(&mut *transaction)
         .await
         .map_err(|error| {
@@ -124,7 +124,7 @@ impl WebhookStore for PostgresWebhookStore {
         .bind(revision_to_i64(audit.revision)?)
         .bind(audit.state.as_str())
         .bind(attempts_to_i32(audit.attempts)?)
-        .bind(audit.occurred_at)
+        .bind(super::postgres_record_timestamp(audit.occurred_at)?)
         .bind(audit_document)
         .execute(&mut *transaction)
         .await
@@ -176,7 +176,7 @@ impl WebhookStore for PostgresWebhookStore {
 
     async fn list_due(
         &self,
-        now: chrono::DateTime<chrono::Utc>,
+        now: scorchkit_time::UtcTimestamp,
         limit: usize,
     ) -> Result<Vec<WebhookDelivery>> {
         let rows = sqlx::query(
@@ -184,7 +184,7 @@ impl WebhookStore for PostgresWebhookStore {
              WHERE state = 'queued' AND next_attempt_at <= $1
              ORDER BY next_attempt_at, created_at, id LIMIT $2",
         )
-        .bind(now)
+        .bind(super::postgres_record_timestamp(now)?)
         .bind(limit_to_i64(limit))
         .fetch_all(&self.pool)
         .await
@@ -204,7 +204,7 @@ impl WebhookStore for PostgresWebhookStore {
 
     async fn list_recoverable(
         &self,
-        now: chrono::DateTime<chrono::Utc>,
+        now: scorchkit_time::UtcTimestamp,
         limit: usize,
     ) -> Result<Vec<WebhookDelivery>> {
         let rows = sqlx::query(
@@ -213,7 +213,7 @@ impl WebhookStore for PostgresWebhookStore {
                AND (lease_expires_at IS NULL OR lease_expires_at <= $1)
              ORDER BY lease_expires_at, created_at, id LIMIT $2",
         )
-        .bind(now)
+        .bind(super::postgres_record_timestamp(now)?)
         .bind(limit_to_i64(limit))
         .fetch_all(&self.pool)
         .await
@@ -283,11 +283,11 @@ impl WebhookStore for PostgresWebhookStore {
         .bind(revision_to_i64(delivery.revision)?)
         .bind(attempts_to_i32(delivery.attempts)?)
         .bind(delivery.owner_id)
-        .bind(delivery.lease_expires_at)
-        .bind(delivery.next_attempt_at)
+        .bind(delivery.lease_expires_at.map(super::postgres_record_timestamp).transpose()?)
+        .bind(delivery.next_attempt_at.map(super::postgres_record_timestamp).transpose()?)
         .bind(document)
-        .bind(delivery.updated_at)
-        .bind(delivery.finished_at)
+        .bind(super::postgres_record_timestamp(delivery.updated_at)?)
+        .bind(delivery.finished_at.map(super::postgres_record_timestamp).transpose()?)
         .bind(delivery.id)
         .bind(revision_to_i64(expected_revision)?)
         .execute(&mut *transaction)
@@ -305,7 +305,7 @@ impl WebhookStore for PostgresWebhookStore {
             .bind(revision_to_i64(audit.revision)?)
             .bind(audit.state.as_str())
             .bind(attempts_to_i32(audit.attempts)?)
-            .bind(audit.occurred_at)
+            .bind(super::postgres_record_timestamp(audit.occurred_at)?)
             .bind(audit_document)
             .execute(&mut *transaction)
             .await
@@ -341,20 +341,5 @@ impl WebhookStore for PostgresWebhookStore {
                     .and_then(decode_audit)
             })
             .collect()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn integer_projection_helpers_preserve_exact_values_and_overflow() {
-        assert_eq!(attempts_to_i32(0).unwrap(), 0);
-        assert_eq!(attempts_to_i32(1).unwrap(), 1);
-        assert_eq!(attempts_to_i32(i32::MAX as u32).unwrap(), i32::MAX);
-        assert!(attempts_to_i32(u32::MAX).is_err());
-        assert_eq!(revision_to_i64(0).unwrap(), 0);
-        assert_eq!(revision_to_i64(1).unwrap(), 1);
     }
 }

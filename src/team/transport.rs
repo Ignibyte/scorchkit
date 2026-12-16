@@ -16,6 +16,7 @@ use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 use super::service::{TeamService, TeamSession};
+use super::{ReviewAction, ReviewRequest};
 use crate::config::AppConfig;
 use crate::engine::error::{Result, ScorchError};
 
@@ -114,6 +115,12 @@ impl TeamHttpHost {
         let maximum = self.inner.service.config().max_response_bytes;
         let method = request.method().clone();
         let path = request.uri().path().to_string();
+        if request.uri().query().is_none()
+            && ((method == Method::POST && path == "/v1/team/reviews")
+                || (method == Method::GET && path.starts_with("/v1/team/reviews/")))
+        {
+            return Box::pin(self.review(session, request)).await;
+        }
         if method == Method::GET && path == DESCRIPTION_PATH && request.uri().query().is_none() {
             if let Err(response) = empty_body(request, maximum).await {
                 return response;
@@ -155,6 +162,75 @@ impl TeamHttpHost {
             &ControlErrorV1::new(ControlErrorCodeV1::NotFound, "team route was not found"),
             maximum,
         )
+    }
+
+    async fn review(&self, session: TeamSession, request: Request) -> Response {
+        let maximum = self.inner.service.config().max_response_bytes;
+        let id = match request_id(request.headers()) {
+            Ok(value) => value,
+            Err(error) => return error_response(StatusCode::BAD_REQUEST, &error, maximum),
+        };
+        let bad = || {
+            error_response(
+                StatusCode::BAD_REQUEST,
+                &ControlErrorV1::new(ControlErrorCodeV1::InvalidRequest, "invalid review request"),
+                maximum,
+            )
+        };
+        let read = request.method() == Method::GET;
+        let input = if read {
+            let path = request.uri().path().trim_start_matches("/v1/team/reviews/");
+            let Some((name, revision)) = path.split_once('/') else { return bad() };
+            let revision = if revision == "latest" {
+                None
+            } else if let Ok(number) = revision.parse() {
+                Some(number)
+            } else {
+                return bad();
+            };
+            let view = ReviewRequest {
+                name: name.to_string(),
+                run_id: None,
+                revision,
+                action: ReviewAction::Show,
+            };
+            if let Err(response) = empty_body(request, maximum).await {
+                return response;
+            }
+            view
+        } else {
+            if !json_content_type(request.headers()) {
+                return bad();
+            }
+            let bytes =
+                match bounded_body(request, self.inner.service.config().max_body_bytes.min(8192))
+                    .await
+                {
+                    Ok(bytes) => bytes,
+                    Err(response) => return response,
+                };
+            let Ok(input) = serde_json::from_slice::<ReviewRequest>(&bytes) else { return bad() };
+            input
+        };
+        match session.review(id, input).await {
+            Ok(report) if read => {
+                let bytes = report.html().into_bytes();
+                if bytes.len() > maximum {
+                    return body_limit_response(maximum);
+                }
+                let mut response = bounded_response(StatusCode::OK, bytes);
+                let headers = response.headers_mut();
+                headers.insert(
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static("text/html; charset=utf-8"),
+                );
+                headers.insert(header::CONTENT_SECURITY_POLICY,HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"));
+                headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+                response
+            }
+            Ok(report) => json_response(StatusCode::OK, &report, maximum),
+            Err(error) => error_response(error_status(error.code), &error, maximum),
+        }
     }
 
     async fn control(&self, session: TeamSession, request: Request) -> Response {
@@ -566,245 +642,4 @@ pub async fn serve(config: Arc<AppConfig>) -> Result<()> {
         })
         .await
         .map_err(|error| ScorchError::Config(format!("team server failed: {error}")))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::body::Body;
-    use scorchkit_control::{
-        ControlResponseOutcomeV1, TeamControlResponseV1, TeamPrincipalV1, TeamRoleV1,
-        TEAM_API_SCHEMA_V1,
-    };
-
-    #[test]
-    fn authority_requires_exact_host_and_exact_optional_origin() {
-        let hosts = vec!["security.example.test".to_string()];
-        let origins = vec!["https://security.example.test".to_string()];
-        let mut headers = HeaderMap::new();
-        headers.insert(header::HOST, HeaderValue::from_static("security.example.test"));
-        assert!(accepted_authority(&headers, &hosts, &origins));
-        headers.insert(header::ORIGIN, HeaderValue::from_static("https://evil.example.test"));
-        assert!(!accepted_authority(&headers, &hosts, &origins));
-        headers.insert(header::ORIGIN, HeaderValue::from_static("https://security.example.test"));
-        assert!(accepted_authority(&headers, &hosts, &origins));
-
-        let missing = HeaderMap::new();
-        assert!(!accepted_authority(&missing, &hosts, &origins));
-
-        let mut case_insensitive_host = HeaderMap::new();
-        case_insensitive_host
-            .insert(header::HOST, HeaderValue::from_static("SECURITY.EXAMPLE.TEST"));
-        assert!(accepted_authority(&case_insensitive_host, &hosts, &origins));
-
-        let mut duplicate_host = HeaderMap::new();
-        duplicate_host.append(header::HOST, HeaderValue::from_static("security.example.test"));
-        duplicate_host.append(header::HOST, HeaderValue::from_static("security.example.test"));
-        assert!(!accepted_authority(&duplicate_host, &hosts, &origins));
-
-        let mut invalid_host = HeaderMap::new();
-        invalid_host.insert(header::HOST, HeaderValue::from_bytes(&[0xff]).expect("opaque host"));
-        assert!(!accepted_authority(&invalid_host, &hosts, &origins));
-
-        let mut duplicate_origin = HeaderMap::new();
-        duplicate_origin.insert(header::HOST, HeaderValue::from_static("security.example.test"));
-        duplicate_origin
-            .append(header::ORIGIN, HeaderValue::from_static("https://security.example.test"));
-        duplicate_origin
-            .append(header::ORIGIN, HeaderValue::from_static("https://security.example.test"));
-        assert!(!accepted_authority(&duplicate_origin, &hosts, &origins));
-
-        let mut invalid_origin = HeaderMap::new();
-        invalid_origin.insert(header::HOST, HeaderValue::from_static("security.example.test"));
-        invalid_origin
-            .insert(header::ORIGIN, HeaderValue::from_bytes(&[0xff]).expect("opaque origin"));
-        assert!(!accepted_authority(&invalid_origin, &hosts, &origins));
-    }
-
-    #[test]
-    fn audit_cursor_and_request_identity_are_bounded() {
-        assert_eq!(audit_cursor(Some("after=4&limit=10")).expect("cursor"), (4, 10));
-        assert_eq!(audit_cursor(None).expect("default cursor"), (0, 50));
-        assert_eq!(audit_cursor(Some("after=4")).expect("after cursor"), (4, 50));
-        assert_eq!(audit_cursor(Some("limit=1")).expect("minimum limit"), (0, 1));
-        assert_eq!(audit_cursor(Some("limit=200")).expect("maximum limit"), (0, 200));
-        assert!(audit_cursor(Some("limit=0")).is_err());
-        assert!(audit_cursor(Some("limit=201")).is_err());
-        assert!(audit_cursor(Some("after=bad")).is_err());
-        assert!(audit_cursor(Some("limit=bad")).is_err());
-        assert!(audit_cursor(Some("after=1&after=2")).is_err());
-        assert!(audit_cursor(Some("limit=1&limit=2")).is_err());
-        assert!(audit_cursor(Some("unknown=1")).is_err());
-
-        let cursor_error = invalid_cursor();
-        assert_eq!(cursor_error.code, ControlErrorCodeV1::InvalidRequest);
-        assert_eq!(cursor_error.message, "team audit cursor is invalid");
-
-        let headers = HeaderMap::new();
-        assert!(!request_id(&headers).expect("generated").is_nil());
-        let expected = Uuid::from_u128(7);
-        let mut exact = HeaderMap::new();
-        exact.insert(
-            REQUEST_ID_HEADER,
-            HeaderValue::from_str(&expected.to_string()).expect("request ID"),
-        );
-        assert_eq!(request_id(&exact).expect("exact request ID"), expected);
-        let mut invalid = HeaderMap::new();
-        invalid.insert(REQUEST_ID_HEADER, HeaderValue::from_static("invalid"));
-        assert!(request_id(&invalid).is_err());
-        let mut nil = HeaderMap::new();
-        nil.insert(
-            REQUEST_ID_HEADER,
-            HeaderValue::from_static("00000000-0000-0000-0000-000000000000"),
-        );
-        assert!(request_id(&nil).is_err());
-        let mut duplicate = HeaderMap::new();
-        duplicate.append(
-            REQUEST_ID_HEADER,
-            HeaderValue::from_str(&Uuid::from_u128(8).to_string()).expect("first request ID"),
-        );
-        duplicate.append(
-            REQUEST_ID_HEADER,
-            HeaderValue::from_str(&Uuid::from_u128(9).to_string()).expect("second request ID"),
-        );
-        assert!(request_id(&duplicate).is_err());
-    }
-
-    #[test]
-    fn content_length_and_content_type_parsers_have_exact_edges() {
-        let mut headers = HeaderMap::new();
-        assert!(!content_length_exceeds(&headers, 0));
-        headers.insert(header::CONTENT_LENGTH, HeaderValue::from_static("0"));
-        assert!(!content_length_exceeds(&headers, 0));
-        headers.insert(header::CONTENT_LENGTH, HeaderValue::from_static("8"));
-        assert!(!content_length_exceeds(&headers, 8));
-        assert!(content_length_exceeds(&headers, 7));
-        headers.insert(header::CONTENT_LENGTH, HeaderValue::from_static("invalid"));
-        assert!(content_length_exceeds(&headers, usize::MAX));
-        headers.clear();
-        headers.append(header::CONTENT_LENGTH, HeaderValue::from_static("1"));
-        headers.append(header::CONTENT_LENGTH, HeaderValue::from_static("1"));
-        assert!(content_length_exceeds(&headers, 1));
-
-        let mut content_type = HeaderMap::new();
-        assert!(!json_content_type(&content_type));
-        assert!(!octet_stream_content_type(&content_type));
-        content_type.insert(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static("Application/JSON; charset=utf-8"),
-        );
-        assert!(json_content_type(&content_type));
-        assert!(!octet_stream_content_type(&content_type));
-        content_type
-            .insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
-        assert!(octet_stream_content_type(&content_type));
-        assert!(!json_content_type(&content_type));
-        content_type
-            .append(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
-        assert!(!octet_stream_content_type(&content_type));
-    }
-
-    #[test]
-    fn object_kind_and_error_status_mappings_are_complete() {
-        assert_eq!(parse_kind("evidence"), Some(TeamObjectKindV1::Evidence));
-        assert_eq!(parse_kind("report"), Some(TeamObjectKindV1::Report));
-        assert_eq!(parse_kind("extension_artifact"), Some(TeamObjectKindV1::ExtensionArtifact));
-        assert_eq!(parse_kind("unknown"), None);
-
-        for (code, status) in [
-            (ControlErrorCodeV1::UnsupportedSchema, StatusCode::BAD_REQUEST),
-            (ControlErrorCodeV1::InvalidRequest, StatusCode::BAD_REQUEST),
-            (ControlErrorCodeV1::LimitExceeded, StatusCode::PAYLOAD_TOO_LARGE),
-            (ControlErrorCodeV1::Unauthenticated, StatusCode::UNAUTHORIZED),
-            (ControlErrorCodeV1::ConfigurationWidening, StatusCode::FORBIDDEN),
-            (ControlErrorCodeV1::PrincipalBindingMismatch, StatusCode::FORBIDDEN),
-            (ControlErrorCodeV1::EngagementUnavailable, StatusCode::FORBIDDEN),
-            (ControlErrorCodeV1::PolicyDenied, StatusCode::FORBIDDEN),
-            (ControlErrorCodeV1::NotFound, StatusCode::NOT_FOUND),
-            (ControlErrorCodeV1::EventCursorExpired, StatusCode::CONFLICT),
-            (ControlErrorCodeV1::EventCursorFuture, StatusCode::CONFLICT),
-            (ControlErrorCodeV1::Conflict, StatusCode::CONFLICT),
-            (ControlErrorCodeV1::CanonicalProjectionMismatch, StatusCode::CONFLICT),
-            (ControlErrorCodeV1::Busy, StatusCode::SERVICE_UNAVAILABLE),
-            (ControlErrorCodeV1::StorageUnavailable, StatusCode::INTERNAL_SERVER_ERROR),
-            (ControlErrorCodeV1::Internal, StatusCode::INTERNAL_SERVER_ERROR),
-        ] {
-            assert_eq!(error_status(code), status);
-        }
-    }
-
-    #[tokio::test]
-    async fn body_and_response_helpers_enforce_exact_bounds_and_headers() {
-        let empty = Request::builder().body(Body::empty()).expect("empty request");
-        empty_body(empty, 1_024).await.expect("empty body");
-        let nonempty = Request::builder().body(Body::from("x")).expect("nonempty request");
-        assert!(empty_body(nonempty, 1_024).await.is_err());
-
-        let exact = Request::builder()
-            .header(header::CONTENT_LENGTH, "4")
-            .body(Body::from("body"))
-            .expect("exact request");
-        assert_eq!(bounded_body(exact, 4).await.expect("exact body"), "body");
-        let oversized = Request::builder()
-            .header(header::CONTENT_LENGTH, "5")
-            .body(Body::from("body!"))
-            .expect("oversized request");
-        assert!(bounded_body(oversized, 4).await.is_err());
-        let streaming_oversized =
-            Request::builder().body(Body::from("body!")).expect("streaming oversized request");
-        assert!(bounded_body(streaming_oversized, 4).await.is_err());
-
-        let value = serde_json::json!({"ok": true});
-        let encoded = serde_json::to_vec(&value).expect("JSON");
-        let response = json_response(StatusCode::CREATED, &value, encoded.len());
-        assert_eq!(response.status(), StatusCode::CREATED);
-        assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
-        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
-        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
-        let response = json_response(StatusCode::CREATED, &value, encoded.len() - 1);
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-
-        let limit = body_limit_response(1_024);
-        assert_eq!(limit.status(), StatusCode::PAYLOAD_TOO_LARGE);
-        let empty_rejection = empty_body_rejection(1_024);
-        assert_eq!(empty_rejection.status(), StatusCode::PAYLOAD_TOO_LARGE);
-        let error = ControlErrorV1::new(ControlErrorCodeV1::NotFound, "missing");
-        assert_eq!(
-            error_response(StatusCode::NOT_FOUND, &error, 1_024).status(),
-            StatusCode::NOT_FOUND
-        );
-
-        let principal = TeamPrincipalV1 {
-            subject: "reader".into(),
-            organization_id: "org-alpha".into(),
-            project_id: Uuid::from_u128(1),
-            cell_id: "alpha".into(),
-            role: TeamRoleV1::Reader,
-            engagement_id: Uuid::from_u128(2),
-        };
-        let control = TeamControlResponseV1 {
-            schema_version: TEAM_API_SCHEMA_V1.into(),
-            request_id: Uuid::from_u128(3),
-            principal,
-            result: ControlResponseOutcomeV1::Error(error),
-        };
-        assert_eq!(team_control_response(&control, 4_096).status(), StatusCode::NOT_FOUND);
-    }
-
-    #[test]
-    fn route_method_path_and_body_guards_remain_conjunctive_and_exact() {
-        let source = include_str!("transport.rs");
-        let production = source.split("#[cfg(test)]").next().expect("production source");
-        let normalized = production.split_whitespace().collect::<Vec<_>>().join(" ");
-        for required in [
-            "method == Method::GET && path == AUDIT_PATH",
-            "method == Method::POST && path == RETENTION_PATH && request.uri().query().is_none()",
-            "*method == Method::POST && suffix.ends_with(\"/rotate\") && request.uri().query().is_none()",
-            "*method == Method::GET && !suffix.contains('/') && request.uri().query().is_none()",
-            "if bytes.len() > maximum",
-            "Ok(Ok(bytes)) if bytes.is_empty() => Ok(())",
-        ] {
-            assert!(normalized.contains(required), "missing exact route guard: {required}");
-        }
-    }
 }

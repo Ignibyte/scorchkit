@@ -147,7 +147,7 @@ mod storage_tests {
         };
 
         let project = create_test_project(&pool).await;
-        let now = chrono::Utc::now();
+        let now = scorchkit_time::UtcTimestamp::now();
 
         let scan = storage::scans::save_scan(
             &pool,
@@ -185,7 +185,7 @@ mod storage_tests {
         };
 
         let project = create_test_project(&pool).await;
-        let now = chrono::Utc::now();
+        let now = scorchkit_time::UtcTimestamp::UNIX_EPOCH;
 
         // Create two scans
         let _s1 = storage::scans::save_scan(
@@ -193,7 +193,7 @@ mod storage_tests {
             project.id,
             "https://a.com",
             "quick",
-            now - chrono::Duration::hours(1),
+            "1969-12-31T23:00:00Z".parse().expect("earlier scan"),
             Some(now),
             &[],
             &[],
@@ -234,7 +234,7 @@ mod storage_tests {
         };
 
         let project = create_test_project(&pool).await;
-        let now = chrono::Utc::now();
+        let now = scorchkit_time::UtcTimestamp::now();
 
         let scan1 = storage::scans::save_scan(
             &pool,
@@ -307,7 +307,7 @@ mod storage_tests {
         };
 
         let project = create_test_project(&pool).await;
-        let now = chrono::Utc::now();
+        let now = scorchkit_time::UtcTimestamp::now();
 
         let scan = storage::scans::save_scan(
             &pool,
@@ -379,7 +379,7 @@ mod storage_tests {
         };
 
         let project = create_test_project(&pool).await;
-        let now = chrono::Utc::now();
+        let now = scorchkit_time::UtcTimestamp::now();
 
         let scan = storage::scans::save_scan(
             &pool,
@@ -432,7 +432,7 @@ mod storage_tests {
         };
 
         let project = create_test_project(&pool).await;
-        let now = chrono::Utc::now();
+        let now = scorchkit_time::UtcTimestamp::now();
 
         let scan = storage::scans::save_scan(
             &pool,
@@ -517,7 +517,7 @@ mod storage_tests {
         assert_eq!(target.url, "https://example.com");
 
         // 3. Save first scan
-        let now = chrono::Utc::now();
+        let now = scorchkit_time::UtcTimestamp::now();
         let scan1 = storage::scans::save_scan(
             &pool,
             project.id,
@@ -621,7 +621,7 @@ mod storage_tests {
             return;
         };
         let project = create_test_project(&pool).await;
-        let now = chrono::Utc::now();
+        let now = scorchkit_time::UtcTimestamp::now();
         let scan = storage::scans::save_scan(
             &pool,
             project.id,
@@ -650,7 +650,7 @@ mod storage_tests {
             Some("trusted-security".to_string()),
             "Validated user input reaching eval",
             Vec::new(),
-            now,
+            scorchkit_time::UtcTimestamp::UNIX_EPOCH,
         ));
         let codeql = Finding::new(
             "codeql",

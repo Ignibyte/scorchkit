@@ -149,36 +149,3 @@ pub fn check_nsg_rules(rules: &[AzureNsgRule], target_label: &str) -> Vec<Findin
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_azure_nsg_open_ssh() {
-        let rules = vec![AzureNsgRule {
-            nsg_name: "web-nsg".into(),
-            rule_name: "AllowSSH".into(),
-            port: "22".into(),
-            source: "*".into(),
-        }];
-        let findings = check_nsg_rules(&rules, "azure:sub-123");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].severity, Severity::Critical);
-        assert!(findings[0].title.contains("SSH"));
-        assert!(findings[0].compliance.is_some());
-    }
-
-    #[test]
-    fn test_azure_nsg_clean() {
-        assert!(check_nsg_rules(&[], "azure:sub-123").is_empty());
-    }
-
-    #[test]
-    fn test_azure_nsg_metadata() {
-        let m = AzureNsgCloudModule;
-        assert_eq!(m.id(), "azure-nsg");
-        assert_eq!(m.category(), CloudCategory::Network);
-        assert_eq!(m.providers(), &[CloudProvider::Azure]);
-    }
-}

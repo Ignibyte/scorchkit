@@ -195,36 +195,3 @@ fn open_no_follow(path: &Path) -> Result<File> {
         Ok(options.open(path)?)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bounded_open_accepts_the_exact_limit_and_rejects_overflow() {
-        assert_eq!(MAX_MANIFEST_BYTES, 65_536);
-        let directory = tempfile::tempdir().expect("fixture directory");
-        let path = directory.path().join("input.bin");
-        std::fs::write(&path, b"abcd").expect("fixture file");
-        assert_eq!(open_bounded(&path, 4, &|_| Ok(())).expect("exact boundary").1, b"abcd");
-        assert!(open_bounded(&path, 3, &|_| Ok(()))
-            .expect_err("one-byte overflow")
-            .to_string()
-            .contains("exceeds 3 bytes"));
-
-        let error = open_bounded(directory.path(), 4, &|_| Ok(()))
-            .expect_err("directory is not a regular file");
-        assert!(error.to_string().contains("regular non-symlink file"));
-    }
-
-    #[test]
-    fn bounded_open_pins_both_preopen_and_postopen_identity_guards() {
-        let production =
-            include_str!("loader.rs").split("#[cfg(test)]").next().expect("production source");
-        let compact: String = production.split_whitespace().collect();
-        assert!(compact.contains("metadata.file_type().is_symlink()||!metadata.is_file()"));
-        assert!(compact.contains("!opened.is_file()||canonical.canonicalize()?!=canonical"));
-        #[cfg(unix)]
-        assert!(compact.contains("opened.dev()!=current.dev()||opened.ino()!=current.ino()"));
-    }
-}

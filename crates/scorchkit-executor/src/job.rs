@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use scorchkit_time::UtcTimestamp;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 use uuid::Uuid;
@@ -21,8 +21,10 @@ const LEASE_SECONDS: i64 = 15;
 
 #[doc(hidden)]
 #[must_use]
-pub(crate) fn lease_deadline() -> DateTime<Utc> {
-    Utc::now() + chrono::Duration::seconds(LEASE_SECONDS)
+pub(crate) fn lease_deadline() -> UtcTimestamp {
+    UtcTimestamp::now()
+        .checked_add(time::Duration::seconds(LEASE_SECONDS))
+        .unwrap_or_else(|| panic!("system clock outside the supported job lease range"))
 }
 
 /// Immutable DAST request captured by a scan job.
@@ -183,7 +185,7 @@ pub struct ScanJob {
     /// Process instance currently responsible for this attempt.
     pub owner_id: Option<Uuid>,
     /// Bounded ownership lease used to distinguish abandoned work from another live process.
-    pub lease_expires_at: Option<DateTime<Utc>>,
+    pub lease_expires_at: Option<UtcTimestamp>,
     /// Durable module-level progress.
     pub progress: ScanJobProgress,
     /// Complete result, present only after success.
@@ -191,13 +193,13 @@ pub struct ScanJob {
     /// Terminal or diagnostic error text.
     pub error: Option<String>,
     /// Creation timestamp.
-    pub created_at: DateTime<Utc>,
+    pub created_at: UtcTimestamp,
     /// First running timestamp.
-    pub started_at: Option<DateTime<Utc>>,
+    pub started_at: Option<UtcTimestamp>,
     /// Last mutation timestamp.
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: UtcTimestamp,
     /// Terminal timestamp.
-    pub finished_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<UtcTimestamp>,
 }
 
 /// Append-only audit event recorded with a persisted job revision.
@@ -210,7 +212,7 @@ pub struct ScanJobAuditEvent {
     /// Lifecycle state at that revision.
     pub state: ScanJobState,
     /// Timestamp of the committed job mutation.
-    pub occurred_at: DateTime<Utc>,
+    pub occurred_at: UtcTimestamp,
 }
 
 impl From<&ScanJob> for ScanJobAuditEvent {
@@ -229,7 +231,7 @@ impl ScanJob {
     #[must_use]
     pub fn new(request: DastJobRequest, owner_id: Uuid) -> Self {
         let id = Uuid::new_v4();
-        let now = Utc::now();
+        let now = UtcTimestamp::now();
         Self {
             id,
             root_job_id: id,
@@ -264,7 +266,7 @@ impl ScanJob {
     }
 
     #[doc(hidden)]
-    pub(crate) fn transition(&mut self, next: ScanJobState, now: DateTime<Utc>) -> Result<()> {
+    pub(crate) fn transition(&mut self, next: ScanJobState, now: UtcTimestamp) -> Result<()> {
         if !self.state.allows(next) {
             return Err(ScorchError::Job(format!(
                 "illegal scan job transition {} -> {}",
@@ -428,11 +430,11 @@ pub trait JobStore: Send + Sync {
     /// List one bounded stable page after an optional job cursor.
     async fn list_page(&self, after: Option<Uuid>, limit: usize) -> Result<Vec<ScanJob>>;
     /// List one bounded batch of expired nonterminal jobs in deterministic order.
-    async fn list_recoverable(&self, now: DateTime<Utc>) -> Result<Vec<ScanJob>>;
+    async fn list_recoverable(&self, now: UtcTimestamp) -> Result<Vec<ScanJob>>;
     /// List one explicitly bounded recoverable batch for an application command.
     async fn list_recoverable_bounded(
         &self,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
         limit: usize,
     ) -> Result<Vec<ScanJob>>;
     /// Replace one job only if its current revision equals `expected_revision`.
@@ -449,7 +451,7 @@ pub struct InMemoryJobStore {
 
 #[derive(Debug, Default)]
 struct InMemoryJobState {
-    jobs: BTreeMap<(DateTime<Utc>, Uuid), ScanJob>,
+    jobs: BTreeMap<(UtcTimestamp, Uuid), ScanJob>,
     audit_events: HashMap<Uuid, Vec<ScanJobAuditEvent>>,
 }
 
@@ -528,13 +530,13 @@ impl JobStore for InMemoryJobStore {
             .collect())
     }
 
-    async fn list_recoverable(&self, now: DateTime<Utc>) -> Result<Vec<ScanJob>> {
+    async fn list_recoverable(&self, now: UtcTimestamp) -> Result<Vec<ScanJob>> {
         self.list_recoverable_bounded(now, JOB_LIST_LIMIT).await
     }
 
     async fn list_recoverable_bounded(
         &self,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
         limit: usize,
     ) -> Result<Vec<ScanJob>> {
         if !(1..=JOB_LIST_LIMIT.saturating_add(1)).contains(&limit) {

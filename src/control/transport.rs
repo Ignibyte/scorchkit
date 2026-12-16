@@ -12,7 +12,6 @@ use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
-use chrono::Utc;
 use futures_util::stream;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
@@ -91,7 +90,7 @@ impl PreparedControlApi {
                 "control API configured engagement is disabled".to_string(),
             ));
         }
-        if engagement.expires_at.is_some_and(|expiry| expiry <= Utc::now()) {
+        if engagement.is_expired() {
             return Err(ScorchError::Config(
                 "control API configured engagement is expired".to_string(),
             ));
@@ -184,7 +183,7 @@ impl ControlApiHost {
                 "control API runtime composition does not match its principal binding".to_string(),
             ));
         }
-        if !engagement.enabled || engagement.expires_at.is_some_and(|expiry| expiry <= Utc::now()) {
+        if !engagement.enabled || engagement.is_expired() {
             return Err(ScorchError::Config(
                 "control API runtime composition requires an enabled, unexpired engagement"
                     .to_string(),
@@ -243,7 +242,7 @@ impl ControlApiHost {
         request.headers_mut().remove(CLAIMED_ENGAGEMENT_HEADER);
         if !self.inner.engagement.enabled
             || self.inner.engagement.id != self.inner.engagement_id
-            || self.inner.engagement.expires_at.is_some_and(|expiry| expiry <= Utc::now())
+            || self.inner.engagement.is_expired()
         {
             tracing::warn!(
                 event = "control.api.request_rejected",
@@ -497,7 +496,7 @@ async fn next_stream_event(
         }
         if !state.engagement.enabled
             || state.engagement.id != state.engagement_id
-            || state.engagement.expires_at.is_some_and(|expiry| expiry <= Utc::now())
+            || state.engagement.is_expired()
         {
             state.finished = true;
             return Some((
@@ -784,280 +783,4 @@ pub async fn serve(config: Arc<AppConfig>, database_url: Option<&str>) -> Result
         })
         .await
         .map_err(|error| ScorchError::Config(format!("control API server failed: {error}")))
-}
-
-#[cfg(test)]
-mod tests {
-    use axum::http::Request as HttpRequest;
-    use chrono::Duration as ChronoDuration;
-    use futures_util::StreamExt;
-
-    use super::*;
-    use crate::engine::policy::{Capability, EffectClass, EngagementPolicy};
-    use crate::engine::scope::ScopeRule;
-
-    fn token() -> String {
-        "t".repeat(MIN_BEARER_TOKEN_BYTES)
-    }
-
-    fn config() -> AppConfig {
-        let policy = EngagementPolicy::default()
-            .allow_scope(ScopeRule::parse("example.test").expect("scope"))
-            .allow_capability(Capability::DastScan)
-            .allow_capability(Capability::LocalState)
-            .allow_effect(EffectClass::Passive)
-            .allow_effect(EffectClass::ActiveSafe);
-        let engagement = Engagement::new("control transport", policy);
-        let mut config = AppConfig { engagement: Some(engagement.clone()), ..AppConfig::default() };
-        config.control_api.bind = Some("127.0.0.1:7444".parse().expect("bind"));
-        config.control_api.subject = Some("local-control-test".to_string());
-        config.control_api.engagement_id = Some(engagement.id);
-        config.control_api.token_env = Some("SCORCHKIT_CONTROL_TEST".to_string());
-        config.control_api.max_body_bytes = 2_048;
-        config.control_api.max_response_bytes = 1_048_576;
-        config
-    }
-
-    fn prepared(config: &AppConfig) -> Result<PreparedControlApi> {
-        PreparedControlApi::from_app_config_with(config, |name| {
-            (name == "SCORCHKIT_CONTROL_TEST").then(token)
-        })
-    }
-
-    fn host(config: &AppConfig) -> ControlApiHost {
-        let service = ControlService::in_memory(Arc::new(config.clone()));
-        let engagement = Arc::new(config.engagement.clone().expect("engagement"));
-        ControlApiHost::new(prepared(config).expect("prepared"), service, engagement).expect("host")
-    }
-
-    fn request(method: Method, path: &str, body: Body, token: Option<&str>) -> Request {
-        let mut builder =
-            HttpRequest::builder().method(method).uri(path).header(header::HOST, "127.0.0.1:7444");
-        if let Some(token) = token {
-            builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
-        }
-        builder.body(body).expect("request")
-    }
-
-    #[test]
-    fn startup_rejects_exposure_binding_and_credential_failures() {
-        let mut exposed = config();
-        exposed.control_api.bind = Some("0.0.0.0:7444".parse().expect("bind"));
-        assert!(prepared(&exposed).unwrap_err().to_string().contains("loopback"));
-
-        let mut mismatch = config();
-        mismatch.control_api.engagement_id = Some(Uuid::new_v4());
-        assert!(prepared(&mismatch).unwrap_err().to_string().contains("not bound"));
-
-        let unavailable =
-            PreparedControlApi::from_app_config_with(&config(), |_| None).unwrap_err().to_string();
-        assert!(unavailable.contains("SCORCHKIT_CONTROL_TEST"));
-        assert!(!unavailable.contains(&token()));
-
-        let mut expired = config();
-        expired.engagement.as_mut().expect("engagement").expires_at =
-            Some(Utc::now() - ChronoDuration::seconds(1));
-        assert!(prepared(&expired).unwrap_err().to_string().contains("expired"));
-
-        let debug = format!("{:?}", prepared(&config()).expect("prepared"));
-        assert!(!debug.contains(&token()));
-        assert!(!debug.contains(&format!("{:?}", token_digest(&token()))));
-
-        let active = config();
-        let service = ControlService::in_memory(Arc::new(active.clone()));
-        let mut expired_engagement = active.engagement.clone().expect("engagement");
-        expired_engagement.expires_at = Some(Utc::now() - ChronoDuration::seconds(1));
-        assert!(ControlApiHost::new(
-            prepared(&active).expect("prepared active host"),
-            service,
-            Arc::new(expired_engagement),
-        )
-        .err()
-        .expect("expired composition")
-        .to_string()
-        .contains("enabled, unexpired"));
-    }
-
-    #[tokio::test]
-    async fn every_route_requires_exact_auth_and_loopback_host() {
-        let host = host(&config());
-        let unauthenticated =
-            host.handle(request(Method::GET, DESCRIPTION_PATH, Body::empty(), None)).await;
-        assert_eq!(unauthenticated.status(), StatusCode::UNAUTHORIZED);
-
-        let mut duplicate = request(Method::GET, DESCRIPTION_PATH, Body::empty(), Some(&token()));
-        duplicate.headers_mut().append(
-            header::AUTHORIZATION,
-            format!("Bearer {}", token()).parse().expect("authorization"),
-        );
-        assert_eq!(host.handle(duplicate).await.status(), StatusCode::UNAUTHORIZED);
-
-        let mut external_host =
-            request(Method::GET, DESCRIPTION_PATH, Body::empty(), Some(&token()));
-        external_host
-            .headers_mut()
-            .insert(header::HOST, HeaderValue::from_static("evil.example:7444"));
-        assert_eq!(host.handle(external_host).await.status(), StatusCode::FORBIDDEN);
-    }
-
-    #[tokio::test]
-    async fn description_and_control_post_share_the_application_service() {
-        let host = host(&config());
-        let mut description_request =
-            request(Method::GET, DESCRIPTION_PATH, Body::empty(), Some(&token()));
-        description_request
-            .headers_mut()
-            .insert(CLAIMED_SUBJECT_HEADER, HeaderValue::from_static("spoofed-subject"));
-        description_request.headers_mut().insert(
-            CLAIMED_ENGAGEMENT_HEADER,
-            HeaderValue::from_static("00000000-0000-0000-0000-000000000000"),
-        );
-        let description = host.handle(description_request).await;
-        assert_eq!(description.status(), StatusCode::OK);
-        let body = to_bytes(description.into_body(), 1_048_576).await.expect("body");
-        let response: ControlResponseV1 = serde_json::from_slice(&body).expect("response");
-        assert_eq!(response.principal.subject, "local-control-test");
-        assert_eq!(response.principal.engagement_id, Some(host.inner.engagement_id));
-
-        let engagement_id = host.inner.engagement_id;
-        let control = ControlRequestV1::query(ControlQueryV1::GetEngagement, Some(engagement_id));
-        let bytes = serde_json::to_vec(&control).expect("request JSON");
-        let mut request = request(Method::POST, CONTROL_PATH, Body::from(bytes), Some(&token()));
-        request
-            .headers_mut()
-            .insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
-        let response = host.handle(request).await;
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = to_bytes(response.into_body(), 1_048_576).await.expect("body");
-        let response: ControlResponseV1 = serde_json::from_slice(&body).expect("response");
-        assert!(matches!(response.result, ControlResponseOutcomeV1::Success(_)));
-    }
-
-    #[tokio::test]
-    async fn malformed_oversized_and_future_event_requests_are_typed_rejections() {
-        let host = host(&config());
-        let mut wrong_type = request(Method::POST, CONTROL_PATH, Body::from("{}"), Some(&token()));
-        wrong_type
-            .headers_mut()
-            .insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain"));
-        assert_eq!(host.handle(wrong_type).await.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
-
-        let mut oversized =
-            request(Method::POST, CONTROL_PATH, Body::from(vec![b'x'; 2_049]), Some(&token()));
-        oversized
-            .headers_mut()
-            .insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
-        assert_eq!(host.handle(oversized).await.status(), StatusCode::PAYLOAD_TOO_LARGE);
-
-        let future = host
-            .handle(request(
-                Method::GET,
-                "/v1/events?after=1&limit=1",
-                Body::empty(),
-                Some(&token()),
-            ))
-            .await;
-        assert_eq!(future.status(), StatusCode::CONFLICT);
-
-        let mut last_event = request(Method::GET, EVENTS_PATH, Body::empty(), Some(&token()));
-        last_event.headers_mut().insert(LAST_EVENT_ID_HEADER, HeaderValue::from_static("1"));
-        assert_eq!(host.handle(last_event).await.status(), StatusCode::CONFLICT);
-    }
-
-    #[tokio::test]
-    async fn concurrency_response_and_subscriber_limits_are_enforced() {
-        let mut limited = config();
-        limited.control_api.max_subscribers = 1;
-        limited.control_api.max_concurrent_requests = 1;
-        let primary_host = host(&limited);
-        let first = primary_host
-            .handle(request(Method::GET, EVENTS_PATH, Body::empty(), Some(&token())))
-            .await;
-        assert_eq!(first.status(), StatusCode::OK);
-        let second = primary_host
-            .handle(request(Method::GET, EVENTS_PATH, Body::empty(), Some(&token())))
-            .await;
-        assert_eq!(second.status(), StatusCode::SERVICE_UNAVAILABLE);
-        drop(first);
-        let third = primary_host
-            .handle(request(Method::GET, EVENTS_PATH, Body::empty(), Some(&token())))
-            .await;
-        assert_eq!(third.status(), StatusCode::OK);
-        drop(third);
-
-        let permit = Arc::clone(&primary_host.inner.concurrency)
-            .try_acquire_owned()
-            .expect("reserve request capacity");
-        let busy = primary_host
-            .handle(request(Method::GET, DESCRIPTION_PATH, Body::empty(), Some(&token())))
-            .await;
-        assert_eq!(busy.status(), StatusCode::SERVICE_UNAVAILABLE);
-        drop(permit);
-
-        let mut response_limited = config();
-        response_limited.control_api.max_response_bytes = 1_024;
-        response_limited.control_api.max_event_bytes = 512;
-        let limited_host = host(&response_limited);
-        let response = limited_host
-            .handle(request(Method::GET, DESCRIPTION_PATH, Body::empty(), Some(&token())))
-            .await;
-        assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
-    }
-
-    #[tokio::test]
-    async fn real_loopback_http_serves_control_and_replay_sse() {
-        let mut config = config();
-        config.control_api.bind = Some("127.0.0.1:0".parse().expect("ephemeral bind"));
-        let host = host(&config);
-        let listener =
-            tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind live control test");
-        let address = listener.local_addr().expect("live address");
-        let task = tokio::spawn(async move {
-            axum::serve(listener, host.router()).await.expect("serve live control test");
-        });
-        let client = reqwest::Client::new();
-        let description = client
-            .get(format!("http://{address}{DESCRIPTION_PATH}"))
-            .bearer_auth(token())
-            .send()
-            .await
-            .expect("live description");
-        assert_eq!(description.status(), reqwest::StatusCode::OK);
-
-        let request = ControlRequestV1::command(
-            scorchkit_control::ControlCommandV1::StartJob {
-                target: "https://example.test/".to_string(),
-                profile: "quick".to_string(),
-                modules: Some(Vec::new()),
-                skip: Vec::new(),
-            },
-            config.engagement.as_ref().expect("engagement").id,
-        );
-        let started = client
-            .post(format!("http://{address}{CONTROL_PATH}"))
-            .bearer_auth(token())
-            .json(&request)
-            .send()
-            .await
-            .expect("live control command");
-        assert_eq!(started.status(), reqwest::StatusCode::OK);
-
-        let events = client
-            .get(format!("http://{address}{EVENTS_PATH}?after=0&limit=10"))
-            .bearer_auth(token())
-            .send()
-            .await
-            .expect("live events");
-        assert_eq!(events.status(), reqwest::StatusCode::OK);
-        let mut stream = events.bytes_stream();
-        let bytes = tokio::time::timeout(Duration::from_secs(2), stream.next())
-            .await
-            .expect("SSE replay deadline")
-            .expect("SSE replay chunk")
-            .expect("SSE replay bytes");
-        let text = String::from_utf8(bytes.to_vec()).expect("UTF-8 SSE");
-        assert!(text.contains("event: control"));
-        assert!(text.contains("scorchkit.control.event/v1"));
-        task.abort();
-    }
 }

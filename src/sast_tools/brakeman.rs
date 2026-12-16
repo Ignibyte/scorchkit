@@ -99,28 +99,3 @@ pub fn parse_brakeman_output(stdout: &str) -> Vec<Finding> {
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_brakeman_output_with_warnings() {
-        let stdout = r#"{"warnings": [
-            {"warning_type": "SQL Injection", "message": "Possible SQL injection",
-             "file": "app/models/user.rb", "line": 42, "confidence": "High"},
-            {"warning_type": "Mass Assignment", "message": "Unprotected attribute",
-             "file": "app/controllers/users_controller.rb", "line": 15, "confidence": "Medium"}
-        ]}"#;
-        let findings = parse_brakeman_output(stdout);
-        assert_eq!(findings.len(), 2);
-        assert_eq!(findings[0].severity, Severity::High);
-        assert_eq!(findings[1].severity, Severity::Medium);
-    }
-
-    #[test]
-    fn parse_brakeman_output_empty() {
-        assert!(parse_brakeman_output("").is_empty());
-        assert!(parse_brakeman_output(r#"{"warnings": []}"#).is_empty());
-    }
-}

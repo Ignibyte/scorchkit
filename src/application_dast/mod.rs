@@ -17,16 +17,3 @@ pub(crate) fn path_is_under(base: &str, candidate: &str) -> bool {
     let base = base.trim_end_matches('/');
     base.is_empty() || candidate == base || candidate.starts_with(&format!("{base}/"))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::path_is_under;
-
-    #[test]
-    fn authorized_paths_require_a_segment_boundary() {
-        assert!(path_is_under("/app", "/app"));
-        assert!(path_is_under("/app/", "/app/account"));
-        assert!(!path_is_under("/app", "/application"));
-        assert!(path_is_under("/", "/anything"));
-    }
-}

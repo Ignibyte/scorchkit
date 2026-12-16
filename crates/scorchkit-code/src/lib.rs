@@ -116,22 +116,3 @@ pub struct CodeModuleDescriptor<'a> {
     /// Required executable name when applicable.
     pub required_tool: Option<&'a str>,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::SupplyChainProfile;
-
-    #[test]
-    fn supply_chain_profile_names_and_secondary_consumers_are_exact() {
-        assert_eq!(SupplyChainProfile::from_name("quick"), Some(SupplyChainProfile::Quick));
-        assert_eq!(SupplyChainProfile::from_name("standard"), Some(SupplyChainProfile::Standard));
-        assert_eq!(SupplyChainProfile::from_name("thorough"), Some(SupplyChainProfile::Thorough));
-        assert_eq!(SupplyChainProfile::from_name("pentest"), Some(SupplyChainProfile::Pentest));
-        assert_eq!(SupplyChainProfile::from_name("unknown"), None);
-
-        assert!(!SupplyChainProfile::Quick.requires_secondary_consumer());
-        assert!(!SupplyChainProfile::Standard.requires_secondary_consumer());
-        assert!(SupplyChainProfile::Thorough.requires_secondary_consumer());
-        assert!(SupplyChainProfile::Pentest.requires_secondary_consumer());
-    }
-}

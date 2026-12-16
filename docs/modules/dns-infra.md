@@ -81,19 +81,9 @@ Every healthy server in the world rejects AXFR from non-secondaries, so the expe
 
 No `[infra.dns]` block yet — the module uses built-in defaults (attempts=2, validate on the second pass, 2s AXFR per-NS timeout). A future enhancement could expose these for operators who need to tune against unreliable upstream resolvers.
 
-## Live smoke tests
+## Integration checks
 
-Two `#[ignore]`-gated tests run against real DNS when an operator provides a zone:
-
-```bash
-SCORCHKIT_DNS_TEST_ZONE=cloudflare.com \
-    cargo test --features infra -- --ignored dnssec_chain_live
-
-SCORCHKIT_DNS_TEST_ZONE=your-test-zone.example \
-    cargo test --features infra -- --ignored axfr_probe_live
-```
-
-These follow the same pattern as `cve_nvd_live` (WORK-103b) and `tls_version_enum_live` (WORK-143) — they gate on env-var presence and no-op when absent.
+Run `just integration` from the repository root.
 
 ## Limitations
 

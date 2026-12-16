@@ -92,9 +92,6 @@ pub mod webhooks;
 #[cfg(windows)]
 mod windows_support;
 
-#[cfg(test)]
-pub(crate) static TEST_ENVIRONMENT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 // Crate-root re-exports for the most common types.
 // Library consumers can use `scorchkit::Finding` instead of
 // `scorchkit::engine::finding::Finding`.
@@ -112,6 +109,8 @@ pub use engine::target::Target;
 pub use facade::Engine;
 pub use scorchkit_code::SupplyChainProfile;
 pub use scorchkit_control as control_contract;
+pub use scorchkit_core::compile_exploration_ledger;
+pub use scorchkit_core::exploration::review;
 pub use scorchkit_core::{
     AdapterExecutionAssessment, AdapterExecutionGap, AdapterExecutionGapKind,
     AdapterExecutionStatus, AdapterInputIdentity, AdvisoryIdentity, ApplicationChangeSet,
@@ -140,8 +139,18 @@ pub use scorchkit_core::{
     AttackPathCorrelationGap, AttackPathCorrelationGapKind, AttackPathCorrelationStatus,
     AttackPathGap, AttackPathGapKind, AttackPathIdentity, AttackPathMember, AttackPathMemberRole,
     AttackPathState, AttackPathTransition, AttackPathTransitionReason, AttackPathValidationError,
-    CorrelationFacet, CorrelationFacetKind, DependencyEvidenceKind, FocusedVerificationSelection,
-    ModelAnalysisInput, ModelAnalysisProvenance, ModelAnalysisRequest, ModelAnalysisResponse,
+    CorrelationFacet, CorrelationFacetKind, DependencyEvidenceKind, ExplorationCoverageEntry,
+    ExplorationCoverageGap, ExplorationCoverageGapKind, ExplorationCoverageLedger,
+    ExplorationCoverageOutcome, ExplorationCoverageRequirement, ExplorationCoverageState,
+    ExplorationEdge, ExplorationFact, ExplorationFindingReference, ExplorationFrontier,
+    ExplorationFrontierGap, ExplorationFrontierGapKind, ExplorationFrontierItem, ExplorationGoal,
+    ExplorationGoalState, ExplorationHint, ExplorationHintSource, ExplorationHypothesis,
+    ExplorationHypothesisState, ExplorationHypothesisTransition, ExplorationIntent,
+    ExplorationIntentState, ExplorationLedger, ExplorationLedgerInput, ExplorationNode,
+    ExplorationReference, ExplorationReferenceKind, ExplorationRelation, ExplorationRevision,
+    ExplorationRunState, ExplorationValidationError, FocusedVerificationSelection,
+    InvestigationPurpose, InvestigationRun, InvestigationTask, ModelAnalysisInput,
+    ModelAnalysisProvenance, ModelAnalysisRequest, ModelAnalysisResponse,
     ModelAnalysisValidationError, ModelEligibilityKey, ModelEvaluationAnswer, ModelEvaluationCase,
     ModelEvaluationClass, ModelEvaluationCorpus, ModelEvaluationOutcome, ModelEvaluationResult,
     ModelEvaluationVerdict, ModelExecutionLocation, ModelReadiness, ModelReadinessState,
@@ -157,7 +166,9 @@ pub use scorchkit_core::{
     APPLICATION_SECURITY_CONTEXT_SCHEMA_V1, APPSEC_CHANGE_SET_SCHEMA_V1,
     APPSEC_WORKFLOW_PLAN_SCHEMA_V1, ATTACK_PATH_CORRELATION_SCHEMA_V1,
     ATTACK_PATH_IDENTITY_SCHEMA_V1, ATTACK_PATH_SCHEMA_V1, ATTACK_PATH_TRANSITION_SCHEMA_V1,
-    FOCUSED_VERIFICATION_SCHEMA_V1, MODEL_ANALYSIS_CONTRACT_V1, MODEL_ANALYSIS_PROVENANCE_V1,
-    MODEL_EVALUATION_CORPUS_V1, SUPPLY_CHAIN_ASSESSMENT_SCHEMA_V1, VERIFICATION_ATTEMPT_SCHEMA_V1,
+    EXPLORATION_LEDGER_SCHEMA_V1, FOCUSED_VERIFICATION_SCHEMA_V1, MODEL_ANALYSIS_CONTRACT_V1,
+    MODEL_ANALYSIS_PROVENANCE_V1, MODEL_EVALUATION_CORPUS_V1, SUPPLY_CHAIN_ASSESSMENT_SCHEMA_V1,
+    VERIFICATION_ATTEMPT_SCHEMA_V1,
 };
+pub use scorchkit_time::UtcTimestamp;
 pub use supply_chain::{ProviderDownload, ProviderRefreshRequest, SupplyChainProvider};

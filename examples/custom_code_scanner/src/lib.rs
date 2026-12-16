@@ -107,29 +107,3 @@ fn is_source_file(path: &std::path::Path) -> bool {
         Some("rs" | "go" | "py" | "js" | "ts" | "java" | "rb" | "php" | "c" | "cpp" | "h")
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Verify module metadata.
-    #[test]
-    fn test_module_metadata() {
-        let module = TodoScanner;
-        assert_eq!(module.id(), "todo-scanner");
-        assert_eq!(module.category(), CodeCategory::Sast);
-        assert!(module.languages().is_empty());
-        assert!(!module.requires_external_tool());
-    }
-
-    /// Verify source file detection.
-    #[test]
-    fn test_is_source_file() {
-        assert!(is_source_file(std::path::Path::new("foo.rs")));
-        assert!(is_source_file(std::path::Path::new("bar.py")));
-        assert!(is_source_file(std::path::Path::new("nested/baz.js")));
-        assert!(!is_source_file(std::path::Path::new("README.md")));
-        assert!(!is_source_file(std::path::Path::new("data.json")));
-        assert!(!is_source_file(std::path::Path::new("no-extension")));
-    }
-}

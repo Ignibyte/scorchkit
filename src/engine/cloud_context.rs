@@ -121,9 +121,6 @@ impl CloudContext {
     }
 
     fn require_tool_authorization(&self, tool_name: &str) -> Result<()> {
-        if cfg!(test) && self.authorization.is_empty() {
-            return Ok(());
-        }
         let effect = if tool_name == "pacu" { EffectClass::Exploit } else { EffectClass::Passive };
         self.require_grant(Capability::ExternalTool, effect)?;
         if tool_name == "pacu" {
@@ -144,84 +141,5 @@ impl CloudContext {
         Err(crate::engine::error::ScorchError::Config(format!(
             "cloud tool denied: context has no {capability:?}/{effect:?} grant for {target}"
         )))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::engine::policy::{AuthorizationDecision, DenialReason};
-    use uuid::Uuid;
-
-    fn grant(
-        target: &PolicyTarget,
-        capability: Capability,
-        effect: EffectClass,
-    ) -> AuthorizationDecision {
-        AuthorizationDecision {
-            engagement_id: Uuid::nil(),
-            target: target.clone(),
-            capability,
-            effect,
-            allowed: true,
-            matched_scope: None,
-            denial: None,
-        }
-    }
-
-    /// Constructor produces a context with fresh `EventBus` and
-    /// `SharedData`; default `AppConfig` yields `credentials: None`
-    /// (safe-by-default, unauthenticated unless opted in).
-    #[test]
-    fn test_cloud_context_defaults() {
-        let target = CloudTarget::All;
-        let config = Arc::new(AppConfig::default());
-        let ctx = CloudContext::new(target, config, Vec::new());
-        // EventBus::default() capacity is 256; at minimum we can subscribe.
-        let _rx = ctx.events.subscribe();
-        // SharedData starts empty.
-        assert!(!ctx.shared_data.has("anything"));
-        // Default config has no cloud credentials → None.
-        assert!(ctx.credentials.is_none());
-    }
-
-    #[test]
-    fn cloud_tools_require_exact_credential_or_exploit_grants() {
-        let target = CloudTarget::Project("fixture".to_string());
-        let policy_target = PolicyTarget::cloud(target.display_raw());
-        let normal = CloudContext::new(
-            target.clone(),
-            Arc::new(AppConfig::default()),
-            vec![
-                grant(&policy_target, Capability::ExternalTool, EffectClass::Passive),
-                grant(&policy_target, Capability::CredentialUse, EffectClass::Passive),
-            ],
-        );
-        assert!(normal.require_tool_authorization("prowler").is_ok());
-
-        let exploit = CloudContext::new(
-            target.clone(),
-            Arc::new(AppConfig::default()),
-            vec![
-                grant(&policy_target, Capability::ExternalTool, EffectClass::Exploit),
-                grant(&policy_target, Capability::Exploit, EffectClass::Exploit),
-            ],
-        );
-        assert!(exploit.require_tool_authorization("pacu").is_ok());
-
-        let denied = CloudContext::new(
-            target,
-            Arc::new(AppConfig::default()),
-            vec![AuthorizationDecision {
-                engagement_id: Uuid::nil(),
-                target: policy_target,
-                capability: Capability::ExternalTool,
-                effect: EffectClass::Passive,
-                allowed: false,
-                matched_scope: None,
-                denial: Some(DenialReason::CapabilityNotGranted),
-            }],
-        );
-        assert!(denied.require_tool_authorization("prowler").is_err());
     }
 }

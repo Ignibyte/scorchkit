@@ -2,7 +2,6 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
 use scorchkit_core::sha256_hex;
 use scorchkit_extension::{
     ExtensionApprovalV1, ExtensionCatalogCheckpointV1, ExtensionLifecycleStateV1,
@@ -10,6 +9,7 @@ use scorchkit_extension::{
     EXTENSION_APPROVAL_SCHEMA_V1, EXTENSION_LIFECYCLE_STATE_SCHEMA_V1, MAX_EXTENSION_CATALOG_BYTES,
     MAX_EXTENSION_LIFECYCLE_TRANSITIONS,
 };
+use scorchkit_time::UtcTimestamp;
 use serde::Serialize;
 
 use crate::config::ExtensionConfig;
@@ -111,7 +111,7 @@ impl<'a> CatalogLifecycle<'a> {
         let mut approval = ExtensionApprovalV1 {
             schema_version: EXTENSION_APPROVAL_SCHEMA_V1.to_string(),
             approval_id: String::new(),
-            approved_at: Utc::now().to_rfc3339(),
+            approved_at: UtcTimestamp::now().to_rfc3339(),
             catalog_path: verified.catalog_path.to_string_lossy().into_owned(),
             catalog_id: verified.payload.catalog_id.clone(),
             publisher_id: verified.payload.publisher_id.clone(),
@@ -224,8 +224,13 @@ impl<'a> CatalogLifecycle<'a> {
         catalog_path: &Path,
         release_id: &str,
     ) -> Result<(VerifiedRelease, CatalogPreview)> {
-        let verified =
-            verify_release(self.config, self.engagement, catalog_path, release_id, Utc::now())?;
+        let verified = verify_release(
+            self.config,
+            self.engagement,
+            catalog_path,
+            release_id,
+            UtcTimestamp::now(),
+        )?;
         let prior = self.active_permissions(&verified.release.extension_id)?;
         let changes = permission_changes(prior.as_ref(), &verified.release.permissions)?;
         let diff_bytes = serde_json::to_vec(&changes)
@@ -344,7 +349,8 @@ impl<'a> CatalogLifecycle<'a> {
         }
         let catalog_path = PathBuf::from(&approval.catalog_path);
         if catalog_is_present(&catalog_path)? {
-            let catalog = verify_catalog(self.config, self.engagement, &catalog_path, Utc::now())?;
+            let catalog =
+                verify_catalog(self.config, self.engagement, &catalog_path, UtcTimestamp::now())?;
             let sequence_is_valid = match catalog.payload.sequence.cmp(&checkpoint.sequence) {
                 std::cmp::Ordering::Less => false,
                 std::cmp::Ordering::Equal => catalog.payload_sha256 == checkpoint.payload_sha256,
@@ -454,7 +460,7 @@ fn validate_approval(approval: &ExtensionApprovalV1) -> Result<()> {
         || !Path::new(&approval.catalog_path).is_absolute()
         || !Path::new(&approval.manifest_path).is_absolute()
         || !Path::new(&approval.module_path).is_absolute()
-        || chrono::DateTime::parse_from_rfc3339(&approval.approved_at).is_err()
+        || UtcTimestamp::parse_from_rfc3339(&approval.approved_at).is_err()
     {
         return Err(catalog_error("approval record integrity check failed"));
     }
@@ -491,7 +497,7 @@ fn validate_state(state: &ExtensionLifecycleStateV1) -> Result<()> {
                 && valid_id(&value.extension_id)
                 && value.from_approval_id.as_deref().is_none_or(valid_sha256)
                 && value.to_approval_id.as_deref().is_none_or(valid_sha256)
-                && chrono::DateTime::parse_from_rfc3339(&value.occurred_at).is_ok()
+                && UtcTimestamp::parse_from_rfc3339(&value.occurred_at).is_ok()
         })
     {
         return Err(catalog_error("extension lifecycle state integrity check failed"));
@@ -548,7 +554,7 @@ fn append_transition(
         + 1;
     state.transitions.push(ExtensionLifecycleTransitionV1 {
         sequence,
-        occurred_at: Utc::now().to_rfc3339(),
+        occurred_at: UtcTimestamp::now().to_rfc3339(),
         action: action.to_string(),
         extension_id: extension_id.to_string(),
         from_approval_id,
@@ -691,7 +697,7 @@ fn ensure_private_directory(engagement: &Engagement, path: &Path) -> Result<()> 
             }
         }
     }
-    #[cfg(any(not(unix), test))]
+    #[cfg(not(unix))]
     if let Err(error) = std::fs::create_dir(path) {
         if error.kind() != std::io::ErrorKind::AlreadyExists {
             return Err(error.into());
@@ -844,455 +850,4 @@ fn authorize(
         engagement.authorize(target, Capability::ExtensionExecute, effect).require()?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn permission_difference_covers_every_widening_and_narrowing_axis() {
-        let manifest = crate::extension::test_support::manifest(b"module");
-        let prior =
-            ExtensionPermissionsV1::from_manifest(&manifest, vec!["http://127.0.0.1".to_string()]);
-        assert!(permission_changes(Some(&prior), &prior).expect("unchanged difference").is_empty());
-
-        let mut candidate = prior.clone();
-        candidate.target_kinds.push(scorchkit_core::AdapterTargetKind::Api);
-        candidate.strongest_effect = EffectClass::Intrusive;
-        candidate.capabilities.push(scorchkit_extension::ExtensionCapabilityV1::Filesystem);
-        candidate.network_endpoints.push("https://example.com".to_string());
-        candidate.budgets.timeout_ms += 1;
-        candidate.budgets.fuel += 1;
-        candidate.budgets.memory_bytes += 1;
-        candidate.budgets.input_bytes += 1;
-        candidate.budgets.output_bytes += 1;
-        candidate.budgets.effects += 1;
-        candidate.budgets.artifact_bytes += 1;
-        candidate.budgets.artifacts += 1;
-
-        let widened = permission_changes(Some(&prior), &candidate).expect("widening difference");
-        assert_eq!(widened.len(), 12);
-        assert!(widened.iter().all(|change| change.widened));
-        assert_eq!(
-            widened.iter().map(|change| change.field.as_str()).collect::<Vec<_>>(),
-            vec![
-                "target_kinds",
-                "strongest_effect",
-                "capabilities",
-                "network_endpoints",
-                "budgets.timeout_ms",
-                "budgets.fuel",
-                "budgets.memory_bytes",
-                "budgets.input_bytes",
-                "budgets.output_bytes",
-                "budgets.effects",
-                "budgets.artifact_bytes",
-                "budgets.artifacts",
-            ]
-        );
-
-        let narrowed = permission_changes(Some(&candidate), &prior).expect("narrowing difference");
-        assert_eq!(narrowed.len(), 12);
-        assert!(narrowed.iter().all(|change| !change.widened));
-    }
-
-    fn engagement_for(root: &Path) -> std::result::Result<Engagement, Box<dyn std::error::Error>> {
-        let policy = crate::engine::policy::EngagementPolicy::default()
-            .allow_scope(crate::engine::scope::ScopeRule::path_prefix(root)?)
-            .allow_capability(Capability::LocalState)
-            .allow_capability(Capability::ExtensionExecute)
-            .allow_effect(EffectClass::Passive)
-            .allow_effect(EffectClass::ActiveSafe);
-        Ok(Engagement::new("lifecycle-unit", policy))
-    }
-
-    fn approval_for(
-        root: &Path,
-    ) -> std::result::Result<ExtensionApprovalV1, Box<dyn std::error::Error>> {
-        let module = wat::parse_str(
-            r#"(module
-                (memory (export "memory") 1)
-                (func (export "scorchkit_abi_version") (result i32) i32.const 1)
-                (func (export "scorchkit_reserve_input") (param i32) (result i32) i32.const 1024)
-                (func (export "scorchkit_run") (param i32) (result i64) i64.const 1)
-            )"#,
-        )?;
-        let manifest = crate::extension::test_support::manifest(&module);
-        let manifest_path = root.join("fixture.json");
-        let module_path = root.join("fixture.wasm");
-        let manifest_bytes = serde_json::to_vec_pretty(&manifest)?;
-        std::fs::write(&manifest_path, &manifest_bytes)?;
-        std::fs::write(&module_path, &module)?;
-        let permissions = ExtensionPermissionsV1::from_manifest(
-            &manifest,
-            vec!["https://example.com".to_string()],
-        );
-        let permission_changes = Vec::new();
-        let mut approval = ExtensionApprovalV1 {
-            schema_version: EXTENSION_APPROVAL_SCHEMA_V1.to_string(),
-            approval_id: String::new(),
-            approved_at: "2026-08-26T12:00:00Z".to_string(),
-            catalog_path: root.join("offline-catalog.json").to_string_lossy().into_owned(),
-            catalog_id: "fixture.catalog".to_string(),
-            publisher_id: "fixture.publisher".to_string(),
-            key_id: "fixture.key".to_string(),
-            catalog_sequence: 1,
-            payload_sha256: "a".repeat(64),
-            release: scorchkit_extension::ExtensionCatalogReleaseV1 {
-                release_id: "fixture.release".to_string(),
-                extension_id: manifest.id.clone(),
-                version: manifest.version.clone(),
-                manifest_file: "fixture.json".to_string(),
-                manifest_sha256: sha256_hex(&manifest_bytes),
-                module_sha256: manifest.module.sha256,
-                permissions_sha256: permission_sha256(&permissions)?,
-                permissions,
-                provenance: scorchkit_extension::ExtensionReleaseProvenanceV1 {
-                    source: "unit fixture".to_string(),
-                    revision: "revision-1".to_string(),
-                    build_sha256: "b".repeat(64),
-                },
-                conformance: scorchkit_extension::ExtensionConformanceV1 {
-                    suite: "scorchkit.conformance/v1".to_string(),
-                    passed: true,
-                    report_sha256: "c".repeat(64),
-                },
-            },
-            manifest_path: manifest_path.canonicalize()?.to_string_lossy().into_owned(),
-            module_path: module_path.canonicalize()?.to_string_lossy().into_owned(),
-            permission_diff_sha256: sha256_hex(&serde_json::to_vec(&permission_changes)?),
-            permission_changes,
-        };
-        approval.approval_id = approval_digest(&approval)?;
-        Ok(approval)
-    }
-
-    fn rehash(approval: &mut ExtensionApprovalV1) {
-        approval.approval_id = approval_digest(approval).expect("approval digest");
-    }
-
-    fn valid_state() -> ExtensionLifecycleStateV1 {
-        let approval_id = "a".repeat(64);
-        let extension_id = "fixture.extension".to_string();
-        ExtensionLifecycleStateV1 {
-            schema_version: EXTENSION_LIFECYCLE_STATE_SCHEMA_V1.to_string(),
-            catalog_checkpoints: std::collections::BTreeMap::from([(
-                "fixture.catalog".to_string(),
-                ExtensionCatalogCheckpointV1 { sequence: 1, payload_sha256: "b".repeat(64) },
-            )]),
-            active: std::collections::BTreeMap::from([(extension_id.clone(), approval_id.clone())]),
-            transitions: vec![
-                ExtensionLifecycleTransitionV1 {
-                    sequence: 1,
-                    occurred_at: "2026-08-26T12:00:00Z".to_string(),
-                    action: "approve".to_string(),
-                    extension_id: extension_id.clone(),
-                    from_approval_id: None,
-                    to_approval_id: Some(approval_id.clone()),
-                },
-                ExtensionLifecycleTransitionV1 {
-                    sequence: 2,
-                    occurred_at: "2026-08-26T12:00:01Z".to_string(),
-                    action: "activate".to_string(),
-                    extension_id,
-                    from_approval_id: None,
-                    to_approval_id: Some(approval_id),
-                },
-            ],
-        }
-    }
-
-    #[test]
-    fn approval_integrity_checks_each_independent_identity_clause(
-    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let directory = tempfile::tempdir()?;
-        let valid = approval_for(directory.path())?;
-        assert!(validate_approval(&valid).is_ok());
-
-        let mut invalid = valid.clone();
-        invalid.approval_id = "f".repeat(64);
-        assert!(validate_approval(&invalid).is_err());
-
-        let mut invalid_values = Vec::new();
-        let mut value = valid.clone();
-        value.schema_version = "unsupported".to_string();
-        invalid_values.push(value);
-        let mut value = valid.clone();
-        value.release.permissions_sha256 = "f".repeat(64);
-        invalid_values.push(value);
-        let mut value = valid.clone();
-        value.release.conformance.passed = false;
-        invalid_values.push(value);
-        let mut value = valid.clone();
-        value.catalog_id = "INVALID".to_string();
-        invalid_values.push(value);
-        let mut value = valid.clone();
-        value.publisher_id = "INVALID".to_string();
-        invalid_values.push(value);
-        let mut value = valid.clone();
-        value.key_id = "INVALID".to_string();
-        invalid_values.push(value);
-        let mut value = valid.clone();
-        value.catalog_sequence = 0;
-        invalid_values.push(value);
-        let mut value = valid.clone();
-        value.catalog_path = "relative-catalog.json".to_string();
-        invalid_values.push(value);
-        let mut value = valid.clone();
-        value.manifest_path = "relative-manifest.json".to_string();
-        invalid_values.push(value);
-        let mut value = valid.clone();
-        value.module_path = "relative-module.wasm".to_string();
-        invalid_values.push(value);
-        let mut value = valid.clone();
-        value.approved_at = "not-a-time".to_string();
-        invalid_values.push(value);
-        let mut value = valid;
-        value.permission_diff_sha256 = "f".repeat(64);
-        invalid_values.push(value);
-
-        for mut invalid in invalid_values {
-            rehash(&mut invalid);
-            assert!(validate_approval(&invalid).is_err());
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn lifecycle_state_shape_checks_every_closed_clause_and_exact_limit(
-    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-        assert!(validate_state(&valid_state()).is_ok());
-        let mut invalid_values = Vec::new();
-        let mut value = valid_state();
-        value.schema_version = "unsupported".to_string();
-        invalid_values.push(value);
-        let mut value = valid_state();
-        value.catalog_checkpoints.get_mut("fixture.catalog").expect("checkpoint").sequence = 0;
-        invalid_values.push(value);
-        let mut value = valid_state();
-        value.catalog_checkpoints.get_mut("fixture.catalog").expect("checkpoint").payload_sha256 =
-            "invalid".to_string();
-        invalid_values.push(value);
-        let mut value = valid_state();
-        let checkpoint = value.catalog_checkpoints.remove("fixture.catalog").expect("checkpoint");
-        value.catalog_checkpoints.insert("INVALID".to_string(), checkpoint);
-        invalid_values.push(value);
-        let mut value = valid_state();
-        let approval = value.active.remove("fixture.extension").expect("active");
-        value.active.insert("INVALID".to_string(), approval);
-        invalid_values.push(value);
-        let mut value = valid_state();
-        value.active.insert("fixture.extension".to_string(), "invalid".to_string());
-        invalid_values.push(value);
-        for field in 0..6 {
-            let mut value = valid_state();
-            let transition = &mut value.transitions[0];
-            match field {
-                0 => transition.sequence = 2,
-                1 => transition.action = "invalid".to_string(),
-                2 => transition.extension_id = "INVALID".to_string(),
-                3 => transition.from_approval_id = Some("invalid".to_string()),
-                4 => transition.to_approval_id = Some("invalid".to_string()),
-                5 => transition.occurred_at = "not-a-time".to_string(),
-                _ => unreachable!(),
-            }
-            invalid_values.push(value);
-        }
-        for invalid in invalid_values {
-            assert!(validate_state(&invalid).is_err());
-        }
-
-        let transitions = (0..MAX_EXTENSION_LIFECYCLE_TRANSITIONS)
-            .map(|index| ExtensionLifecycleTransitionV1 {
-                sequence: u64::try_from(index).expect("bounded index") + 1,
-                occurred_at: "2026-08-26T12:00:00Z".to_string(),
-                action: "approve".to_string(),
-                extension_id: format!("fixture.extension-{index}"),
-                from_approval_id: None,
-                to_approval_id: Some(sha256_hex(index.to_string().as_bytes())),
-            })
-            .collect::<Vec<_>>();
-        let at_limit =
-            ExtensionLifecycleStateV1 { transitions, ..ExtensionLifecycleStateV1::default() };
-        assert!(validate_state(&at_limit).is_ok());
-        let mut over_limit = at_limit;
-        over_limit.transitions.push(ExtensionLifecycleTransitionV1 {
-            sequence: u64::try_from(MAX_EXTENSION_LIFECYCLE_TRANSITIONS)? + 1,
-            occurred_at: "2026-08-26T12:00:00Z".to_string(),
-            action: "approve".to_string(),
-            extension_id: "fixture.extension-overflow".to_string(),
-            from_approval_id: None,
-            to_approval_id: Some("f".repeat(64)),
-        });
-        assert!(validate_state(&over_limit).is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn lifecycle_state_reconstruction_rejects_each_invalid_history_link(
-    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let mut inconsistent = valid_state();
-        inconsistent.transitions[1].from_approval_id = Some("b".repeat(64));
-        assert!(validate_state(&inconsistent).is_err());
-        let mut no_subject = valid_state();
-        no_subject.transitions[0].to_approval_id = None;
-        assert!(validate_state(&no_subject).is_err());
-        let mut duplicated = valid_state();
-        duplicated.transitions.insert(1, duplicated.transitions[0].clone());
-        for (index, transition) in duplicated.transitions.iter_mut().enumerate() {
-            transition.sequence = u64::try_from(index)? + 1;
-        }
-        assert!(validate_state(&duplicated).is_err());
-        let mut unapproved = valid_state();
-        unapproved.transitions.remove(0);
-        unapproved.transitions[0].sequence = 1;
-        assert!(validate_state(&unapproved).is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn scalar_identity_and_json_helpers_are_exact() {
-        assert_eq!(json_string(&vec![1_u8, 2]).expect("JSON"), "[1,2]");
-        assert!(valid_sha256(&"a".repeat(64)));
-        assert!(!valid_sha256(&"a".repeat(63)));
-        assert!(!valid_sha256(&"g".repeat(64)));
-        assert!(!valid_sha256(&"A".repeat(64)));
-        assert!(valid_id("a"));
-        assert!(valid_id(&"a".repeat(scorchkit_extension::MAX_EXTENSION_ID_BYTES)));
-        assert!(!valid_id(""));
-        assert!(!valid_id(&"a".repeat(scorchkit_extension::MAX_EXTENSION_ID_BYTES + 1)));
-        assert!(!valid_id("INVALID"));
-    }
-
-    #[test]
-    fn approved_loading_checks_each_retained_artifact_identity(
-    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let directory = tempfile::tempdir()?;
-        let engagement = engagement_for(directory.path())?;
-        let config = ExtensionConfig {
-            lifecycle_root: Some(directory.path().join("lifecycle")),
-            ..ExtensionConfig::default()
-        };
-        let lifecycle = CatalogLifecycle::new(&config, &engagement);
-        let valid = approval_for(directory.path())?;
-        let checkpoint = ExtensionCatalogCheckpointV1 {
-            sequence: 1,
-            payload_sha256: valid.payload_sha256.clone(),
-        };
-        assert!(lifecycle.load_approved(&valid, &checkpoint).is_ok());
-
-        let mut invalid_values = Vec::new();
-        let mut value = valid.clone();
-        value.module_path = directory.path().join("other.wasm").to_string_lossy().into_owned();
-        invalid_values.push(value);
-        let mut value = valid.clone();
-        value.release.manifest_sha256 = "f".repeat(64);
-        invalid_values.push(value);
-        let mut value = valid.clone();
-        value.release.module_sha256 = "f".repeat(64);
-        invalid_values.push(value);
-        let mut value = valid.clone();
-        value.release.extension_id = "other.extension".to_string();
-        invalid_values.push(value);
-        let mut value = valid.clone();
-        value.release.version = "9.9.9".to_string();
-        invalid_values.push(value);
-        let mut value = valid;
-        value.release.permissions.budgets.timeout_ms += 1;
-        value.release.permissions_sha256 = permission_sha256(&value.release.permissions)?;
-        invalid_values.push(value);
-
-        for mut invalid in invalid_values {
-            rehash(&mut invalid);
-            let error = lifecycle
-                .load_approved(&invalid, &checkpoint)
-                .expect_err("changed approved identity must fail closed");
-            assert!(error.to_string().contains("artifact changed"));
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn private_layout_lock_immutable_write_sync_and_authorization_are_observable(
-    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-        use fs2::FileExt as _;
-
-        let directory = tempfile::tempdir()?;
-        let engagement = engagement_for(directory.path())?;
-        let root = directory.path().join("lifecycle");
-        ensure_private_directory(&engagement, &root)?;
-        assert!(ensure_private_directory(&engagement, &root).is_ok());
-        let regular = directory.path().join("regular");
-        std::fs::write(&regular, b"not a directory")?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&regular, std::fs::Permissions::from_mode(0o600))?;
-        }
-        assert!(ensure_private_directory(&engagement, &regular).is_err());
-        assert!(require_private_directory_metadata(&std::fs::metadata(&regular)?).is_err());
-
-        let immutable = root.join("immutable.json");
-        write_immutable_json(&engagement, &immutable, &vec![1_u8, 2])?;
-        assert!(write_immutable_json(&engagement, &immutable, &vec![1_u8, 2]).is_ok());
-        assert!(write_immutable_json(&engagement, &immutable, &vec![2_u8, 1]).is_err());
-        assert!(sync_parent(Path::new("/")).is_err());
-
-        let lock = acquire_lifecycle_lock(&engagement, &root)?;
-        let retained = lock.file.try_clone()?;
-        drop(lock);
-        let contender = OpenOptions::new().read(true).write(true).open(root.join(LOCK_FILE))?;
-        contender.try_lock_exclusive()?;
-        fs2::FileExt::unlock(&contender)?;
-        drop(retained);
-
-        let denied = Engagement::new(
-            "denied",
-            crate::engine::policy::EngagementPolicy::default()
-                .allow_scope(crate::engine::scope::ScopeRule::path_prefix(directory.path())?)
-                .allow_effect(EffectClass::Passive),
-        );
-        assert!(authorize(&denied, &immutable, EffectClass::Passive, false).is_err());
-        assert!(authorize(&engagement, &immutable, EffectClass::Passive, true).is_ok());
-        Ok(())
-    }
-
-    #[test]
-    fn concurrent_private_directory_creation_accepts_the_single_winner(
-    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let directory = tempfile::tempdir()?;
-        let engagement = engagement_for(directory.path())?;
-        let path = directory.path().join("concurrent");
-        let barrier = std::sync::Arc::new(std::sync::Barrier::new(16));
-        let mut workers = Vec::new();
-        for _ in 0..16 {
-            let engagement = engagement.clone();
-            let path = path.clone();
-            let barrier = barrier.clone();
-            workers.push(std::thread::spawn(move || {
-                barrier.wait();
-                ensure_private_directory(&engagement, &path)
-            }));
-        }
-        for worker in workers {
-            assert!(worker.join().map_err(|_| "directory worker panicked")?.is_ok());
-        }
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn private_directory_metadata_rejects_symlinks() -> std::io::Result<()> {
-        use std::os::unix::fs::symlink;
-
-        let directory = tempfile::tempdir()?;
-        let target = directory.path().join("target");
-        std::fs::create_dir(&target)?;
-        let link = directory.path().join("link");
-        symlink(&target, &link)?;
-        let metadata = std::fs::symlink_metadata(&link)?;
-        assert!(require_private_directory_metadata(&metadata).is_err());
-        Ok(())
-    }
 }

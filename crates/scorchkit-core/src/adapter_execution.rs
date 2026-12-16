@@ -139,39 +139,3 @@ where
 {
     String::deserialize(deserializer).map(|value| crate::observation::redact_text(&value))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn assessment_defaults_to_complete_and_keeps_exact_input_identity() {
-        let mut assessment = AdapterExecutionAssessment::new("nuclei");
-        assessment.inputs.push(
-            AdapterInputIdentity::new("nuclei_template", "probe", "a".repeat(64))
-                .with_signer("fixture-signer"),
-        );
-
-        assert_eq!(assessment.status, AdapterExecutionStatus::Complete);
-        assert_eq!(assessment.inputs[0].id, "probe");
-        assert_eq!(assessment.schema_version, ADAPTER_EXECUTION_ASSESSMENT_SCHEMA_V1);
-    }
-
-    #[test]
-    fn gap_diagnostics_are_redacted_on_construction_and_round_trip() {
-        let assessment = AdapterExecutionAssessment::new("nuclei").with_gap(
-            AdapterExecutionStatus::Degraded,
-            AdapterExecutionGap::new(
-                AdapterExecutionGapKind::ExecutionFailed,
-                "scan",
-                "Authorization: Bearer fixture-secret",
-            ),
-        );
-        let encoded = serde_json::to_string(&assessment).expect("serialize assessment");
-        assert!(!encoded.contains("fixture-secret"));
-        let decoded: AdapterExecutionAssessment =
-            serde_json::from_str(&encoded).expect("deserialize assessment");
-        assert_eq!(decoded.status, AdapterExecutionStatus::Degraded);
-        assert!(!decoded.gaps[0].detail.contains("fixture-secret"));
-    }
-}

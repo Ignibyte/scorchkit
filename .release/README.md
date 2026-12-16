@@ -412,8 +412,7 @@ ScorchKit is written in Rust. Use the `/coder` command in Claude Code for guided
 ```bash
 cargo build                        # Default features
 cargo build --features infra       # Add infrastructure scanning
-cargo test                         # Run tests (default)
-cargo test --features infra        # Run tests with infra
+just integration                      # Run integration checks
 cargo clippy                       # Lint
 cargo fmt                          # Format
 ```

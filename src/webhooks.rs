@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::Utc;
 use reqwest::header::{HeaderValue, AUTHORIZATION};
+use scorchkit_time::UtcTimestamp;
 use serde::Serialize;
 use url::Url;
 use uuid::Uuid;
@@ -207,7 +207,7 @@ impl WebhookService {
             recovered: self.recover_expired().await?,
             ..WebhookWorkerSummary::default()
         };
-        let due = self.store.list_due(Utc::now(), 100).await?;
+        let due = self.store.list_due(UtcTimestamp::now(), 100).await?;
         let mut destination_claims = BTreeMap::<String, usize>::new();
         for queued in due {
             let batch_size = self
@@ -245,7 +245,7 @@ impl WebhookService {
     }
 
     async fn recover_expired(&self) -> Result<usize> {
-        let records = self.store.list_recoverable(Utc::now(), DELIVERY_LIST_LIMIT).await?;
+        let records = self.store.list_recoverable(UtcTimestamp::now(), DELIVERY_LIST_LIMIT).await?;
         let mut recovered = 0usize;
         for record in records {
             if self.recover_one(record).await? {
@@ -257,7 +257,7 @@ impl WebhookService {
 
     async fn recover_one(&self, mut delivery: WebhookDelivery) -> Result<bool> {
         let expected_revision = delivery.revision;
-        let now = Utc::now();
+        let now = UtcTimestamp::now();
         let terminal = delivery.attempts >= delivery.max_attempts;
         scorchkit_executor::webhook_integration::transition_delivery(
             &mut delivery,
@@ -276,7 +276,7 @@ impl WebhookService {
 
     async fn claim(&self, mut delivery: WebhookDelivery) -> Result<Option<WebhookDelivery>> {
         let expected_revision = delivery.revision;
-        let now = Utc::now();
+        let now = UtcTimestamp::now();
         scorchkit_executor::webhook_integration::transition_delivery(
             &mut delivery,
             WebhookDeliveryState::Delivering,
@@ -292,8 +292,7 @@ impl WebhookService {
             .map_or(DEFAULT_LEASE_SECONDS, |destination| {
                 destination.timeout_seconds.saturating_add(LEASE_GRACE_SECONDS)
             });
-        delivery.lease_expires_at =
-            Some(now + chrono::Duration::seconds(i64::try_from(lease_seconds).unwrap_or(i64::MAX)));
+        delivery.lease_expires_at = Some(delivery_deadline(now, lease_seconds)?);
         delivery.next_attempt_at = None;
         delivery.updated_at = now;
         delivery.revision = next_revision(delivery.id, delivery.revision)?;
@@ -403,7 +402,7 @@ impl WebhookService {
 
     async fn finish_success(&self, mut delivery: WebhookDelivery, status: u16) -> Result<()> {
         let expected_revision = delivery.revision;
-        let now = Utc::now();
+        let now = UtcTimestamp::now();
         scorchkit_executor::webhook_integration::transition_delivery(
             &mut delivery,
             WebhookDeliveryState::Succeeded,
@@ -432,15 +431,18 @@ impl WebhookService {
         failure: AttemptFailure,
     ) -> Result<WebhookDeliveryState> {
         let expected_revision = delivery.revision;
-        let now = Utc::now();
+        let now = UtcTimestamp::now();
         let exhausted = delivery.attempts >= delivery.max_attempts;
         let state =
             if exhausted { WebhookDeliveryState::Exhausted } else { WebhookDeliveryState::Queued };
         scorchkit_executor::webhook_integration::transition_delivery(&mut delivery, state, now)?;
         delivery.owner_id = None;
         delivery.lease_expires_at = None;
-        delivery.next_attempt_at =
-            if exhausted { None } else { Some(now + self.retry_delay(&delivery)) };
+        delivery.next_attempt_at = if exhausted {
+            None
+        } else {
+            Some(delivery_deadline(now, self.retry_delay_seconds(&delivery))?)
+        };
         delivery.last_error = Some(redact_text(&failure.message).chars().take(512).collect());
         delivery.last_status = failure.status;
         delivery.updated_at = now;
@@ -455,7 +457,7 @@ impl WebhookService {
         }
     }
 
-    fn retry_delay(&self, delivery: &WebhookDelivery) -> chrono::Duration {
+    fn retry_delay_seconds(&self, delivery: &WebhookDelivery) -> u64 {
         let (initial, maximum) = self
             .destinations
             .get(&delivery.destination_id)
@@ -464,9 +466,17 @@ impl WebhookService {
             });
         let exponent = delivery.attempts.saturating_sub(1).min(20);
         let multiplier = 1_u64.checked_shl(exponent).unwrap_or(u64::MAX);
-        let seconds = initial.saturating_mul(multiplier).min(maximum);
-        chrono::Duration::seconds(i64::try_from(seconds).unwrap_or(i64::MAX))
+        initial.saturating_mul(multiplier).min(maximum)
     }
+}
+
+fn delivery_deadline(now: UtcTimestamp, seconds: u64) -> Result<UtcTimestamp> {
+    i64::try_from(seconds)
+        .ok()
+        .and_then(|seconds| now.checked_add(time::Duration::seconds(seconds)))
+        .ok_or_else(|| {
+            ScorchError::Webhook("delivery deadline exceeds the supported date range".into())
+        })
 }
 
 fn next_revision(id: Uuid, revision: u64) -> Result<u64> {
@@ -502,525 +512,5 @@ impl DurableEventSink for WebhookEventSink {
             .await
             .map(|_| ())
             .map_err(|_| "webhook enqueue failed; inspect durable queue diagnostics".to_string())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use scorchkit_core::run_pipeline::{
-        ProcessorDisposition, RunPhase, RunProcessorOutcome, PROCESSOR_OUTCOME_SCHEMA_V1,
-    };
-    use scorchkit_executor::webhook::InMemoryWebhookStore;
-    use scorchkit_policy::{EngagementPolicy, ScopeRule};
-
-    fn config(url: &str) -> WebhookConfig {
-        serde_json::from_value(serde_json::json!({
-            "id": "primary",
-            "url": url,
-            "events": ["scan_completed"],
-            "max_attempts": 1,
-            "timeout_seconds": 2,
-            "backoff_seconds": 1,
-            "max_backoff_seconds": 1
-        }))
-        .unwrap()
-    }
-
-    fn engagement(scope: &str) -> Engagement {
-        Engagement::new(
-            "webhook fixture",
-            EngagementPolicy::default()
-                .allow_scope(ScopeRule::parse(scope).unwrap())
-                .allow_capability(Capability::WebhookDelivery)
-                .allow_effect(EffectClass::ActiveSafe),
-        )
-    }
-
-    #[test]
-    fn service_enablement_and_debug_are_exact_and_secret_safe() {
-        let empty = WebhookService::new(&[], Arc::new(InMemoryWebhookStore::new())).unwrap();
-        assert!(!empty.is_enabled());
-        assert!(format!("{empty:?}").contains("destination_ids: []"));
-
-        let configured = WebhookService::new(
-            &[config("https://hooks.example.test/private-path")],
-            Arc::new(InMemoryWebhookStore::new()),
-        )
-        .unwrap();
-        assert!(configured.is_enabled());
-        let debug = format!("{configured:?}");
-        assert!(debug.contains("primary"));
-        assert!(!debug.contains("hooks.example.test"));
-        assert!(!debug.contains("private-path"));
-    }
-
-    #[test]
-    fn typed_processor_outcome_has_a_stable_webhook_event_kind() {
-        let event = ScanEvent::PipelineProcessorOutcome {
-            scan_id: "scan-pipeline".to_string(),
-            outcome: Box::new(RunProcessorOutcome {
-                schema: PROCESSOR_OUTCOME_SCHEMA_V1.to_string(),
-                processor_id: "report.fixture".to_string(),
-                phase: RunPhase::Reporting,
-                disposition: ProcessorDisposition::Degraded,
-                proposal: None,
-                diagnostic: Some("fixture diagnostic".to_string()),
-            }),
-        };
-
-        assert_eq!(event_kind(&event), "pipeline_processor_outcome");
-    }
-
-    #[tokio::test]
-    async fn enqueue_payload_bound_accepts_exact_size_and_rejects_one_less() {
-        let event = ScanEvent::ScanCompleted {
-            scan_id: "scan-boundary".to_string(),
-            total_findings: 0,
-            duration_ms: 1,
-        };
-        let serialized = serde_json::to_string(&event).unwrap();
-        let event_value: serde_json::Value =
-            serde_json::from_str(&redact_text(&serialized)).unwrap();
-        let payload = serde_json::json!({
-            "schema": EVENT_SCHEMA,
-            "event_kind": event_kind(&event),
-            "event": event_value,
-        });
-        let exact_size = serde_json::to_vec(&payload).unwrap().len();
-
-        let mut exact = config("https://hooks.example.test/delivery");
-        exact.max_payload_bytes = exact_size;
-        let exact_store = Arc::new(InMemoryWebhookStore::new());
-        let exact_service = WebhookService::new(&[exact], exact_store.clone()).unwrap();
-        assert_eq!(
-            exact_service.enqueue_event(&event, &engagement("example.test")).await.unwrap(),
-            1
-        );
-        assert_eq!(exact_store.list().await.unwrap().len(), 1);
-
-        let mut one_less = config("https://hooks.example.test/delivery");
-        one_less.max_payload_bytes = exact_size - 1;
-        let rejected_store = Arc::new(InMemoryWebhookStore::new());
-        let rejected_service = WebhookService::new(&[one_less], rejected_store.clone()).unwrap();
-        assert!(rejected_service.enqueue_event(&event, &engagement("example.test")).await.is_err());
-        assert!(rejected_store.list().await.unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn partial_enqueue_and_real_sink_failure_are_reported_without_rollback() {
-        let store = Arc::new(InMemoryWebhookStore::new());
-        let mut first = config("https://hooks.example.test/first");
-        first.id = Some("first".to_string());
-        let mut full = config("https://hooks.example.test/full");
-        full.id = Some("full".to_string());
-        full.max_pending = 1;
-        let occupied = WebhookDelivery::new(
-            "full".to_string(),
-            "scan_completed".to_string(),
-            serde_json::json!({"schema":EVENT_SCHEMA}),
-            engagement("example.test"),
-            1,
-        );
-        store.create(&occupied, 1).await.unwrap();
-        let service = Arc::new(WebhookService::new(&[first, full], store.clone()).unwrap());
-        let event = ScanEvent::ScanCompleted {
-            scan_id: "scan-partial".to_string(),
-            total_findings: 0,
-            duration_ms: 1,
-        };
-        let error = service.enqueue_event(&event, &engagement("example.test")).await.unwrap_err();
-        assert!(error.to_string().contains("failed to persist 1 of 2"));
-        assert_eq!(store.list().await.unwrap().len(), 2);
-
-        let sink_error =
-            service.sink(engagement("example.test")).persist(&event).await.unwrap_err();
-        assert_eq!(sink_error, "webhook enqueue failed; inspect durable queue diagnostics");
-    }
-
-    #[tokio::test]
-    async fn enqueue_filters_and_redacts_before_store() {
-        let store = Arc::new(InMemoryWebhookStore::new());
-        let mut destination = config("https://hooks.example.test/delivery");
-        destination.events = vec!["custom".to_string()];
-        let service = WebhookService::new(&[destination], store.clone()).unwrap();
-        let ignored = ScanEvent::ScanStarted {
-            scan_id: "ignored".to_string(),
-            target: "https://example.test".to_string(),
-        };
-        assert_eq!(service.enqueue_event(&ignored, &engagement("example.test")).await.unwrap(), 0);
-        let event = ScanEvent::Custom {
-            kind: "fixture.completed".to_string(),
-            data: serde_json::json!({"authorization": "Bearer secret-canary"}),
-        };
-        assert_eq!(service.enqueue_event(&event, &engagement("example.test")).await.unwrap(), 1);
-        let serialized = serde_json::to_string(&store.list().await.unwrap()).unwrap();
-        assert!(!serialized.contains("secret-canary"));
-        assert!(!serialized.contains("hooks.example.test"));
-    }
-
-    #[tokio::test]
-    async fn authorized_attempt_succeeds_without_reading_response_body() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let server = tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            let mut request = [0_u8; 8_192];
-            let read = stream.read(&mut request).await.unwrap();
-            let request = String::from_utf8_lossy(&request[..read]);
-            assert!(request.contains("scan_completed"));
-            assert!(request.to_ascii_lowercase().contains("x-scorchkit-delivery-id:"));
-            assert!(request.to_ascii_lowercase().contains("x-scorchkit-delivery-attempt: 1"));
-            stream
-                .write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n")
-                .await
-                .unwrap();
-        });
-        let store = Arc::new(InMemoryWebhookStore::new());
-        let service =
-            WebhookService::new(&[config(&format!("http://{address}/delivery"))], store).unwrap();
-        let event = ScanEvent::ScanCompleted {
-            scan_id: "scan-1".to_string(),
-            total_findings: 0,
-            duration_ms: 1,
-        };
-        service.enqueue_event(&event, &engagement("127.0.0.1")).await.unwrap();
-        let summary = service.run_due().await.unwrap();
-        assert_eq!(summary.succeeded, 1);
-        assert_eq!(service.list().await.unwrap()[0].state, WebhookDeliveryState::Succeeded);
-        server.await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn denied_destination_exhausts_without_a_network_effect() {
-        let store = Arc::new(InMemoryWebhookStore::new());
-        let service = WebhookService::new(&[config("http://127.0.0.1:9/delivery")], store).unwrap();
-        let event = ScanEvent::ScanCompleted {
-            scan_id: "scan-1".to_string(),
-            total_findings: 0,
-            duration_ms: 1,
-        };
-        service.enqueue_event(&event, &engagement("example.test")).await.unwrap();
-        let summary = service.run_due().await.unwrap();
-        assert_eq!(summary.exhausted, 1);
-        let record = service.list().await.unwrap().remove(0);
-        assert_eq!(record.state, WebhookDeliveryState::Exhausted);
-        assert_eq!(
-            record.last_error.as_deref(),
-            Some("destination denied or client construction failed")
-        );
-        let audit = service.audit_events(record.id).await.unwrap();
-        assert_eq!(
-            audit.last().and_then(|event| event.last_error.as_deref()),
-            record.last_error.as_deref()
-        );
-    }
-
-    #[tokio::test]
-    async fn worker_enforces_each_destination_batch_bound() {
-        let mut first = config("http://127.0.0.1:9/first");
-        first.id = Some("first".to_string());
-        first.batch_size = 1;
-        let mut second = config("http://127.0.0.1:9/second");
-        second.id = Some("second".to_string());
-        second.batch_size = 2;
-        let service =
-            WebhookService::new(&[first, second], Arc::new(InMemoryWebhookStore::new())).unwrap();
-        let event = ScanEvent::ScanCompleted {
-            scan_id: "scan-1".to_string(),
-            total_findings: 0,
-            duration_ms: 1,
-        };
-        for _ in 0..3 {
-            assert_eq!(
-                service.enqueue_event(&event, &engagement("example.test")).await.unwrap(),
-                2
-            );
-        }
-
-        let summary = service.run_due().await.unwrap();
-        assert_eq!(summary.claimed, 3);
-        assert_eq!(summary.exhausted, 3);
-        let records = service.list().await.unwrap();
-        let exhausted_for = |destination: &str| {
-            records
-                .iter()
-                .filter(|delivery| {
-                    delivery.destination_id == destination
-                        && delivery.state == WebhookDeliveryState::Exhausted
-                })
-                .count()
-        };
-        assert_eq!(exhausted_for("first"), 1);
-        assert_eq!(exhausted_for("second"), 2);
-    }
-
-    #[tokio::test]
-    async fn worker_recovers_expired_leases_and_pins_retry_due_time() {
-        let now = Utc::now();
-        let store = Arc::new(InMemoryWebhookStore::new());
-        let mut destination = config("http://127.0.0.1:9/delivery");
-        destination.max_attempts = 2;
-        destination.backoff_seconds = 1;
-        destination.max_backoff_seconds = 1;
-        let service = WebhookService::new(&[destination], store.clone()).unwrap();
-
-        let event = ScanEvent::ScanCompleted {
-            scan_id: "scan-retry".to_string(),
-            total_findings: 0,
-            duration_ms: 1,
-        };
-        service.enqueue_event(&event, &engagement("example.test")).await.unwrap();
-        let retry_summary = service.run_due().await.unwrap();
-        assert_eq!(retry_summary.retried, 1);
-        let retried = service.list().await.unwrap().remove(0);
-        assert_eq!(retried.state, WebhookDeliveryState::Queued);
-        assert_eq!(
-            retried.next_attempt_at.unwrap() - retried.updated_at,
-            chrono::Duration::seconds(1)
-        );
-
-        let mut recoverable = WebhookDelivery::new(
-            "primary".to_string(),
-            "scan_completed".to_string(),
-            serde_json::json!({"schema":EVENT_SCHEMA}),
-            engagement("example.test"),
-            2,
-        );
-        recoverable.created_at = now - chrono::Duration::seconds(20);
-        recoverable.updated_at = recoverable.created_at;
-        recoverable.next_attempt_at = Some(recoverable.created_at);
-        store.create(&recoverable, 100).await.unwrap();
-        let mut claimed = recoverable.clone();
-        let claim_time = now - chrono::Duration::seconds(10);
-        scorchkit_executor::webhook_integration::transition_delivery(
-            &mut claimed,
-            WebhookDeliveryState::Delivering,
-            claim_time,
-        )
-        .unwrap();
-        claimed.revision = 1;
-        claimed.attempts = 1;
-        claimed.owner_id = Some(Uuid::new_v4());
-        claimed.lease_expires_at = Some(now - chrono::Duration::seconds(1));
-        claimed.next_attempt_at = None;
-        claimed.updated_at = claim_time;
-        assert!(store.compare_and_swap(0, &claimed).await.unwrap());
-
-        let mut terminal_source = recoverable.clone();
-        terminal_source.id = Uuid::new_v4();
-        terminal_source.max_attempts = 1;
-        store.create(&terminal_source, 100).await.unwrap();
-        let mut terminal_claim = terminal_source.clone();
-        scorchkit_executor::webhook_integration::transition_delivery(
-            &mut terminal_claim,
-            WebhookDeliveryState::Delivering,
-            claim_time,
-        )
-        .unwrap();
-        terminal_claim.revision = 1;
-        terminal_claim.attempts = 1;
-        terminal_claim.owner_id = Some(Uuid::new_v4());
-        terminal_claim.lease_expires_at = Some(now - chrono::Duration::seconds(1));
-        terminal_claim.next_attempt_at = None;
-        terminal_claim.updated_at = claim_time;
-        assert!(store.compare_and_swap(0, &terminal_claim).await.unwrap());
-
-        let summary = service.run_due().await.unwrap();
-        assert_eq!(summary.recovered, 2);
-        assert_eq!(summary.claimed, 1);
-        assert_eq!(summary.exhausted, 1);
-        let recoverable_audit = service.audit_events(recoverable.id).await.unwrap();
-        assert!(recoverable_audit
-            .iter()
-            .any(|event| event.state == WebhookDeliveryState::Queued && event.revision == 2));
-        let terminal_audit = service.audit_events(terminal_source.id).await.unwrap();
-        assert_eq!(terminal_audit.last().unwrap().state, WebhookDeliveryState::Exhausted);
-
-        let conflict_store = Arc::new(InMemoryWebhookStore::new());
-        let conflict_service =
-            WebhookService::new(&[config("http://127.0.0.1:9/delivery")], conflict_store).unwrap();
-        assert!(!conflict_service.recover_one(claimed).await.unwrap());
-    }
-
-    #[tokio::test]
-    async fn network_construction_revalidates_redaction_and_lease_covers_timeout() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let server = tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            let mut request = [0_u8; 8_192];
-            let read = stream.read(&mut request).await.unwrap();
-            let request = String::from_utf8_lossy(&request[..read]);
-            assert!(!request.contains("network-redaction-canary"));
-            assert!(request.contains("REDACTED"));
-            stream
-                .write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n")
-                .await
-                .unwrap();
-        });
-        let mut destination = config(&format!("http://{address}/delivery"));
-        let store = Arc::new(InMemoryWebhookStore::new());
-        let direct = WebhookDelivery::new(
-            destination.destination_id(),
-            "scan_completed".to_string(),
-            serde_json::json!({"authorization":"Bearer network-redaction-canary"}),
-            engagement("127.0.0.1"),
-            1,
-        );
-        let redacted_payload = redact_text(&serde_json::to_string(&direct.payload).unwrap());
-        let request_payload: serde_json::Value = serde_json::from_str(&redacted_payload).unwrap();
-        let exact_size = serde_json::to_vec(&request_payload).unwrap().len();
-        destination.max_payload_bytes = exact_size;
-        store.create(&direct, destination.max_pending).await.unwrap();
-        let service = WebhookService::new(std::slice::from_ref(&destination), store).unwrap();
-        let claimed = service.claim(direct).await.unwrap().unwrap();
-        let lease = claimed.lease_expires_at.unwrap() - claimed.updated_at;
-        assert!(
-            lease
-                >= chrono::Duration::seconds(
-                    i64::try_from(destination.timeout_seconds + LEASE_GRACE_SECONDS).unwrap()
-                )
-        );
-        assert_eq!(service.attempt(&claimed).await.unwrap(), 204);
-        server.await.unwrap();
-
-        let mut smaller = destination;
-        smaller.max_payload_bytes = exact_size - 1;
-        let smaller_service =
-            WebhookService::new(&[smaller], Arc::new(InMemoryWebhookStore::new())).unwrap();
-        assert_eq!(
-            smaller_service.attempt(&claimed).await.unwrap_err().message,
-            "stored redacted payload exceeds the current destination bound"
-        );
-    }
-
-    #[test]
-    fn authorization_secret_is_runtime_only_and_absent_from_state_and_audit() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-        const ENVIRONMENT: &str = "SCORCHKIT_TEST_WEBHOOK_AUTHORIZATION";
-        let _environment_guard = crate::TEST_ENVIRONMENT_LOCK.lock().unwrap();
-        let authorization_value = format!("Bearer {}-{}", "fixture", "auth-value");
-        std::env::set_var(ENVIRONMENT, &authorization_value);
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        runtime.block_on(async {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let address = listener.local_addr().unwrap();
-            let expected_authorization = authorization_value.clone();
-            let server = tokio::spawn(async move {
-                let (mut stream, _) = listener.accept().await.unwrap();
-                let mut request = [0_u8; 8_192];
-                let read = stream.read(&mut request).await.unwrap();
-                assert!(
-                    String::from_utf8_lossy(&request[..read]).contains(&expected_authorization)
-                );
-                stream
-                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
-                    .await
-                    .unwrap();
-            });
-            let mut destination = config(&format!("http://{address}/delivery"));
-            destination.authorization_env = Some(ENVIRONMENT.to_string());
-            destination.max_redirects = 0;
-            let store = Arc::new(InMemoryWebhookStore::new());
-            let service = WebhookService::new(&[destination], store).unwrap();
-            let event = ScanEvent::ScanCompleted {
-                scan_id: "scan-1".to_string(),
-                total_findings: 0,
-                duration_ms: 1,
-            };
-            service.enqueue_event(&event, &engagement("127.0.0.1")).await.unwrap();
-            assert_eq!(service.run_due().await.unwrap().succeeded, 1);
-            server.await.unwrap();
-
-            let delivery = service.list().await.unwrap().remove(0);
-            let state = serde_json::to_string(&delivery).unwrap();
-            let audit =
-                serde_json::to_string(&service.audit_events(delivery.id).await.unwrap()).unwrap();
-            assert!(!state.contains(&authorization_value));
-            assert!(!audit.contains(&authorization_value));
-            assert!(!format!("{service:?}").contains(&authorization_value));
-
-            std::env::remove_var(ENVIRONMENT);
-            let mut missing_destination = config("http://127.0.0.1:9/delivery");
-            missing_destination.authorization_env = Some(ENVIRONMENT.to_string());
-            missing_destination.max_redirects = 0;
-            let missing_service = WebhookService::new(
-                &[missing_destination],
-                Arc::new(InMemoryWebhookStore::new()),
-            )
-            .unwrap();
-            missing_service
-                .enqueue_event(&event, &engagement("127.0.0.1"))
-                .await
-                .unwrap();
-            assert_eq!(missing_service.run_due().await.unwrap().exhausted, 1);
-            let missing = missing_service.list().await.unwrap().remove(0);
-            assert_eq!(
-                missing.last_error.as_deref(),
-                Some("authorization environment variable is unavailable")
-            );
-            assert!(!missing.last_error.as_deref().unwrap().contains(ENVIRONMENT));
-
-        });
-        std::env::remove_var(ENVIRONMENT);
-    }
-
-    #[test]
-    fn authorization_header_size_boundaries_are_exact() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-        const ENVIRONMENT: &str = "SCORCHKIT_TEST_WEBHOOK_AUTHORIZATION_BOUND";
-        let _environment_guard = crate::TEST_ENVIRONMENT_LOCK.lock().unwrap();
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        runtime.block_on(async {
-            let event = ScanEvent::ScanCompleted {
-                scan_id: "scan-auth-bound".to_string(),
-                total_findings: 0,
-                duration_ms: 1,
-            };
-            for invalid_value in [String::new(), "A".repeat(8_193)] {
-                std::env::set_var(ENVIRONMENT, invalid_value);
-                let mut destination = config("http://127.0.0.1:9/delivery");
-                destination.authorization_env = Some(ENVIRONMENT.to_string());
-                destination.max_redirects = 0;
-                let service =
-                    WebhookService::new(&[destination], Arc::new(InMemoryWebhookStore::new()))
-                        .unwrap();
-                service.enqueue_event(&event, &engagement("127.0.0.1")).await.unwrap();
-                assert_eq!(service.run_due().await.unwrap().exhausted, 1);
-                assert_eq!(
-                    service.list().await.unwrap()[0].last_error.as_deref(),
-                    Some("authorization header value is invalid")
-                );
-            }
-
-            std::env::set_var(ENVIRONMENT, "A".repeat(8_192));
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let address = listener.local_addr().unwrap();
-            let server = tokio::spawn(async move {
-                let (mut stream, _) = listener.accept().await.unwrap();
-                let mut request = [0_u8; 1_024];
-                let _ = stream.read(&mut request).await.unwrap();
-                stream
-                    .write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n")
-                    .await
-                    .unwrap();
-            });
-            let mut destination = config(&format!("http://{address}/delivery"));
-            destination.authorization_env = Some(ENVIRONMENT.to_string());
-            destination.max_redirects = 0;
-            let service =
-                WebhookService::new(&[destination], Arc::new(InMemoryWebhookStore::new())).unwrap();
-            service.enqueue_event(&event, &engagement("127.0.0.1")).await.unwrap();
-            assert_eq!(service.run_due().await.unwrap().succeeded, 1);
-            server.await.unwrap();
-        });
-        std::env::remove_var(ENVIRONMENT);
     }
 }

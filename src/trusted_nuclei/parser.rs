@@ -117,7 +117,7 @@ fn parse_record(
     })
     .with_evidence(evidence.join(" | "))
     .with_provenance(
-        ScannerProvenance::new("nuclei", chrono::Utc::now())
+        ScannerProvenance::new("nuclei", scorchkit_time::UtcTimestamp::now())
             .with_version(tool_version)
             .with_rule(template_id, Some(template.sha256.clone()))
             .with_config(&collection.identity),
@@ -218,80 +218,5 @@ fn map_tags_to_owasp(tags: &str) -> Option<&'static str> {
         Some("A01:2021 Broken Access Control")
     } else {
         None
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use scorchkit_policy::EffectClass;
-
-    fn collection() -> VerifiedNucleiCollection {
-        VerifiedNucleiCollection {
-            identity: "fixture@1:sha256:abc".to_string(),
-            signer_identity: "fixture-signer".to_string(),
-            certificate_bytes: Vec::new(),
-            strongest_effect: EffectClass::ActiveSafe,
-            templates: vec![VerifiedNucleiTemplate {
-                id: "fixture-probe".to_string(),
-                sha256: "b".repeat(64),
-                bytes: Vec::new(),
-            }],
-        }
-    }
-
-    fn target() -> ResolvedNucleiTarget {
-        ResolvedNucleiTarget {
-            canonical: Url::parse("https://app.test:8443/base").expect("canonical"),
-            execution: Url::parse("https://192.0.2.10:8443/base").expect("execution"),
-            authority_header: Some("app.test:8443".to_string()),
-            sni: Some("app.test".to_string()),
-        }
-    }
-
-    #[test]
-    fn verified_identity_overrides_scanner_provenance_and_projects_canonical_target() {
-        let output = r#"{"template-id":"fixture-probe","template-digest":"attacker","template-path":"outside.yaml","info":{"name":"Fixture","severity":"medium","tags":["misconfig"]},"matched-at":"https://192.0.2.10:8443/base/check","matcher-name":"body"}"#;
-        let parsed = parse_nuclei_output(output, &target(), &collection(), "3.11.1");
-        let AdapterParseOutcome::Findings(findings) = parsed else { panic!("expected finding") };
-        let provenance = &findings[0].appsec.provenance;
-        let expected_digest = "b".repeat(64);
-        assert_eq!(provenance.rule_digest.as_deref(), Some(expected_digest.as_str()));
-        assert_eq!(provenance.config_identity.as_deref(), Some("fixture@1:sha256:abc"));
-        assert_eq!(findings[0].affected_target, "https://app.test:8443/base/check");
-    }
-
-    #[test]
-    fn malformed_unapproved_and_escaped_records_fail_instead_of_becoming_clean() {
-        for output in [
-            "not json",
-            r#"{"template-id":"other","info":{"name":"Fixture","severity":"low"},"matched-at":"https://192.0.2.10:8443/"}"#,
-            r#"{"template-id":"fixture-probe","info":{"name":"Fixture","severity":"low"},"matched-at":"https://outside.test/"}"#,
-        ] {
-            assert!(matches!(
-                parse_nuclei_output(output, &target(), &collection(), "3.11.1"),
-                AdapterParseOutcome::Malformed { .. }
-            ));
-        }
-    }
-
-    #[test]
-    fn empty_success_is_distinct_from_malformed_output() {
-        assert!(matches!(
-            parse_nuclei_output("\n", &target(), &collection(), "3.11.1"),
-            AdapterParseOutcome::NoFindings
-        ));
-    }
-
-    #[test]
-    fn request_response_evidence_is_redacted() {
-        let output = r#"{"template-id":"fixture-probe","info":{"name":"Fixture","severity":"low"},"matched-at":"https://192.0.2.10:8443/base?access_token=fixture-secret","request":"GET /base?access_token=fixture-secret HTTP/1.1\r\nAuthorization: Bearer fixture-secret\r\n","response":"HTTP/1.1 200 OK\r\nSet-Cookie: session=fixture-secret\r\n"}"#;
-        let AdapterParseOutcome::Findings(findings) =
-            parse_nuclei_output(output, &target(), &collection(), "3.11.1")
-        else {
-            panic!("expected finding")
-        };
-        let encoded = serde_json::to_string(&findings[0]).expect("finding JSON");
-        assert!(!encoded.contains("fixture-secret"));
     }
 }

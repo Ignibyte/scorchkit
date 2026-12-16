@@ -30,7 +30,7 @@ selftest() {
         SCORCHKIT_GATE_MODE=diff \
         bash -c '. "$1"; scorchkit_write_gate_receipt' _ "$ROOT_DIR/bin/gate-state.sh" \
         || return 1
-    if ! grep -Fqx 'version=2' "$receipt" || ! grep -Fqx 'mode=diff' "$receipt"; then
+    if ! grep -Fqx 'version=3' "$receipt" || ! grep -Fqx 'mode=diff' "$receipt"; then
         echo "pre-commit selftest failed: receipt mode was not recorded" >&2
         return 1
     fi
@@ -120,7 +120,7 @@ if [ "${1:-}" = "--selftest" ]; then
 fi
 
 if find "$ROOT_DIR/docs/planning/pipeline/active" -maxdepth 1 -name '*.spec.md' \
-    -type f 2>/dev/null | grep -q .; then
+    -type f 2>/dev/null | grep . >/dev/null; then
     echo "COMMIT BLOCKED: an active pipeline has not completed and archived." >&2
     echo "Run: bash bin/pipeline.sh status" >&2
     exit 1
@@ -128,7 +128,7 @@ fi
 
 if ! scorchkit_verify_gate_receipt; then
     echo "COMMIT BLOCKED: no current delivery-gate receipt matches this worktree and its evidence." >&2
-    echo "Run the delivery mode required by the active ticket; normally: bash bin/gate.sh --diff" >&2
+    echo "Run the delivery mode required by the active ticket; normally: just validate" >&2
     exit 1
 fi
 

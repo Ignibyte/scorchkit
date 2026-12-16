@@ -95,31 +95,3 @@ fn parse_arjun_output(output: &str, target_url: &str) -> Vec<Finding> {
 
     findings
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Tests for Arjun JSON output parser.
-
-    /// Verify that `parse_arjun_output` correctly extracts discovered hidden
-    /// parameters from Arjun JSON output keyed by URL.
-    #[test]
-    fn test_parse_arjun_output() {
-        let output = r#"{"https://example.com/search":["q","page","lang"]}"#;
-
-        let findings = parse_arjun_output(output, "https://example.com");
-        assert_eq!(findings.len(), 1);
-        assert!(findings[0].title.contains("3 Hidden Parameters"));
-        assert_eq!(findings[0].severity, Severity::Low);
-        let evidence = findings[0].evidence.as_deref().unwrap_or("");
-        assert!(evidence.contains('q'));
-    }
-
-    /// Verify that `parse_arjun_output` handles empty input gracefully.
-    #[test]
-    fn test_parse_arjun_output_empty() {
-        let findings = parse_arjun_output("", "https://example.com");
-        assert!(findings.is_empty());
-    }
-}

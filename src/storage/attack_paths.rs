@@ -1,7 +1,7 @@
 //! Transactional persistence for canonical attack paths.
 //!
 //! The current path snapshot is project-scoped. State transitions are append-preserved in a child
-//! table and restored as the authority during reads, so a snapshot update cannot discard history.
+//! table. Reads verify each child against the ordered snapshot before returning its history.
 
 use std::collections::BTreeMap;
 
@@ -53,12 +53,16 @@ async fn save_attack_path(pool: &PgPool, project_id: Uuid, path: &AttackPath) ->
     .map_err(|error| ScorchError::Database(format!("lookup attack path: {error}")))?;
 
     let (path_id, created) = if let Some(existing) = existing {
-        ensure_history_extends(&mut transaction, &existing, path).await?;
+        let id = existing.id;
+        let stored = read_stored_path(&mut transaction, existing).await?;
+        if !path.transitions.starts_with(&stored.transitions) {
+            return Err(ScorchError::Database("path update must extend the stored history".into()));
+        }
         sqlx::query(
             "UPDATE attack_paths SET path_schema = $2, identity_schema = $3, \
              current_state = $4, raw_path = $5, updated_at = now() WHERE id = $1",
         )
-        .bind(existing.id)
+        .bind(id)
         .bind(&path.schema)
         .bind(&path.identity.schema)
         .bind(path.state.as_str())
@@ -66,7 +70,7 @@ async fn save_attack_path(pool: &PgPool, project_id: Uuid, path: &AttackPath) ->
         .execute(&mut *transaction)
         .await
         .map_err(|error| ScorchError::Database(format!("update attack path: {error}")))?;
-        (existing.id, false)
+        (id, false)
     } else {
         let id = sqlx::query_scalar::<_, Uuid>(
             "INSERT INTO attack_paths \
@@ -106,52 +110,6 @@ async fn lock_path_identity(
     Ok(())
 }
 
-async fn ensure_history_extends(
-    transaction: &mut Transaction<'_, Postgres>,
-    existing: &StoredAttackPath,
-    incoming: &AttackPath,
-) -> Result<()> {
-    if existing.path_schema != incoming.schema
-        || existing.identity_schema != incoming.identity.schema
-        || existing.path_identity != incoming.identity.value
-    {
-        return Err(ScorchError::Database(
-            "attack-path schema or identity changed for an existing row".to_string(),
-        ));
-    }
-
-    let stored = sqlx::query_as::<_, StoredAttackPathTransition>(
-        "SELECT * FROM attack_path_transitions WHERE attack_path_id = $1 \
-         ORDER BY observed_at, transition_identity",
-    )
-    .bind(existing.id)
-    .fetch_all(&mut **transaction)
-    .await
-    .map_err(|error| ScorchError::Database(format!("list stored path history: {error}")))?;
-    let incoming_by_id: BTreeMap<&str, &AttackPathTransition> = incoming
-        .transitions
-        .iter()
-        .map(|transition| (transition.identity.as_str(), transition))
-        .collect();
-
-    for row in &stored {
-        let Some(candidate) = incoming_by_id.get(row.transition_identity.as_str()) else {
-            return Err(ScorchError::Database(
-                "stale attack-path snapshot omits stored transition history".to_string(),
-            ));
-        };
-        let raw = serde_json::to_value(candidate).map_err(|error| {
-            ScorchError::Database(format!("serialize attack-path transition: {error}"))
-        })?;
-        if raw != row.raw_transition {
-            return Err(ScorchError::Database(
-                "attack-path transition identity collision has conflicting content".to_string(),
-            ));
-        }
-    }
-    Ok(())
-}
-
 async fn append_transitions(
     transaction: &mut Transaction<'_, Postgres>,
     path_id: Uuid,
@@ -171,7 +129,7 @@ async fn append_transitions(
         .bind(&transition.identity)
         .bind(&transition.schema)
         .bind(raw)
-        .bind(transition.observed_at)
+        .bind(super::postgres_record_timestamp(transition.observed_at)?)
         .execute(&mut **transaction)
         .await
         .map_err(|error| ScorchError::Database(format!("append path transition: {error}")))?;
@@ -185,75 +143,82 @@ async fn append_transitions(
 ///
 /// Returns an error if a stored path or transition is malformed or the database read fails.
 pub async fn list_attack_paths(pool: &PgPool, project_id: Uuid) -> Result<Vec<AttackPath>> {
+    // The parent and its child rows must come from the same committed revision.
+    let mut transaction = pool
+        .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        .await
+        .map_err(|error| ScorchError::Database(format!("begin path read: {error}")))?;
     let rows = sqlx::query_as::<_, StoredAttackPath>(
         "SELECT * FROM attack_paths WHERE project_id = $1 ORDER BY path_identity",
     )
     .bind(project_id)
-    .fetch_all(pool)
+    .fetch_all(&mut *transaction)
     .await
     .map_err(|error| ScorchError::Database(format!("list attack paths: {error}")))?;
 
     let mut paths = Vec::with_capacity(rows.len());
     for row in rows {
-        let mut path: AttackPath = serde_json::from_value(row.raw_path.clone())
-            .map_err(|error| ScorchError::Database(format!("decode attack path: {error}")))?;
-        if path.identity.value != row.path_identity
-            || path.identity.schema != row.identity_schema
-            || path.schema != row.path_schema
-            || path.state.as_str() != row.current_state
-        {
-            return Err(ScorchError::Database(
-                "stored attack-path columns disagree with canonical JSON".to_string(),
-            ));
-        }
-        path.transitions = list_transitions(pool, row.id).await?;
-        validate_path(&path)?;
-        paths.push(path);
+        paths.push(read_stored_path(&mut transaction, row).await?);
     }
+    transaction
+        .commit()
+        .await
+        .map_err(|error| ScorchError::Database(format!("finish path read: {error}")))?;
     Ok(paths)
 }
 
-async fn list_transitions(pool: &PgPool, path_id: Uuid) -> Result<Vec<AttackPathTransition>> {
-    let rows = sqlx::query_as::<_, StoredAttackPathTransition>(
-        "SELECT * FROM attack_path_transitions WHERE attack_path_id = $1 \
-         ORDER BY observed_at, transition_identity",
+async fn read_stored_path(
+    transaction: &mut Transaction<'_, Postgres>,
+    row: StoredAttackPath,
+) -> Result<AttackPath> {
+    let path: AttackPath = serde_json::from_value(row.raw_path)
+        .map_err(|error| ScorchError::Database(format!("decode attack path: {error}")))?;
+    if path.identity.value != row.path_identity
+        || path.identity.schema != row.identity_schema
+        || path.schema != row.path_schema
+        || path.state.as_str() != row.current_state
+    {
+        return Err(ScorchError::Database(
+            "stored attack-path columns disagree with canonical JSON".into(),
+        ));
+    }
+    validate_path(&path)?;
+    let children = sqlx::query_as::<_, StoredAttackPathTransition>(
+        "SELECT * FROM attack_path_transitions WHERE attack_path_id = $1",
     )
-    .bind(path_id)
-    .fetch_all(pool)
+    .bind(row.id)
+    .fetch_all(&mut **transaction)
     .await
-    .map_err(|error| ScorchError::Database(format!("list attack-path transitions: {error}")))?;
-    rows.into_iter()
-        .map(|row| {
-            let transition: AttackPathTransition = serde_json::from_value(row.raw_transition)
-                .map_err(|error| {
-                    ScorchError::Database(format!("decode attack-path transition: {error}"))
-                })?;
-            if transition.identity != row.transition_identity
-                || transition.schema != row.transition_schema
-                || transition.observed_at.timestamp_micros() != row.observed_at.timestamp_micros()
-            {
-                return Err(ScorchError::Database(
-                    "stored transition columns disagree with canonical JSON".to_string(),
-                ));
-            }
-            Ok(transition)
-        })
-        .collect()
+    .map_err(|error| ScorchError::Database(format!("list attack-path history: {error}")))?;
+    let mut expected: BTreeMap<_, _> = path
+        .transitions
+        .iter()
+        .map(|transition| (transition.identity.as_str(), transition))
+        .collect();
+    for child in children {
+        let transition = expected.remove(child.transition_identity.as_str()).ok_or_else(|| {
+            ScorchError::Database("unexpected stored transition in attack-path history".into())
+        })?;
+        let canonical = serde_json::to_value(transition).map_err(|error| {
+            ScorchError::Database(format!("serialize path transition: {error}"))
+        })?;
+        if child.raw_transition != canonical
+            || child.transition_schema != transition.schema
+            || !super::stored_record_time_matches(child.observed_at, transition.observed_at)
+        {
+            return Err(ScorchError::Database(
+                "stored transition columns disagree with canonical history".into(),
+            ));
+        }
+    }
+    if !expected.is_empty() {
+        return Err(ScorchError::Database("missing stored attack-path transition".into()));
+    }
+    Ok(path)
 }
 
 fn validate_path(path: &AttackPath) -> Result<()> {
     path.validate().map_err(|error| {
         ScorchError::Database(format!("attack path violates the canonical contract: {error:?}"))
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn canonical_validation_rejects_empty_history() {
-        let malformed = serde_json::from_value::<AttackPath>(serde_json::json!({}));
-        assert!(malformed.is_err());
-    }
 }

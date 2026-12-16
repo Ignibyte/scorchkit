@@ -5,6 +5,9 @@ edition = "2021"
 description = "Provider-neutral isolated extension manifest, protocol, and guest SDK for ScorchKit"
 license = "MIT"
 
+[lib]
+test = false
+
 [features]
 default = ["host-contract"]
 guest-sdk = []

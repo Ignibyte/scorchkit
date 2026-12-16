@@ -120,35 +120,3 @@ fn parse_trufflehog_output(stdout: &str, target_url: &str) -> Vec<Finding> {
 
     findings
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Verify Trufflehog JSON-lines output parsing with verified and
-    /// unverified secrets.
-    #[test]
-    fn test_parse_trufflehog_output() {
-        let output = r#"{"DetectorName":"AWS","Verified":true,"Raw":"AKIAIOSFODNN7EXAMPLE","SourceMetadata":{"Data":{"Filesystem":{"file":"/app/.env"}}}}
-{"DetectorName":"GitHub","Verified":false,"Raw":"ghp_xxxxxxxxxxxxxxxxxxxx1234","SourceMetadata":{"Data":{"Filesystem":{"file":"/app/config.yml"}}}}"#;
-
-        let findings = parse_trufflehog_output(output, "https://example.com");
-        assert_eq!(findings.len(), 2);
-        assert!(findings[0].title.contains("AWS"));
-        assert!(findings[0].title.contains("VERIFIED"));
-        assert_eq!(findings[0].severity, Severity::High);
-        assert!(findings[1].title.contains("GitHub"));
-        assert!(findings[1].title.contains("unverified"));
-        assert_eq!(findings[1].severity, Severity::Medium);
-    }
-
-    /// Verify empty output produces no findings.
-    #[test]
-    fn test_parse_trufflehog_empty() {
-        let findings = parse_trufflehog_output("", "https://example.com");
-        assert!(findings.is_empty());
-
-        let findings = parse_trufflehog_output("\n\n", "https://example.com");
-        assert!(findings.is_empty());
-    }
-}

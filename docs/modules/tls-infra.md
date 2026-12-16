@@ -111,13 +111,4 @@ The `engine::tls_enum` module is the shared core for hardening enumeration:
 
 ## Testing
 
-- Unit tests in `engine::tls_probe` cover every cert check against fixture `CertInfo`s and script both the STARTTLS and RDP-TLS X.224 preambles against an ephemeral `TcpListener` (proves the wire format without needing a real TLS server). RDP-TLS tests (WORK-148) include a golden-byte CR layout pin, a successful CR→CC exchange, an `RDP_NEG_FAILURE` path (NLA-only hosts), and a peer-close-mid-negotiation no-panic guard.
-- Unit tests in `engine::tls_enum` cover version / cipher classifiers, ClientHello byte-layout invariants, server-response parser, and ephemeral-listener round-trips for each `ProbeOutcome` state.
-- Unit tests in `infra::tls_probe` cover the default probe list invariant (including the `RDP-TLS` label pin on port 3389), target extraction from `InfraTarget`, closed-port `Info` surfacing, empty-probe-list short-circuit, enum-default contract, and closed-port enum behavior (Unknown must not fabricate findings).
-- Live smoke tests `tls_version_enum_live` / `tls_cipher_enum_live` are `#[ignore]`-gated; run via `SCORCHKIT_TLS_ENUM_HOST=host:port cargo test --features infra -- --ignored tls_.*_enum_live`.
-
-To run the infra TLS probes against a live host on your network:
-
-```bash
-cargo run --features infra -- infra mail.yourdomain.com --modules tls_infra
-```
+Run `just integration` for the workspace integration checks.

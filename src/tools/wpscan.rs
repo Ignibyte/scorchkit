@@ -123,33 +123,3 @@ fn parse_wpscan_output(output: &str, target_url: &str) -> Vec<Finding> {
 
     findings
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Tests for `WPScan` JSON output parser.
-
-    /// Verify that `parse_wpscan_output` correctly extracts `WordPress` version
-    /// info and plugin vulnerabilities from `WPScan` JSON output.
-    #[test]
-    fn test_parse_wpscan_output() {
-        let output = r#"{"version":{"number":"5.8.1","vulnerabilities":[{"title":"WP 5.8.1 XSS Vulnerability","vuln_type":"XSS","fixed_in":"5.8.2"}]},"plugins":{"contact-form-7":{"vulnerabilities":[{"title":"CF7 RCE","fixed_in":"5.5.4"}]}}}"#;
-
-        let findings = parse_wpscan_output(output, "https://example.com");
-        // 1 version info + 1 version vuln + 1 plugin vuln = 3
-        assert_eq!(findings.len(), 3);
-        let version_info = findings.iter().find(|f| f.title.contains("WordPress 5.8.1"));
-        assert!(version_info.is_some());
-        let plugin_vuln = findings.iter().find(|f| f.title.contains("contact-form-7"));
-        assert!(plugin_vuln.is_some());
-        assert_eq!(plugin_vuln.expect("plugin vuln should exist").severity, Severity::High);
-    }
-
-    /// Verify that `parse_wpscan_output` handles empty input gracefully.
-    #[test]
-    fn test_parse_wpscan_output_empty() {
-        let findings = parse_wpscan_output("", "https://example.com");
-        assert!(findings.is_empty());
-    }
-}

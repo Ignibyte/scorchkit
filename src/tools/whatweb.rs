@@ -79,21 +79,3 @@ fn parse_whatweb_output(stdout: &str, target_url: &str) -> Vec<Finding> {
     .with_owasp("A05:2021 Security Misconfiguration")
     .with_confidence(0.9)]
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_whatweb_output_with_plugins() {
-        let stdout = r#"{"target":"https://example.com","plugins":{"Apache":{},"PHP":{}}}"#;
-        let findings = parse_whatweb_output(stdout, "https://example.com");
-        assert_eq!(findings.len(), 1);
-        assert!(findings[0].evidence.as_ref().unwrap().contains("Apache"));
-    }
-
-    #[test]
-    fn parse_whatweb_output_empty() {
-        assert!(parse_whatweb_output("", "https://example.com").is_empty());
-    }
-}

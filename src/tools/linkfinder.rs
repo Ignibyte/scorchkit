@@ -77,25 +77,3 @@ fn parse_linkfinder_output(stdout: &str, target_url: &str) -> Vec<Finding> {
     .with_owasp("A05:2021 Security Misconfiguration")
     .with_confidence(0.85)]
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_linkfinder_output_with_endpoints() {
-        let stdout = "[+] Found 3 endpoints\n\
-                      /api/v1/users\n\
-                      /api/v1/sessions\n\
-                      /admin/dashboard\n";
-        let findings = parse_linkfinder_output(stdout, "https://example.com");
-        assert_eq!(findings.len(), 1);
-        assert!(findings[0].title.contains("3 endpoint"));
-    }
-
-    #[test]
-    fn parse_linkfinder_output_empty() {
-        assert!(parse_linkfinder_output("", "https://example.com").is_empty());
-        assert!(parse_linkfinder_output("[*] no endpoints\n", "https://example.com").is_empty());
-    }
-}

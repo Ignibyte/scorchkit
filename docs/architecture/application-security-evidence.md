@@ -46,6 +46,12 @@ identifier or an explicit correlation key at the same location, while different 
 separate. Evidence identity includes its schema, kind, provenance, redaction state, and content, so
 repeat observations deduplicate but distinct evidence remains available.
 
+The Rust fields `Finding.timestamp` and `ScannerProvenance.collected_at` use
+`scorchkit::UtcTimestamp`. The constructors for scanner provenance and legacy finding records
+accept this type. A legacy finding with only a timestamp supplies the collection time for its
+upgraded provenance and evidence. Reopening the same observation preserves all three dates,
+including fractional leap seconds. The collection date is excluded from the evidence digest.
+
 ## Redaction
 
 Sensitive request/response headers, URL query values, and keyed form/JSON-like body values are

@@ -61,7 +61,7 @@ fn write_report_with_findings(
         scan_id.to_string(),
         Target::parse("http://127.0.0.1:4567")
             .unwrap_or_else(|error| panic!("failed to parse loopback target: {error}")),
-        chrono::Utc::now(),
+        scorchkit_time::UtcTimestamp::now(),
         findings
             .iter()
             .map(|(title, affected_target)| {

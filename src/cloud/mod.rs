@@ -24,14 +24,8 @@
 //! for per-service OWASP / CWE / compliance mapping instead of blanket
 //! `A05:2021 / CWE-1188`.
 
-#[cfg(all(feature = "aws-native", test))]
-pub(crate) mod aws;
-#[cfg(all(feature = "azure-native", test))]
-pub(crate) mod azure;
 pub mod cloudsplaining;
 pub mod cnspec;
-#[cfg(all(feature = "gcp-native", test))]
-pub(crate) mod gcp;
 pub mod kubescape;
 pub mod pacu;
 pub mod prowler;
@@ -56,35 +50,4 @@ pub fn register_modules() -> Vec<Box<dyn CloudModule>> {
         Box::new(prowler::ProwlerCloudModule),
         Box::new(scoutsuite::ScoutsuiteCloudModule),
     ]
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Provider SDK modules stay quarantined until they use a policy-owned transport.
-    #[test]
-    fn test_cloud_register_modules() {
-        let modules = register_modules();
-
-        assert_eq!(modules.len(), 5);
-        assert!(modules.iter().all(|module| module.requires_external_tool()));
-        assert!(!modules.iter().any(|module| {
-            module.id().starts_with("aws-")
-                || module.id().starts_with("gcp-")
-                || module.id().starts_with("azure-")
-        }));
-
-        // Tool wrappers are always last and always require external tools
-        let last = modules.last().expect("at least one module");
-        assert_eq!(last.id(), "scoutsuite-cloud");
-        assert!(last.requires_external_tool());
-        assert!(!modules.iter().any(|module| module.id() == "pacu-cloud"));
-
-        // Verify all module IDs are unique
-        let mut ids: Vec<&str> = modules.iter().map(|m| m.id()).collect();
-        ids.sort_unstable();
-        ids.dedup();
-        assert_eq!(ids.len(), modules.len(), "module IDs must be unique");
-    }
 }

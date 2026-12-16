@@ -20,7 +20,7 @@ bash bin/pipeline.sh status
 
 Resume the one active ticket when present. Use `bash bin/pipeline.sh start PHASE` and
 `bash bin/pipeline.sh pass PHASE` for transitions. Do not hand-edit phase status or move pipeline
-artifacts. `bash bin/gate.sh --diff` is the validation verdict, and it must run again after archival
+artifacts. `just validate` is the validation verdict, and it must run again after archival
 before delivery.
 
 Claude remains an optional AI-analysis adapter through `[ai] provider = "claude"`. It has no special

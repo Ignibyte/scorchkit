@@ -82,14 +82,7 @@ Severity mapping is at parity with `sast_tools::kubescape::parse_kubescape_outpu
 
 ## Testing
 
-`src/cloud/kubescape.rs` ships 11 unit tests:
-
-- argv builder happy paths (3) — explicit `KubeContext` target, target-overrides-config, `All` with config
-- argv builder errors (5) — `All` without context, empty-string context, AWS / GCP / Azure rejection with cross-pipeline pointers
-- JSON parser (2) — failed/passed mix with severity scoring + provider tag pin; empty/invalid input
-- Module trait surface (1) — id / category / providers / required_tool
-
-Live smoke against a real cluster is deferred to WORK-154 normalization.
+Run `just integration` for the workspace integration checks.
 
 ## Follow-up work
 

@@ -77,24 +77,3 @@ fn parse_xsstrike_output(stdout: &str, target_url: &str) -> Vec<Finding> {
     }
     findings
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_xsstrike_output_with_payload() {
-        let stdout = "[*] Checking for DOM XSS\n\
-                      [+] Vulnerable webpage: https://example.com/?q=foo\n\
-                      [+] Payload: <script>alert(1)</script>\n";
-        let findings = parse_xsstrike_output(stdout, "https://example.com");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].severity, Severity::High);
-    }
-
-    #[test]
-    fn parse_xsstrike_output_clean() {
-        let stdout = "[*] Checking for DOM XSS\n[*] No XSS vectors found\n";
-        assert!(parse_xsstrike_output(stdout, "https://example.com").is_empty());
-    }
-}

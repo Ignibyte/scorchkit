@@ -63,7 +63,7 @@ pub async fn list_projects_page(
     let limit = bounded_page_limit(limit)?;
     let cursor = if let Some(id) = after {
         Some(
-            sqlx::query_as::<_, (chrono::DateTime<chrono::Utc>, Uuid)>(
+            sqlx::query_as::<_, (time::OffsetDateTime, Uuid)>(
                 "SELECT created_at, id FROM projects WHERE id = $1",
             )
             .bind(id)
@@ -226,7 +226,7 @@ pub async fn list_targets_page(
     let limit = bounded_page_limit(limit)?;
     let cursor = if let Some(id) = after {
         Some(
-            sqlx::query_as::<_, (chrono::DateTime<chrono::Utc>, Uuid)>(
+            sqlx::query_as::<_, (time::OffsetDateTime, Uuid)>(
                 "SELECT created_at, id FROM project_targets WHERE project_id = $1 AND id = $2",
             )
             .bind(project_id)

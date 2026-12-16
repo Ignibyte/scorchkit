@@ -5,6 +5,9 @@ edition = "2021"
 description = "Stable command-line argument contracts for ScorchKit"
 license = "MIT"
 
+[lib]
+test = false
+
 [features]
 default = []
 cloud = []

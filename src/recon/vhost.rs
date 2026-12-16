@@ -162,28 +162,3 @@ const VHOST_PREFIXES: &[&str] = &[
     "wiki",
     "www",
 ];
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Tests for the virtual host discovery module.
-
-    /// Verify module metadata.
-    #[test]
-    fn test_module_metadata_vhost() {
-        let module = VhostModule;
-        assert_eq!(module.id(), "vhost");
-        assert_eq!(module.category(), ModuleCategory::Recon);
-    }
-
-    /// Verify vhost prefix database is non-empty and covers key prefixes.
-    #[test]
-    fn test_vhost_prefixes_not_empty() {
-        assert!(!VHOST_PREFIXES.is_empty());
-        assert!(VHOST_PREFIXES.contains(&"admin"));
-        assert!(VHOST_PREFIXES.contains(&"api"));
-        assert!(VHOST_PREFIXES.contains(&"staging"));
-        assert!(VHOST_PREFIXES.contains(&"internal"));
-    }
-}

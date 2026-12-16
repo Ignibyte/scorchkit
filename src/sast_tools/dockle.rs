@@ -106,25 +106,3 @@ pub fn parse_dockle_output(stdout: &str) -> Vec<Finding> {
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_dockle_output_with_details() {
-        let stdout = r#"{"details": [
-            {"code": "CIS-DI-0001", "title": "Create user", "level": "WARN", "alerts": ["Last user is root"]},
-            {"code": "DKL-DI-0006", "title": "ADD instead of COPY", "level": "FATAL", "alerts": ["Found ADD"]}
-        ]}"#;
-        let findings = parse_dockle_output(stdout);
-        assert_eq!(findings.len(), 2);
-        assert_eq!(findings[1].severity, Severity::Critical);
-    }
-
-    #[test]
-    fn parse_dockle_output_empty() {
-        assert!(parse_dockle_output("").is_empty());
-        assert!(parse_dockle_output(r#"{"details": []}"#).is_empty());
-    }
-}

@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 
 const repository = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const appRoot = join(repository, "apps/scorchkit-console");
-const binary = join(appRoot, "target/debug/scorchkit-console");
+const targetDir = process.env.CARGO_TARGET_DIR || join(appRoot, "target");
+const binary = resolve(targetDir, "debug/scorchkit-console");
 const cssPath = join(appRoot, "assets/console.css");
 const jsPath = join(appRoot, "assets/console.js");
 const templatesPath = join(appRoot, "templates");
@@ -36,7 +37,56 @@ function check(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+// The team integration test compares this document with the authenticated
+// response and CLI export after substituting disposable identities and times.
+const timeline = join(repository, "tests/fixtures/console/review.html");
+const timelineCss = join(repository, "src/team/service/reviews/timeline.css");
+
+function reviewAssets() {
+  const html = readFileSync(timeline, "utf8");
+  const css = readFileSync(timelineCss, "utf8");
+  const hash = createHash("sha256").update(css).digest("hex");
+  const expected = readFileSync(join(repository, "tests/fixtures/console/review.css.sha256"), "utf8").trim();
+  check(hash === expected, "review CSS digest changed");
+  check(html.includes(`<style>${css}</style>`), "review fixture has stale styles");
+  check(!/<(?:script|link|iframe|img|object|embed|form|base)\b|@import\b|url\s*\(/iu.test(html),
+    "review contains active content or an external resource");
+  check(html.includes("default-src 'none'"), "review lost its restrictive content policy");
+  check(css.includes("forced-colors:active"), "review lacks high-contrast support");
+}
+
+async function reviewTimeline(session) {
+  const html = readFileSync(timeline);
+  await session.navigate(`data:text/html;charset=utf-8;base64,${html.toString("base64")}`);
+  const state = await session.execute(`
+    return {
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+      labels: [...document.querySelectorAll('li > span')].map(item => Number(item.textContent)),
+      actions: [...document.querySelectorAll('li b')].map(item => item.textContent),
+      text: document.body.innerText,
+      injected: Boolean(document.querySelector('img, script, form, iframe')),
+      requests: performance.getEntriesByType('resource').length
+    };`);
+  check(!state.overflow && !state.injected && state.requests === 0, "review layout or isolation failed");
+  check(state.labels.length > 5 && state.labels.every((label, index) => label === index + 1),
+    "review steps are missing or reordered");
+  check(state.actions[0].startsWith("Opened review") && state.actions.at(-1).startsWith("Closed review"),
+    "review lost opening or decision");
+  for (const expected of ["<img src=x>", "Denied", "2 entries", "Achieved", "Citation", "Interpretation"]) {
+    check(state.text.includes(expected), `review lost ${expected}`);
+  }
+  const disclosure = await session.execute(`
+    const details = document.querySelector("details");
+    details.querySelector("summary").click();
+    return {open: details.open, text: details.innerText, overflow: document.documentElement.scrollWidth > innerWidth};
+  `);
+  check(disclosure.open && !disclosure.overflow && disclosure.text.includes("No external execution"),
+    "review disclosure lost its permission limit or caused overflow");
+  check(!state.text.includes("fixture-private-error"), "review contains an unredacted value");
+}
+
 function staticChecks() {
+  reviewAssets();
   const css = readFileSync(cssPath, "utf8");
   const script = readFileSync(jsPath, "utf8");
   const templates = readdirSync(templatesPath)
@@ -577,6 +627,7 @@ async function browserCheck() {
       const jobView = await session.execute("return document.body.innerText;");
       check(jobView.includes("Degraded: 0 failed, 1 skipped"), "job view hid degraded coverage");
       check(jobView.includes("Request cancellation"), "job lifecycle action is missing");
+      await reviewTimeline(session);
     } finally {
       await session.close();
     }
@@ -600,6 +651,7 @@ async function renderCheck() {
       check(!result.overflow, "mobile dashboard has horizontal overflow");
       check(result.main && result.status && result.labels >= 4, "mobile dashboard semantics are incomplete");
       check(result.title.includes("ScorchKit Console"), "mobile dashboard title is missing");
+      await reviewTimeline(mobile);
     } finally {
       await mobile.close();
     }
@@ -632,6 +684,7 @@ async function renderCheck() {
       check(result.reduced, "reduced-motion representative render was not active");
       check(result.focusable >= 8, "finding render omitted keyboard controls");
       check(result.text.includes("Evidence") && result.text.includes("Triage"), "finding render omitted evidence or triage");
+      await reviewTimeline(accessible);
     } finally {
       await accessible.close();
     }

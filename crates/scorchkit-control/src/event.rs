@@ -1,6 +1,6 @@
 //! Versioned ordered event projections.
 
-use chrono::{DateTime, Utc};
+use crate::ControlTimestampV1;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -35,7 +35,7 @@ pub struct ControlEventV1 {
     /// Resource revision represented by this event.
     pub resource_revision: u64,
     /// Commit or journal timestamp.
-    pub occurred_at: DateTime<Utc>,
+    pub occurred_at: ControlTimestampV1,
     /// Redacted typed payload.
     pub payload: serde_json::Value,
 }

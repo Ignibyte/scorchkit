@@ -3,7 +3,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
 use httpmock::MockServer;
 use scorchkit::config::AppConfig;
 use scorchkit::engine::finding::Finding;
@@ -15,6 +14,7 @@ use scorchkit::runner::job::{
 };
 use scorchkit::webhooks::WebhookService;
 use scorchkit_executor::webhook::{InMemoryWebhookStore, WebhookDelivery, WebhookStore};
+use scorchkit_time::UtcTimestamp;
 
 fn engagement() -> Engagement {
     let policy = EngagementPolicy::default()
@@ -178,9 +178,10 @@ async fn expired_lease_recovers_partial_evidence_and_resume_reauthorizes(
     let mut abandoned = queued.clone();
     abandoned.state = ScanJobState::Running;
     abandoned.revision = 1;
-    abandoned.lease_expires_at = Some(Utc::now() - chrono::Duration::seconds(1));
-    abandoned.started_at = Some(Utc::now());
-    abandoned.updated_at = Utc::now();
+    abandoned.lease_expires_at =
+        Some(UtcTimestamp::now().checked_add(-time::Duration::SECOND).unwrap());
+    abandoned.started_at = Some(UtcTimestamp::now());
+    abandoned.updated_at = UtcTimestamp::now();
     abandoned.progress.total_modules = 2;
     abandoned.progress.completed_modules.push("headers".to_string());
     abandoned.progress.active_modules.push("ssl".to_string());
@@ -222,3 +223,9 @@ async fn expired_lease_recovers_partial_evidence_and_resume_reauthorizes(
     assert!(error.to_string().contains("does not match the current engagement"));
     Ok(())
 }
+
+#[path = "job_lifecycle/webhook_delivery.rs"]
+mod webhook_delivery;
+
+#[path = "job_lifecycle/retained_review.rs"]
+mod retained_review;

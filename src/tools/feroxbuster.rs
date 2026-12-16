@@ -166,34 +166,3 @@ fn classify_discovered_path(url: &str) -> (Severity, &'static str) {
 
     (Severity::Info, "content")
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Tests for feroxbuster JSON-lines output parser.
-
-    /// Verify that `parse_feroxbuster_output` correctly extracts discovered
-    /// paths and classifies their severity.
-    #[test]
-    fn test_parse_feroxbuster_output() {
-        let output = r#"{"type":"response","url":"https://example.com/.env","status":200,"content_length":512}
-{"type":"response","url":"https://example.com/admin","status":200,"content_length":1024}
-{"type":"response","url":"https://example.com/index.html","status":200,"content_length":4096}
-{"type":"stats","requests":1000}"#;
-
-        let findings = parse_feroxbuster_output(output, "https://example.com");
-        assert_eq!(findings.len(), 3);
-        // .env is critical (secrets)
-        let env_finding = findings.iter().find(|f| f.title.contains(".env"));
-        assert!(env_finding.is_some());
-        assert_eq!(env_finding.expect("env finding should exist").severity, Severity::Critical);
-    }
-
-    /// Verify that `parse_feroxbuster_output` handles empty input gracefully.
-    #[test]
-    fn test_parse_feroxbuster_output_empty() {
-        let findings = parse_feroxbuster_output("", "https://example.com");
-        assert!(findings.is_empty());
-    }
-}

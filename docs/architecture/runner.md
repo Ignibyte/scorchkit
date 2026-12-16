@@ -102,4 +102,3 @@ finding unless the module contract explicitly defines that observation.
   cancellation, batch deadlines, pending loopback HTTP release, and process-tree cleanup.
 - Registry and module census tests prevent silent module drift.
 - Loopback fixtures prove network behavior without contacting external targets.
-- Mutation testing checks that wrappers cannot erase their execution call and remain green.

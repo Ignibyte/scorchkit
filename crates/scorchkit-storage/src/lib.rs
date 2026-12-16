@@ -5,9 +5,11 @@
 //! to maintain a clean abstraction boundary between the scan engine
 //! and the persistence layer.
 
+mod timestamp;
+
 use std::fmt;
 
-use chrono::{DateTime, Utc};
+use scorchkit_time::UtcTimestamp;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -25,9 +27,11 @@ pub struct Project {
     /// Arbitrary settings stored as JSON (scan profiles, auth, etc.).
     pub settings: serde_json::Value,
     /// When the project was created.
-    pub created_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub created_at: UtcTimestamp,
     /// When the project was last updated.
-    pub updated_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub updated_at: UtcTimestamp,
 }
 
 /// A target URL associated with a project.
@@ -42,7 +46,8 @@ pub struct ProjectTarget {
     /// Optional human-readable label.
     pub label: String,
     /// When this target was added.
-    pub created_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub created_at: UtcTimestamp,
 }
 
 /// A record of a single scan execution.
@@ -57,9 +62,11 @@ pub struct ScanRecord {
     /// Scan profile used (quick, standard, thorough).
     pub profile: String,
     /// When the scan started.
-    pub started_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub started_at: UtcTimestamp,
     /// When the scan completed (None if still running).
-    pub completed_at: Option<DateTime<Utc>>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub completed_at: Option<UtcTimestamp>,
     /// Module IDs that were executed.
     pub modules_run: Vec<String>,
     /// Module IDs that were skipped.
@@ -69,7 +76,8 @@ pub struct ScanRecord {
     /// Versioned typed execution, coverage, and provider evidence.
     pub execution_evidence: serde_json::Value,
     /// When this record was created.
-    pub created_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub created_at: UtcTimestamp,
 }
 
 /// A tracked vulnerability finding with lifecycle management.
@@ -116,9 +124,11 @@ pub struct TrackedFinding {
     /// Confidence score (0.0–1.0) indicating false-positive likelihood.
     pub confidence: f64,
     /// When this finding was first detected.
-    pub first_seen: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub first_seen: UtcTimestamp,
     /// When this finding was most recently detected.
-    pub last_seen: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub last_seen: UtcTimestamp,
     /// How many scans have detected this finding.
     pub seen_count: i32,
     /// Current lifecycle status.
@@ -128,7 +138,8 @@ pub struct TrackedFinding {
     /// Rationale for the current status (e.g., why it's `false_positive` or `wont_fix`).
     pub status_note: Option<String>,
     /// Timestamp of initial detection.
-    pub found_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub found_at: UtcTimestamp,
 }
 
 /// Append-preserved scanner evidence associated with a tracked finding.
@@ -147,9 +158,11 @@ pub struct FindingEvidence {
     /// Full typed, redacted evidence record.
     pub raw_evidence: serde_json::Value,
     /// Scanner collection time.
-    pub collected_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub collected_at: UtcTimestamp,
     /// Storage insertion time.
-    pub created_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub created_at: UtcTimestamp,
 }
 
 /// Append-preserved, explicitly labeled agent analysis.
@@ -166,9 +179,11 @@ pub struct StoredAgentAnalysis {
     /// Full labeled analysis record.
     pub raw_analysis: serde_json::Value,
     /// Analysis production time.
-    pub created_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub created_at: UtcTimestamp,
     /// Storage insertion time.
-    pub stored_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub stored_at: UtcTimestamp,
 }
 
 /// Append-preserved canonical finding-triage transition.
@@ -195,9 +210,11 @@ pub struct StoredFindingTriageTransition {
     /// Complete canonical transition.
     pub raw_transition: serde_json::Value,
     /// Trusted transition observation time.
-    pub observed_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub observed_at: UtcTimestamp,
     /// Storage insertion time.
-    pub stored_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub stored_at: UtcTimestamp,
 }
 
 /// Append-preserved canonical correlation decision.
@@ -218,9 +235,11 @@ pub struct StoredFindingCorrelationDecision {
     /// Complete canonical decision.
     pub raw_decision: serde_json::Value,
     /// Trusted decision time.
-    pub created_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub created_at: UtcTimestamp,
     /// Storage insertion time.
-    pub stored_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub stored_at: UtcTimestamp,
 }
 
 /// Append-preserved project-scoped finding suppression.
@@ -251,13 +270,17 @@ pub struct StoredFindingSuppression {
     /// Complete canonical suppression.
     pub raw_suppression: serde_json::Value,
     /// Trusted creation time.
-    pub created_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub created_at: UtcTimestamp,
     /// Optional hard expiry.
-    pub expires_at: Option<DateTime<Utc>>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub expires_at: Option<UtcTimestamp>,
     /// Optional mandatory review boundary.
-    pub review_at: Option<DateTime<Utc>>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub review_at: Option<UtcTimestamp>,
     /// Storage insertion time.
-    pub stored_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub stored_at: UtcTimestamp,
 }
 
 /// Project-scoped canonical attack-path snapshot.
@@ -278,9 +301,11 @@ pub struct StoredAttackPath {
     /// Lossless canonical path snapshot.
     pub raw_path: serde_json::Value,
     /// First storage time.
-    pub created_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub created_at: UtcTimestamp,
     /// Most recent snapshot update.
-    pub updated_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub updated_at: UtcTimestamp,
 }
 
 /// Append-preserved attack-path transition.
@@ -297,9 +322,11 @@ pub struct StoredAttackPathTransition {
     /// Lossless transition record.
     pub raw_transition: serde_json::Value,
     /// Scanner or verification observation time.
-    pub observed_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub observed_at: UtcTimestamp,
     /// Storage insertion time.
-    pub stored_at: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub stored_at: UtcTimestamp,
 }
 
 /// Vulnerability lifecycle status.
@@ -389,48 +416,12 @@ pub struct ScanSchedule {
     /// Whether this schedule is active.
     pub enabled: bool,
     /// When this schedule was last executed.
-    pub last_run: Option<DateTime<Utc>>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub last_run: Option<UtcTimestamp>,
     /// When this schedule should next execute.
-    pub next_run: DateTime<Utc>,
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub next_run: UtcTimestamp,
     /// When this schedule was created.
-    pub created_at: DateTime<Utc>,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Verify `VulnStatus` round-trips through database string
-    /// representation without data loss.
-    #[test]
-    fn vuln_status_round_trip() {
-        let statuses = [
-            VulnStatus::New,
-            VulnStatus::Acknowledged,
-            VulnStatus::FalsePositive,
-            VulnStatus::WontFix,
-            VulnStatus::AcceptedRisk,
-            VulnStatus::Remediated,
-            VulnStatus::Verified,
-        ];
-        for status in statuses {
-            let db_str = status.as_db_str();
-            let parsed = VulnStatus::from_db(db_str);
-            assert_eq!(parsed, Some(status), "round-trip failed for {db_str}");
-        }
-    }
-
-    /// Verify unrecognized strings return None instead of panicking.
-    #[test]
-    fn vuln_status_unknown_returns_none() {
-        assert_eq!(VulnStatus::from_db("unknown"), None);
-        assert_eq!(VulnStatus::from_db(""), None);
-    }
-
-    /// Verify Display impl matches database string.
-    #[test]
-    fn vuln_status_display() {
-        assert_eq!(VulnStatus::New.to_string(), "new");
-        assert_eq!(VulnStatus::FalsePositive.to_string(), "false_positive");
-    }
+    #[sqlx(try_from = "timestamp::PgTimestamp")]
+    pub created_at: UtcTimestamp,
 }

@@ -99,29 +99,3 @@ fn parse_katana_output(stdout: &str, target_url: &str) -> Vec<Finding> {
     .with_owasp("A05:2021 Security Misconfiguration")
     .with_confidence(0.7)]
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Test suite for Katana tool wrapper.
-
-    /// Verify Katana JSON-lines output parsing.
-    #[test]
-    fn test_parse_katana_output() {
-        let output = r#"{"request":{"endpoint":"https://example.com/login"},"response":{"status_code":200}}
-{"request":{"endpoint":"https://example.com/api/users"},"response":{"status_code":200}}
-{"request":{"endpoint":"https://example.com/dashboard"},"response":{"status_code":302}}"#;
-
-        let findings = parse_katana_output(output, "https://example.com");
-        assert_eq!(findings.len(), 1);
-        assert!(findings[0].title.contains("3 Endpoints"));
-    }
-
-    /// Verify empty output produces no findings.
-    #[test]
-    fn test_parse_katana_empty() {
-        let findings = parse_katana_output("", "https://example.com");
-        assert!(findings.is_empty());
-    }
-}

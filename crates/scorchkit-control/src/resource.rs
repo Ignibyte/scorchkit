@@ -1,6 +1,6 @@
 //! Versioned public resource projections.
 
-use chrono::{DateTime, Utc};
+use crate::ControlTimestampV1;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -32,7 +32,7 @@ pub struct EngagementViewV1 {
     pub enabled: bool,
     /// Optional expiry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<DateTime<Utc>>,
+    pub expires_at: Option<ControlTimestampV1>,
     /// Stable capability names.
     pub capabilities: Vec<String>,
     /// Stable effect names.
@@ -50,9 +50,9 @@ pub struct ProjectViewV1 {
     /// Project description.
     pub description: String,
     /// Creation time.
-    pub created_at: DateTime<Utc>,
+    pub created_at: ControlTimestampV1,
     /// Last update time.
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: ControlTimestampV1,
 }
 
 /// Registered target projection.
@@ -68,7 +68,7 @@ pub struct TargetViewV1 {
     /// Optional display label.
     pub label: String,
     /// Registration time.
-    pub created_at: DateTime<Utc>,
+    pub created_at: ControlTimestampV1,
 }
 
 /// Bounded durable job progress.
@@ -116,12 +116,12 @@ pub struct JobViewV1 {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     /// Creation time.
-    pub created_at: DateTime<Utc>,
+    pub created_at: ControlTimestampV1,
     /// Last update time.
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: ControlTimestampV1,
     /// Terminal time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub finished_at: Option<DateTime<Utc>>,
+    pub finished_at: Option<ControlTimestampV1>,
 }
 
 /// Canonical validated finding projection.
@@ -150,11 +150,11 @@ pub struct FindingViewV1 {
     /// Number of observations.
     pub seen_count: u32,
     /// First durable observation time.
-    pub first_seen: DateTime<Utc>,
+    pub first_seen: ControlTimestampV1,
     /// Most recent durable observation time.
-    pub last_seen: DateTime<Utc>,
+    pub last_seen: ControlTimestampV1,
     /// Initial detection timestamp retained by storage.
-    pub found_at: DateTime<Utc>,
+    pub found_at: ControlTimestampV1,
     /// Canonical redacted finding document.
     pub canonical: serde_json::Value,
     /// Complete validated triage projection, including inactive suppression history.
@@ -285,7 +285,7 @@ pub struct ProjectReportViewV1 {
     /// Findings with at least one exact active suppression at report generation time.
     pub active_suppressed_count: u32,
     /// Report generation time.
-    pub generated_at: DateTime<Utc>,
+    pub generated_at: ControlTimestampV1,
 }
 
 /// Every successful v1 result shape.

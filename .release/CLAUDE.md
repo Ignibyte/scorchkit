@@ -8,8 +8,7 @@ Rust security testing toolkit and orchestrator. **95 modules across three famili
 cargo build                                       # Build (default: DAST + SAST)
 cargo build --features infra                      # Build with infrastructure scanning
 cargo build --features mcp                        # Build with MCP server (implies storage)
-cargo test                                        # Run tests
-cargo test --features infra                       # Run with infra tests
+just integration                      # Run integration checks
 cargo run -- run <url>                            # DAST scan
 cargo run -- run <url> --profile quick            # Fast DAST scan (4 modules)
 cargo run -- run <url> --analyze                  # Scan + AI analysis

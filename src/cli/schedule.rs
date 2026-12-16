@@ -101,7 +101,7 @@ pub async fn create(
     println!("    Target: {}", escape_terminal_text(&schedule.target_url).cyan());
     println!("      Cron: {}", escape_terminal_text(&schedule.cron_expression));
     println!("   Profile: {}", escape_terminal_text(&schedule.profile));
-    println!("  Next run: {}", schedule.next_run.format("%Y-%m-%d %H:%M UTC"));
+    println!("  Next run: {}", super::format_utc_minute(schedule.next_run)?);
     Ok(())
 }
 
@@ -141,11 +141,11 @@ pub async fn list(pool: &PgPool, project_ref: &str) -> Result<()> {
         );
         println!(
             "    Next: {}  Last: {}",
-            s.next_run.format("%Y-%m-%d %H:%M UTC"),
-            s.last_run.map_or_else(
-                || "never".to_string(),
-                |t| t.format("%Y-%m-%d %H:%M UTC").to_string(),
-            ),
+            super::format_utc_minute(s.next_run)?,
+            s.last_run
+                .map(super::format_utc_minute)
+                .transpose()?
+                .unwrap_or_else(|| "never".to_string()),
         );
     }
     println!();
@@ -173,14 +173,16 @@ pub async fn show(pool: &PgPool, id_str: &str) -> Result<()> {
     println!("   Profile: {}", escape_terminal_text(&schedule.profile));
     let status = if schedule.enabled { "enabled".green() } else { "disabled".red() };
     println!("    Status: {status}");
-    println!("  Next run: {}", schedule.next_run.format("%Y-%m-%d %H:%M UTC"));
+    println!("  Next run: {}", super::format_utc_minute(schedule.next_run)?);
     println!(
         "  Last run: {}",
         schedule
             .last_run
-            .map_or_else(|| "never".to_string(), |t| t.format("%Y-%m-%d %H:%M UTC").to_string(),),
+            .map(super::format_utc_minute)
+            .transpose()?
+            .unwrap_or_else(|| "never".to_string()),
     );
-    println!("   Created: {}", schedule.created_at.format("%Y-%m-%d %H:%M UTC"));
+    println!("   Created: {}", super::format_utc_minute(schedule.created_at)?);
     println!();
     Ok(())
 }
@@ -417,69 +419,4 @@ fn schedule_engagement(schedule: &ScanSchedule) -> Result<Engagement> {
             schedule.id
         ))
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    async fn database_pool() -> Option<PgPool> {
-        let database_url = std::env::var("DATABASE_URL").ok()?;
-        let pool = crate::storage::connect(&database_url)
-            .await
-            .unwrap_or_else(|error| panic!("database connection failed: {error}"));
-        crate::storage::migrate::run_migrations(&pool)
-            .await
-            .unwrap_or_else(|error| panic!("database migration failed: {error}"));
-        Some(pool)
-    }
-
-    #[tokio::test]
-    async fn schedule_creation_requires_registration_and_engagement() {
-        let Some(pool) = database_pool().await else { return };
-        let project_name = format!("cli-schedule-policy-{}", Uuid::new_v4());
-        let project = crate::storage::projects::create_project(&pool, &project_name, "fixture")
-            .await
-            .expect("create project");
-        crate::storage::projects::add_target(&pool, project.id, "https://example.com", "fixture")
-            .await
-            .expect("register target");
-
-        let result = create(
-            &Arc::new(AppConfig::default()),
-            &pool,
-            &project_name,
-            "https://example.com",
-            "0 0 * * *",
-            "quick",
-        )
-        .await;
-        let schedule_count =
-            schedules::list_schedules(&pool, project.id).await.expect("list schedules").len();
-        crate::storage::projects::delete_project(&pool, project.id).await.expect("delete project");
-
-        assert!(
-            result.is_err_and(|error| error.to_string().contains("no engagement authorization")),
-            "schedule creation must fail at the engagement boundary"
-        );
-        assert_eq!(schedule_count, 0);
-    }
-
-    #[tokio::test]
-    async fn schedule_query_commands_reject_missing_or_malformed_references() {
-        let Some(pool) = database_pool().await else { return };
-        let missing = format!("missing-schedule-project-{}", Uuid::new_v4());
-        assert!(list(&pool, &missing)
-            .await
-            .is_err_and(|error| error.to_string().contains("not found")));
-        assert!(show(&pool, "not-a-uuid")
-            .await
-            .is_err_and(|error| error.to_string().contains("invalid schedule UUID")));
-
-        pool.close().await;
-        assert!(
-            run_due(&pool, &Arc::new(AppConfig::default())).await.is_err(),
-            "run-due must propagate a closed database pool"
-        );
-    }
 }

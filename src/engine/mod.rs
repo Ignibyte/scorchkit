@@ -43,7 +43,7 @@ pub mod service_fingerprint;
 pub mod severity;
 pub mod shared_data;
 pub mod target;
-#[cfg(any(feature = "infra", test))]
+#[cfg(feature = "infra")]
 pub mod tls_enum;
 pub mod tls_probe;
 pub mod triage;

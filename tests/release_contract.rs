@@ -171,7 +171,7 @@ fn release_qualification_is_part_of_the_existing_static_gate() {
     let script = read("bin/release.sh");
     assert!(gate.contains("bash bin/release.sh --selftest"));
     assert!(script.contains("cargo build --release --locked"));
-    assert!(script.contains("cmp --silent \"$binary_a\" \"$binary_b\""));
+    assert!(script.contains("cmp -s \"$binary_a\" \"$binary_b\""));
     assert!(script.contains("validate_binary_target \"$stage/$asset\" \"$target\""));
     assert!(script.contains("expected x86-64 PE executable"));
     assert!(script.contains("expected x86-64 executable or PIE"));
@@ -185,7 +185,6 @@ fn release_qualification_is_part_of_the_existing_static_gate() {
     assert!(script.contains("wrong signing identity was accepted"));
     assert!(script.contains("wrong signing revision was accepted"));
     assert!(script.contains("tampered signed subject was accepted"));
-    assert!(!script.contains("cargo mutants"));
     assert!(!script.contains("gate.sh --full"));
 }
 

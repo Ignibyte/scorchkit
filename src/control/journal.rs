@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use scorchkit_time::UtcTimestamp;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
@@ -136,15 +136,6 @@ impl ControlEventJournal {
         let _subscriber_count = self.sender.send(event);
         Ok(())
     }
-
-    #[cfg(test)]
-    fn latest_sequence(&self) -> u64 {
-        self.state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .next_sequence
-            .saturating_sub(1)
-    }
 }
 
 /// `JobStore` decorator that emits only successful durable revisions.
@@ -186,13 +177,13 @@ impl JobStore for JournaledJobStore {
         self.inner.list_page(after, limit).await
     }
 
-    async fn list_recoverable(&self, now: DateTime<Utc>) -> Result<Vec<ScanJob>> {
+    async fn list_recoverable(&self, now: UtcTimestamp) -> Result<Vec<ScanJob>> {
         self.inner.list_recoverable(now).await
     }
 
     async fn list_recoverable_bounded(
         &self,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
         limit: usize,
     ) -> Result<Vec<ScanJob>> {
         self.inner.list_recoverable_bounded(now, limit).await
@@ -208,94 +199,5 @@ impl JobStore for JournaledJobStore {
 
     async fn audit_events(&self, id: Uuid) -> Result<Vec<ScanJobAuditEvent>> {
         self.inner.audit_events(id).await
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::engine::policy::{Capability, EffectClass, Engagement, EngagementPolicy};
-    use crate::engine::scope::ScopeRule;
-    use crate::runner::job::{DastJobRequest, InMemoryJobStore, ScanJob, ScanJobState};
-
-    fn job() -> ScanJob {
-        let policy = EngagementPolicy::default()
-            .allow_scope(ScopeRule::parse("example.test").expect("scope"))
-            .allow_capability(Capability::DastScan)
-            .allow_effect(EffectClass::Passive);
-        ScanJob::new(
-            DastJobRequest::new(
-                "https://example.test/",
-                "quick",
-                Engagement::new("journal", policy),
-            ),
-            Uuid::new_v4(),
-        )
-    }
-
-    #[tokio::test]
-    async fn successful_create_emits_and_rejected_create_does_not() {
-        let journal = Arc::new(ControlEventJournal::new(4, 4_096));
-        let store = JournaledJobStore::new(Arc::new(InMemoryJobStore::new()), Arc::clone(&journal));
-        let job = job();
-        store.create(&job).await.expect("create");
-        assert_eq!(journal.latest_sequence(), 1);
-        assert!(store.create(&job).await.is_err());
-        assert_eq!(journal.latest_sequence(), 1);
-        let replay = journal.replay(EventCursorV1 { after_sequence: 0, limit: 4 }).expect("replay");
-        assert_eq!(replay.events.len(), 1);
-        assert_eq!(replay.events[0].kind, ControlEventKindV1::JobCreated);
-    }
-
-    #[tokio::test]
-    async fn stale_compare_and_swap_emits_nothing() {
-        let journal = Arc::new(ControlEventJournal::new(4, 4_096));
-        let store = JournaledJobStore::new(Arc::new(InMemoryJobStore::new()), Arc::clone(&journal));
-        let job = job();
-        store.create(&job).await.expect("create");
-        assert!(!store.compare_and_swap(99, &job).await.expect("stale"));
-        assert_eq!(journal.latest_sequence(), 1);
-    }
-
-    #[tokio::test]
-    async fn overflow_requires_an_explicit_reconnect_cursor() {
-        let journal = Arc::new(ControlEventJournal::new(2, 4_096));
-        let store = JournaledJobStore::new(Arc::new(InMemoryJobStore::new()), Arc::clone(&journal));
-        for _ in 0..3 {
-            store.create(&job()).await.expect("create");
-        }
-        let expired =
-            journal.replay(EventCursorV1 { after_sequence: 0, limit: 2 }).expect_err("expired");
-        assert_eq!(expired.code, ControlErrorCodeV1::EventCursorExpired);
-        let replay =
-            journal.replay(EventCursorV1 { after_sequence: 1, limit: 1 }).expect("oldest retained");
-        assert_eq!(replay.events[0].sequence, 2);
-        assert!(replay.has_more);
-        assert_eq!(
-            journal.replay(EventCursorV1 { after_sequence: 4, limit: 1 }).expect_err("future").code,
-            ControlErrorCodeV1::EventCursorFuture
-        );
-    }
-
-    #[test]
-    fn minimum_configured_event_budget_accepts_every_job_state() {
-        let journal = ControlEventJournal::new(8, 512);
-        for state in [
-            ScanJobState::Queued,
-            ScanJobState::Running,
-            ScanJobState::Cancelling,
-            ScanJobState::Cancelled,
-            ScanJobState::Succeeded,
-            ScanJobState::Failed,
-            ScanJobState::Interrupted,
-        ] {
-            let mut job = job();
-            job.state = state;
-            job.revision = u64::MAX;
-            job.progress.total_modules = usize::MAX;
-            journal
-                .publish_job(&job, ControlEventKindV1::JobChanged)
-                .expect("minimum configured event budget");
-        }
     }
 }

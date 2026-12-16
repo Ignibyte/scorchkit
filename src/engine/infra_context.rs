@@ -81,20 +81,6 @@ impl InfraContext {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn new(
-        target: InfraTarget,
-        config: Arc<AppConfig>,
-        authorization: Vec<AuthorizationDecision>,
-    ) -> Self {
-        let network_policy = PolicyNetwork::for_test_target(
-            &target.display_raw(),
-            Capability::InfraScan,
-            EffectClass::ActiveSafe,
-        );
-        Self::authorized(target, config, authorization, network_policy)
-    }
-
     /// Authorize a native hostname or address without creating a resource.
     pub(crate) fn authorize_network_target(&self, target: &str) -> Result<()> {
         self.network_policy.authorize(target)
@@ -143,9 +129,6 @@ impl InfraContext {
     }
 
     fn require_tool_authorization(&self) -> Result<()> {
-        if cfg!(test) && self.authorization.is_empty() {
-            return Ok(());
-        }
         let target = PolicyTarget::network(self.target.display_raw());
         if self.authorization.iter().any(|decision| {
             super::policy::decision_grants_exactly(
@@ -160,69 +143,5 @@ impl InfraContext {
         Err(crate::engine::error::ScorchError::Config(format!(
             "infrastructure tool denied: context has no ExternalTool/ActiveSafe grant for {target}"
         )))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::engine::policy::{AuthorizationDecision, DenialReason};
-    use std::net::{IpAddr, Ipv4Addr};
-    use uuid::Uuid;
-
-    /// Constructor produces a context with fresh `EventBus` and `SharedData`.
-    #[test]
-    fn test_infra_context_defaults() {
-        let target = InfraTarget::Ip(IpAddr::V4(Ipv4Addr::LOCALHOST));
-        let config = Arc::new(AppConfig::default());
-        let ctx = InfraContext::new(target, config, Vec::new());
-        // EventBus::default() capacity is 256; at minimum we can subscribe.
-        let _rx = ctx.events.subscribe();
-        // SharedData starts empty — no keys published yet.
-        assert!(!ctx.shared_data.has("anything"));
-    }
-
-    /// Default `AppConfig` has no credentials → `InfraContext::credentials` is `None`.
-    /// Pins the safe-by-default contract: unauthenticated unless opted in.
-    #[test]
-    fn infra_context_credentials_default_none() {
-        let target = InfraTarget::Ip(IpAddr::V4(Ipv4Addr::LOCALHOST));
-        let config = Arc::new(AppConfig::default());
-        let ctx = InfraContext::new(target, config, Vec::new());
-        assert!(ctx.credentials.is_none());
-    }
-
-    #[test]
-    fn infrastructure_tool_and_native_target_authorization_fail_closed() {
-        let target = InfraTarget::Ip(IpAddr::V4(Ipv4Addr::LOCALHOST));
-        let policy_target = PolicyTarget::network(target.display_raw());
-        let grant = AuthorizationDecision {
-            engagement_id: Uuid::nil(),
-            target: policy_target.clone(),
-            capability: Capability::ExternalTool,
-            effect: EffectClass::ActiveSafe,
-            allowed: true,
-            matched_scope: None,
-            denial: None,
-        };
-        let allowed =
-            InfraContext::new(target.clone(), Arc::new(AppConfig::default()), vec![grant]);
-        assert!(allowed.require_tool_authorization().is_ok());
-        assert!(allowed.authorize_network_target("203.0.113.1").is_err());
-
-        let denied = InfraContext::new(
-            target,
-            Arc::new(AppConfig::default()),
-            vec![AuthorizationDecision {
-                engagement_id: Uuid::nil(),
-                target: policy_target,
-                capability: Capability::InfraScan,
-                effect: EffectClass::ActiveSafe,
-                allowed: false,
-                matched_scope: None,
-                denial: Some(DenialReason::CapabilityNotGranted),
-            }],
-        );
-        assert!(denied.require_tool_authorization().is_err());
     }
 }

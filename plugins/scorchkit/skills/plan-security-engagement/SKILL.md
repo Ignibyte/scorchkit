@@ -7,6 +7,14 @@ description: "Build a reviewable ScorchKit plan for an authorized target without
 
 Build the smallest justified plan and stop at the execution boundary.
 
+## Current server
+
+Read `tools/list` before choosing a workflow step. The current server exposes project records,
+catalogs, evidence and `review_saved_run`. For a saved review, submit the original run and
+ledger with their recorded digests, then report the goal, state and coverage gaps. Treat a
+missing operation as unavailable and stop that step. Never invoke a retired launch by name
+or substitute a shell command for it.
+
 ## Boundary
 
 - Require the exact target and explicit authorization before calling `target_intelligence` or

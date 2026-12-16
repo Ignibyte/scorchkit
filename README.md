@@ -240,8 +240,20 @@ The package stores no target, engagement, database URL, or credential. It is a h
 same agent-neutral engine and is not installed into a personal marketplace by the repository. See
 [the Codex plugin guide](docs/guide/codex-plugin.md).
 
-All 39 MCP tools advertise a versioned object output schema, complete safety annotations, and one
-read, local-state, or external-effect class. Routed calls return native structured success/error
+### Managed inventory review
+
+The [local beta guide](docs/guide/managed-review.md) walks through a named review
+of a retained Cargo.lock or CycloneDX inventory. The dedicated `review --managed`
+stdio session offers `review_catalog` and `review_step`. Inspect the
+[sample timeline](tests/fixtures/console/review.html) to see decisions, evidence,
+an out-of-order request and the final count. Installation hints permit no tool launch.
+
+### General MCP tools
+
+Both general MCP transports publish 22 record, catalog and evidence operations. Codex can use
+`review_saved_run` to verify the goal and progress recorded in a supplied run and ledger.
+Direct scan launches, scheduling and resumption have been retired from MCP. Each published
+tool advertises a versioned output schema, annotations and its behavior class. Routed calls return native structured success/error
 content; successful calls also retain the unchanged legacy text payload. Local stdio calls use the
 local-process principal. The optional remote host derives `authenticated_bearer` subjects from
 environment-backed credentials and binds them to the exact configured engagement. Self-asserted
@@ -338,9 +350,9 @@ and humans use the same scripts and files.
 
 ```bash
 bash bin/pipeline.sh doctor
-bash bin/pipeline.sh status
-bash bin/gate.sh --fast
-bash bin/gate.sh --diff
+just status
+just check
+just validate
 ```
 
 Read [CONSTITUTION.md](CONSTITUTION.md), [AGENTS.md](AGENTS.md), and the

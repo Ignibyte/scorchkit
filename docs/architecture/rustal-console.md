@@ -24,8 +24,10 @@ command and receives the service's normal policy and canonical-data validation.
 ## Process and dependency boundary
 
 The app depends on `scorchkit-control` DTOs and a sibling Rustal source checkout. `bin/console.sh`
-requires the exact reviewed Rustal Git revision and a clean Rustal crate source tree before format,
-lint, test, build, or execution. The app's own `Cargo.lock` makes its complete dependency graph
+requires the exact reviewed Rustal Git revision and clean crate sources and SQLx query metadata
+before format, lint, test, build, or execution. Console builds use that pinned metadata to check
+Rustal's SQL queries even when the parent process has a ScorchKit test database configured.
+The app's own `Cargo.lock` makes its complete dependency graph
 independent of the root lockfile. Root metadata and architecture tests reject a Rustal edge in the
 core workspace.
 

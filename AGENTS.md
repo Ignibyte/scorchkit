@@ -19,12 +19,8 @@ active pipeline when present; never create a second. Use the `scorchkit-pipeline
 when Codex is the host. Other agents and humans use the same `bin/pipeline.sh` transitions and files.
 Do not hand-edit phase status or move active artifacts manually.
 
-Validation normally requires a green `bash bin/gate.sh --diff`. The focused-repair mode defined by
-`CONSTITUTION.md` §19 may be used only when the active ticket records the approved scope, or when the
-same closed ticket is completing its post-archive delivery proof, and its sealed evidence verifies.
-Completion archives the pipeline and thereby changes the worktree, so delivery reruns the same
-approved receipt-producing mode. The Git pre-commit hook rejects a commit unless
-`.git/scorchkit-gate-receipt` matches the exact current worktree and any bound evidence.
+Validate with `just validate`. Completion archives the pipeline and changes the worktree.
+Run `just validate` again before delivery. The pre-commit hook verifies the current worktree receipt.
 
 ## Safety
 
@@ -51,26 +47,9 @@ approved receipt-producing mode. The Git pre-commit hook rejects a commit unless
 
 ## Quality
 
-Use `bash bin/gate.sh --fast` during development. Use `bash bin/gate.sh --diff` for validation and
-again after completion before delivery. Running `bash bin/gate.sh` with no mode means the full gate;
-reserve it for scheduled or release validation because mutation testing is expensive.
-For an owner-approved repair campaign that meets `CONSTITUTION.md` §19, use
-`bash bin/gate.sh --focused-repair`. It reruns every non-mutation delivery lane and verifies sealed
-focused outcomes without launching cargo-mutants. It is not a substitute for ordinary DIFF work.
-If a delivery-only repair changes mutation inputs, preserve the prior file content, prove no other
-mutation input changed, and run cargo-mutants only on the newly repaired functions before resealing
-the focused evidence.
-Use `bash bin/mutants.sh --inspect` to validate mutation targeting without compiling mutants. The
-mutation runner places worker builds and full results on local scratch storage, enforces the 95% MSI
-floor, and retains only the latest compact evidence under `.git/scorchkit-mutants-last`.
-
-Do not add blanket lint suppressions, silent test skips, retries, advisory ignores without review
-dates, or broad coverage/mutation exclusions. Fix the source or document a narrow reason.
-
-The workspace mount may not execute scripts or Cargo build helpers in place. Invoke the gate through
-`bash`; it selects a temporary executable build directory on this machine. Preserve an explicitly
-supplied `CARGO_TARGET_DIR` for ordinary gates. The mutation runner intentionally clears it because
-cargo-mutants requires an isolated build directory per worker.
+Use `just check` during development and `just validate` for delivery.
+Write integration or end-to-end checks through public interfaces. Do not add unit tests or mutation testing.
+The gate preserves an explicitly supplied `CARGO_TARGET_DIR` and uses executable scratch space on the Mac.
 
 ## Repository state
 

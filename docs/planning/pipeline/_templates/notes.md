@@ -30,7 +30,8 @@ Chronological and append-only. Record decisions, evidence, dead ends, and correc
 
 ## Phase 4 — Validate
 
-- Tests run (commands and outcomes):
+- Functional scenario (command and inputs):
+- Expected behavior and observed result:
 - Gate run and receipt:
 - Documented skips with reasons:
 

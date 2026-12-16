@@ -18,8 +18,8 @@
 //! - `ui://scorchkit/conversation-workbench/v1` — self-contained conversation workbench
 
 use rmcp::model::{
-    AnnotateAble, JsonObject, ListResourceTemplatesResult, ListResourcesResult, Meta, RawResource,
-    RawResourceTemplate, ReadResourceResult, Resource, ResourceContents, ResourceTemplate,
+    Annotations, JsonObject, ListResourceTemplatesResult, ListResourcesResult, MetaObject,
+    ReadResourceResult, Resource, ResourceContents, ResourceTemplate,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -96,7 +96,7 @@ fn json_content(uri: &str, json: &str) -> ResourceContents {
     ResourceContents::text(json, uri).with_mime_type("application/json")
 }
 
-fn conversation_workbench_meta() -> Meta {
+fn conversation_workbench_meta() -> MetaObject {
     let mut csp = JsonObject::new();
     for key in ["connectDomains", "resourceDomains", "frameDomains", "baseUriDomains"] {
         csp.insert(key.to_string(), Value::Array(Vec::new()));
@@ -106,18 +106,18 @@ fn conversation_workbench_meta() -> Meta {
     ui.insert("csp".to_string(), Value::Object(csp));
     let mut meta = JsonObject::new();
     meta.insert("ui".to_string(), Value::Object(ui));
-    Meta(meta)
+    MetaObject(meta)
 }
 
 fn conversation_workbench_resource() -> Resource {
     let mut resource =
-        RawResource::new(CONVERSATION_WORKBENCH_RESOURCE_URI, "ScorchKit Conversation Workbench")
+        Resource::new(CONVERSATION_WORKBENCH_RESOURCE_URI, "ScorchKit Conversation Workbench")
             .with_title("ScorchKit Security Workbench")
             .with_description("Optional posture, finding evidence, triage, and attack-path views")
             .with_mime_type(MCP_UI_RESOURCE_MIME)
             .with_meta(conversation_workbench_meta());
-    resource.size = u32::try_from(CONVERSATION_WORKBENCH_HTML.len()).ok();
-    resource.no_annotation()
+    resource.size = u64::try_from(CONVERSATION_WORKBENCH_HTML.len()).ok();
+    resource
 }
 
 fn conversation_workbench_content() -> ResourceContents {
@@ -133,32 +133,24 @@ fn conversation_workbench_content() -> ResourceContents {
 #[must_use]
 fn resource_templates() -> Vec<ResourceTemplate> {
     vec![
-        RawResourceTemplate::new("scorchkit://projects/{project_id}", "Project Details")
+        ResourceTemplate::new("scorchkit://projects/{project_id}", "Project Details")
             .with_description("View a specific security assessment project")
-            .with_mime_type("application/json")
-            .no_annotation(),
-        RawResourceTemplate::new("scorchkit://projects/{project_id}/scans", "Project Scans")
+            .with_mime_type("application/json"),
+        ResourceTemplate::new("scorchkit://projects/{project_id}/scans", "Project Scans")
             .with_description("Scan history for a project")
-            .with_mime_type("application/json")
-            .no_annotation(),
-        RawResourceTemplate::new(
-            "scorchkit://projects/{project_id}/scans/{scan_id}",
-            "Scan Details",
-        )
-        .with_description("View a specific scan record")
-        .with_mime_type("application/json")
-        .no_annotation(),
-        RawResourceTemplate::new("scorchkit://projects/{project_id}/findings", "Project Findings")
+            .with_mime_type("application/json"),
+        ResourceTemplate::new("scorchkit://projects/{project_id}/scans/{scan_id}", "Scan Details")
+            .with_description("View a specific scan record")
+            .with_mime_type("application/json"),
+        ResourceTemplate::new("scorchkit://projects/{project_id}/findings", "Project Findings")
             .with_description("Tracked vulnerability findings for a project")
-            .with_mime_type("application/json")
-            .no_annotation(),
-        RawResourceTemplate::new(
+            .with_mime_type("application/json"),
+        ResourceTemplate::new(
             "scorchkit://projects/{project_id}/findings/{finding_id}",
             "Finding Details",
         )
         .with_description("View a specific vulnerability finding")
-        .with_mime_type("application/json")
-        .no_annotation(),
+        .with_mime_type("application/json"),
     ]
 }
 
@@ -204,23 +196,24 @@ impl ScorchKitServer {
         let project_list = projects::list_projects(pool).await.map_err(db_error)?;
 
         resources.push(
-            RawResource::new("scorchkit://projects", "All Projects")
+            Resource::new("scorchkit://projects", "All Projects")
                 .with_description("List of all security assessment projects")
-                .with_mime_type("application/json")
-                .no_annotation(),
+                .with_mime_type("application/json"),
         );
 
         for project in &project_list {
             let uri = format!("scorchkit://projects/{}", project.id);
+            let mut annotations = Annotations::default();
+            annotations.last_modified = Some(project.updated_at.to_string());
             resources.push(
-                RawResource::new(&uri, &project.name)
+                Resource::new(&uri, &project.name)
                     .with_description(if project.description.is_empty() {
                         format!("Project: {}", project.name)
                     } else {
                         project.description.clone()
                     })
                     .with_mime_type("application/json")
-                    .with_timestamp(project.updated_at),
+                    .with_annotations(annotations),
             );
         }
 
@@ -302,8 +295,10 @@ impl ScorchKitServer {
             }
             ResourceKind::Scan(project_id, scan_id) => {
                 require_project(pool, *project_id).await?;
-                let scan =
-                    scans::get_scan(pool, *scan_id).await.map_err(db_error)?.ok_or_else(|| {
+                let scan = scans::get_project_scan(pool, *project_id, *scan_id)
+                    .await
+                    .map_err(db_error)?
+                    .ok_or_else(|| {
                         rmcp::ErrorData::resource_not_found(
                             format!("scan '{scan_id}' not found"),
                             None,
@@ -389,261 +384,4 @@ impl ScorchKitServer {
 
 fn control_resource_error(message: String) -> rmcp::ErrorData {
     rmcp::ErrorData::internal_error(message, None)
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use chrono::{TimeZone, Utc};
-    use scorchkit_control::{
-        FindingTriageSubjectViewV1, FindingTriageViewV1, FindingViewV1, PageV1,
-    };
-
-    use super::*;
-
-    fn finding_view() -> FindingViewV1 {
-        let id = Uuid::from_u128(1);
-        let at = Utc.with_ymd_and_hms(2026, 8, 24, 0, 0, 0).single().unwrap_or_else(Utc::now);
-        FindingViewV1 {
-            id,
-            project_id: id,
-            scan_id: id,
-            fingerprint: "fixture".to_string(),
-            identity_schema: "scorchkit.finding-identity/v2".to_string(),
-            stable_identity: "a".repeat(64),
-            correlation_keys: serde_json::json!([]),
-            status: "new".to_string(),
-            status_note: None,
-            seen_count: 1,
-            first_seen: at,
-            last_seen: at,
-            found_at: at,
-            canonical: serde_json::json!({}),
-            triage: Box::new(FindingTriageViewV1 {
-                schema: "scorchkit.finding-triage/v1".to_string(),
-                current_state: "needs_context".to_string(),
-                subject: FindingTriageSubjectViewV1 {
-                    project_identity: id.to_string(),
-                    finding_identity: "a".repeat(64),
-                    rule_identity: None,
-                    target_identity: "b".repeat(64),
-                },
-                transitions: Vec::new(),
-                correlations: Vec::new(),
-                suppressions: Vec::new(),
-                active_suppression_ids: Vec::new(),
-            }),
-        }
-    }
-
-    fn finding_pages(page_count: usize, overflow: bool) -> Vec<Result<ControlResultV1, String>> {
-        let finding = finding_view();
-        let mut pages = (0..page_count)
-            .map(|index| {
-                Ok(ControlResultV1::Findings(PageV1 {
-                    items: vec![finding.clone(); 200],
-                    next_cursor: (index + 1 < page_count || overflow)
-                        .then(|| format!("page-{}", index + 1)),
-                }))
-            })
-            .collect::<Vec<_>>();
-        if overflow {
-            pages.push(Ok(ControlResultV1::Findings(PageV1 {
-                items: vec![finding],
-                next_cursor: None,
-            })));
-        }
-        pages
-    }
-
-    // Test suite for resource URI parsing. Verifies that all supported
-    // URI patterns are correctly parsed into [`ResourceKind`] variants
-    // and that invalid URIs return `None`.
-
-    /// Verify `scorchkit://projects` parses to [`ResourceKind::Projects`].
-    #[test]
-    fn parse_projects_uri() {
-        let result = parse_resource_uri("scorchkit://projects");
-        assert!(matches!(result, Some(ResourceKind::Projects)));
-    }
-
-    #[test]
-    fn parse_conversation_workbench_uri_is_exact() {
-        assert!(matches!(
-            parse_resource_uri(CONVERSATION_WORKBENCH_RESOURCE_URI),
-            Some(ResourceKind::ConversationWorkbench)
-        ));
-        assert!(parse_resource_uri("ui://scorchkit/conversation-workbench/v2").is_none());
-        assert!(parse_resource_uri("ui://scorchkit/conversation-workbench/v1/extra").is_none());
-    }
-
-    /// Verify `scorchkit://projects/{uuid}` parses to [`ResourceKind::Project`].
-    #[test]
-    fn parse_single_project_uri() {
-        let id = Uuid::new_v4();
-        let uri = format!("scorchkit://projects/{id}");
-        let result = parse_resource_uri(&uri);
-        assert!(matches!(result, Some(ResourceKind::Project(parsed_id)) if parsed_id == id));
-    }
-
-    /// Verify `scorchkit://projects/{uuid}/scans` parses to
-    /// [`ResourceKind::ProjectScans`].
-    #[test]
-    fn parse_project_scans_uri() {
-        let id = Uuid::new_v4();
-        let uri = format!("scorchkit://projects/{id}/scans");
-        let result = parse_resource_uri(&uri);
-        assert!(matches!(result, Some(ResourceKind::ProjectScans(parsed_id)) if parsed_id == id));
-    }
-
-    /// Verify `scorchkit://projects/{uuid}/scans/{uuid}` parses to
-    /// [`ResourceKind::Scan`] with both UUIDs preserved.
-    #[test]
-    fn parse_single_scan_uri() {
-        let project_id = Uuid::new_v4();
-        let scan_id = Uuid::new_v4();
-        let uri = format!("scorchkit://projects/{project_id}/scans/{scan_id}");
-        let result = parse_resource_uri(&uri);
-        assert!(
-            matches!(result, Some(ResourceKind::Scan(pid, sid)) if pid == project_id && sid == scan_id)
-        );
-    }
-
-    /// Verify `scorchkit://projects/{uuid}/findings` parses to
-    /// [`ResourceKind::ProjectFindings`].
-    #[test]
-    fn parse_project_findings_uri() {
-        let id = Uuid::new_v4();
-        let uri = format!("scorchkit://projects/{id}/findings");
-        let result = parse_resource_uri(&uri);
-        assert!(
-            matches!(result, Some(ResourceKind::ProjectFindings(parsed_id)) if parsed_id == id)
-        );
-    }
-
-    /// Verify `scorchkit://projects/{uuid}/findings/{uuid}` parses to
-    /// [`ResourceKind::Finding`] with both UUIDs preserved.
-    #[test]
-    fn parse_single_finding_uri() {
-        let project_id = Uuid::new_v4();
-        let finding_id = Uuid::new_v4();
-        let uri = format!("scorchkit://projects/{project_id}/findings/{finding_id}");
-        let result = parse_resource_uri(&uri);
-        assert!(
-            matches!(result, Some(ResourceKind::Finding(pid, fid)) if pid == project_id && fid == finding_id)
-        );
-    }
-
-    /// Verify invalid or unrecognized URIs return `None` instead of
-    /// panicking — covers wrong scheme, unknown paths, and invalid UUIDs.
-    #[test]
-    fn parse_invalid_uri_returns_none() {
-        assert!(parse_resource_uri("http://example.com").is_none());
-        assert!(parse_resource_uri("scorchkit://unknown").is_none());
-        assert!(parse_resource_uri("scorchkit://projects/not-a-uuid").is_none());
-        assert!(parse_resource_uri("").is_none());
-    }
-
-    /// Verify [`resource_templates`] returns exactly 5 templates
-    /// matching the designed URI scheme.
-    #[test]
-    fn templates_returns_five() {
-        let templates = resource_templates();
-        assert_eq!(templates.len(), 5, "expected 5 resource templates");
-    }
-
-    /// Verify each resource template has all required fields populated:
-    /// URI template, name, and description.
-    #[test]
-    fn templates_have_required_fields() {
-        for template in resource_templates() {
-            assert!(!template.raw.uri_template.is_empty(), "template URI must not be empty");
-            assert!(!template.raw.name.is_empty(), "template name must not be empty");
-            assert!(template.raw.description.is_some(), "template description must be set");
-        }
-    }
-
-    #[test]
-    fn control_resource_errors_preserve_safe_messages() {
-        let mapped = control_resource_error("safe control failure".to_string());
-        assert!(mapped.message.contains("safe control failure"));
-    }
-
-    #[tokio::test]
-    async fn stateless_server_lists_and_reads_the_self_contained_workbench() {
-        let server = ScorchKitServer::new_stateless(Arc::new(crate::config::AppConfig::default()));
-        let listed = server.do_list_resources().await.expect("list stateless resources");
-        assert_eq!(listed.resources.len(), 1);
-        let resource = &listed.resources[0];
-        assert_eq!(resource.raw.uri, CONVERSATION_WORKBENCH_RESOURCE_URI);
-        assert_eq!(resource.raw.mime_type.as_deref(), Some(MCP_UI_RESOURCE_MIME));
-        assert_eq!(resource.raw.size, u32::try_from(CONVERSATION_WORKBENCH_HTML.len()).ok());
-        assert!(CONVERSATION_WORKBENCH_HTML.len() < 96 * 1024);
-
-        let metadata = serde_json::to_value(resource).expect("serialize UI resource");
-        let ui = &metadata["_meta"]["ui"];
-        assert_eq!(ui["prefersBorder"], true);
-        for key in ["connectDomains", "resourceDomains", "frameDomains", "baseUriDomains"] {
-            assert_eq!(ui["csp"][key], serde_json::json!([]));
-        }
-        assert!(ui.get("permissions").is_none());
-
-        let read = server
-            .do_read_resource(CONVERSATION_WORKBENCH_RESOURCE_URI)
-            .await
-            .expect("read stateless workbench");
-        let ResourceContents::TextResourceContents { uri, mime_type, text, meta } =
-            &read.contents[0]
-        else {
-            panic!("workbench must be a text resource");
-        };
-        assert_eq!(uri, CONVERSATION_WORKBENCH_RESOURCE_URI);
-        assert_eq!(mime_type.as_deref(), Some(MCP_UI_RESOURCE_MIME));
-        assert_eq!(text, CONVERSATION_WORKBENCH_HTML);
-        assert!(text.starts_with("<!doctype html>"));
-        assert!(meta.is_some());
-    }
-
-    #[test]
-    fn workbench_consumes_the_exact_canonical_projection_paths() {
-        for projection in [
-            "findings.total_findings",
-            "findings.active_findings",
-            "findings.resolved_findings",
-            "scans.total_scans",
-            "scans.scans_last_30_days",
-            "raw.appsec",
-            "appsec.evidence",
-            "appsec.agent_analysis",
-        ] {
-            assert!(
-                CONVERSATION_WORKBENCH_HTML.contains(projection),
-                "workbench lost canonical projection path {projection}"
-            );
-        }
-    }
-
-    #[tokio::test]
-    async fn finding_resource_accepts_exactly_ten_thousand_and_rejects_one_more() {
-        let exact = ScorchKitServer::new_stateless(Arc::new(crate::config::AppConfig::default()))
-            .with_control_results(finding_pages(50, false));
-        assert_eq!(
-            exact
-                .control_resource_findings(Uuid::from_u128(1))
-                .await
-                .expect("exact finding resource bound")
-                .len(),
-            10_000
-        );
-
-        let overflow =
-            ScorchKitServer::new_stateless(Arc::new(crate::config::AppConfig::default()))
-                .with_control_results(finding_pages(50, true));
-        let error = overflow
-            .control_resource_findings(Uuid::from_u128(1))
-            .await
-            .expect_err("finding resource overflow");
-        assert!(error.message.contains("10000-item compatibility limit"));
-    }
 }

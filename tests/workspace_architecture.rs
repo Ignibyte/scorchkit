@@ -10,14 +10,18 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("scorchkit-cloud", &["scorchkit-core"]),
     ("scorchkit-code", &["scorchkit-core"]),
     ("scorchkit-config", &["scorchkit-control", "scorchkit-core", "scorchkit-policy"]),
-    ("scorchkit-control", &[]),
-    ("scorchkit-core", &["scorchkit-policy"]),
-    ("scorchkit-executor", &["scorchkit-config", "scorchkit-core", "scorchkit-policy"]),
+    ("scorchkit-control", &["scorchkit-time"]),
+    ("scorchkit-core", &["scorchkit-policy", "scorchkit-time"]),
+    (
+        "scorchkit-executor",
+        &["scorchkit-config", "scorchkit-core", "scorchkit-policy", "scorchkit-time"],
+    ),
     ("scorchkit-extension", &["scorchkit-core", "scorchkit-policy"]),
     ("scorchkit-infra", &["scorchkit-core"]),
     ("scorchkit-mcp", &[]),
-    ("scorchkit-policy", &[]),
-    ("scorchkit-storage", &[]),
+    ("scorchkit-policy", &["scorchkit-time"]),
+    ("scorchkit-storage", &["scorchkit-time"]),
+    ("scorchkit-time", &[]),
     ("scorchkit-tools", &["scorchkit-core"]),
     ("scorchkit-web", &["scorchkit-core"]),
 ];
@@ -141,6 +145,10 @@ fn lower_packages_follow_the_exact_dependency_allow_list() {
 #[test]
 fn compatibility_facade_reexports_the_package_owned_type_identities() {
     assert_eq!(
+        std::any::TypeId::of::<scorchkit::UtcTimestamp>(),
+        std::any::TypeId::of::<scorchkit_control::ControlTimestampV1>()
+    );
+    assert_eq!(
         std::any::TypeId::of::<scorchkit::Finding>(),
         std::any::TypeId::of::<scorchkit_core::Finding>()
     );
@@ -248,11 +256,17 @@ fn registries_expose_package_owned_descriptors() {
 #[test]
 fn compatibility_facade_keeps_internal_construction_and_integration_helpers_private() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for context in ["scan_context.rs", "code_context.rs", "infra_context.rs", "cloud_context.rs"] {
+    for (context, constructor) in [
+        ("scan_context.rs", "with_http_clients"),
+        ("code_context.rs", "new"),
+        ("infra_context.rs", "authorized"),
+        ("cloud_context.rs", "new"),
+    ] {
         let source = std::fs::read_to_string(root.join("src/engine").join(context))
             .unwrap_or_else(|error| panic!("failed to read {context}: {error}"));
         assert!(
-            source.contains("pub(crate) fn new("),
+            source.contains(&format!("pub(crate) fn {constructor}("))
+                && !source.contains("pub fn new("),
             "{context} widened its policy-sealed constructor"
         );
     }

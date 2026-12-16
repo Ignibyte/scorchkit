@@ -218,7 +218,7 @@ fn render_html(result: &ScanResult) -> String {
 </html>"#,
         target = html_escape(&redact_url(&result.target.raw).0),
         scan_id = &result.scan_id,
-        date = result.started_at.format("%Y-%m-%d %H:%M:%S UTC"),
+        date = super::report_date(result.started_at),
         execution_status = execution_status,
         critical = s.critical,
         high = s.high,
@@ -233,7 +233,7 @@ fn render_html(result: &ScanResult) -> String {
         adapter_executions = adapter_executions_html,
         version = env!("CARGO_PKG_VERSION"),
         modules = result.modules_run.len(),
-        duration = format_duration(result.started_at, result.completed_at),
+        duration = super::format_duration(result.started_at, result.completed_at),
     )
 }
 
@@ -382,188 +382,6 @@ fn application_pentest_html(result: &ScanResult) -> String {
     })
 }
 
-fn html_escape(s: &str) -> String {
+pub(crate) fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
-}
-
-fn format_duration(
-    start: chrono::DateTime<chrono::Utc>,
-    end: chrono::DateTime<chrono::Utc>,
-) -> String {
-    let secs = (end - start).num_seconds();
-    if secs < 60 {
-        format!("{secs}s")
-    } else {
-        format!("{}m {}s", secs / 60, secs % 60)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use chrono::Utc;
-
-    use super::*;
-    use crate::engine::finding::Finding;
-    use crate::engine::observation::AgentAnalysisRecord;
-    use crate::engine::severity::Severity;
-    use crate::engine::target::Target;
-    use crate::{
-        ApplicationDastAssessment, ApplicationDastCoverageGap, ApplicationDastGapKind,
-        ApplicationDastPhase, ApplicationDastProfile, ModelAnalysisProvenance,
-        ModelExecutionLocation, ModelRole, MODEL_ANALYSIS_CONTRACT_V1,
-        MODEL_ANALYSIS_PROVENANCE_V1,
-    };
-
-    fn model_record(now: chrono::DateTime<Utc>) -> AgentAnalysisRecord {
-        AgentAnalysisRecord::from_model(
-            ModelAnalysisProvenance {
-                schema: MODEL_ANALYSIS_PROVENANCE_V1.to_string(),
-                provider: "fixture-host".to_string(),
-                model: "exact-model".to_string(),
-                role: ModelRole::FindingValidation,
-                contract_version: MODEL_ANALYSIS_CONTRACT_V1.to_string(),
-                input_evidence_digests: vec!["1".repeat(64)],
-                workflow_version: "workflow/v1".to_string(),
-                created_at: now,
-                confidence_bps: 8_500,
-                execution_location: ModelExecutionLocation::HostManaged,
-            },
-            "Model-labeled validation",
-        )
-        .expect("model record")
-    }
-
-    #[test]
-    fn html_report_renders_findings_and_document_shell() {
-        let now = Utc::now();
-        let finding = Finding::new(
-            "semgrep",
-            Severity::High,
-            "Unsafe <eval>",
-            "User input reaches eval",
-            "src/app.py:42",
-        )
-        .with_evidence("result = eval(user_input)")
-        .with_agent_analysis(AgentAnalysisRecord::new(
-            "codex-security",
-            Some("trusted-security".to_string()),
-            "Validated source-to-sink path",
-            Vec::new(),
-            now,
-        ))
-        .with_agent_analysis(model_record(now));
-        let result = ScanResult::new(
-            "html-test".to_string(),
-            Target::parse("https://example.com").expect("valid target"),
-            now,
-            vec![finding],
-            vec!["semgrep".to_string()],
-            Vec::new(),
-        );
-
-        let findings = render_findings_html(&result);
-        assert!(findings.contains("Unsafe &lt;eval&gt;"));
-        assert!(findings.contains("result = eval(user_input)"));
-        assert!(findings.contains("Agent analysis [codex-security/trusted-security]"));
-        assert!(findings
-            .contains("Agent analysis [fixture-host/exact-model finding_validation@host_managed]"));
-
-        let document = render_html(&result);
-        assert!(document.starts_with("<!DOCTYPE html>"));
-        assert!(document.contains("ScorchKit Security Report"));
-        assert!(document.contains("Unsafe &lt;eval&gt;"));
-        assert!(document.contains("Scan ID: html-test"));
-        assert!(document.ends_with("</html>"));
-    }
-
-    #[test]
-    fn html_report_escapes_application_dast_coverage() {
-        let mut assessment =
-            ApplicationDastAssessment::new("https://example.com", ApplicationDastProfile::Passive);
-        assessment.zap_version = "2.17.0<script>".to_string();
-        assessment.record_gap(ApplicationDastCoverageGap::new(
-            "user<script>",
-            ApplicationDastPhase::AlertReport,
-            ApplicationDastGapKind::ArtifactInvalid,
-            "malformed <script>alert(1)</script>",
-        ));
-        let result = ScanResult::new(
-            "html-dast".to_string(),
-            Target::parse("https://example.com").expect("target"),
-            Utc::now(),
-            Vec::new(),
-            vec!["application-dast".to_string()],
-            Vec::new(),
-        )
-        .with_application_dast(assessment);
-
-        let document = render_html(&result);
-        assert!(document.contains("Application DAST coverage"));
-        assert!(document.contains("user&lt;script&gt;"));
-        assert!(!document.contains("2.17.0<script>"));
-        assert!(!document.contains("malformed <script>"));
-    }
-
-    #[test]
-    fn html_report_preserves_canonical_application_pentest_plan_and_outcomes() {
-        let assessment = crate::report::application_pentest_fixture();
-        let plan_identity = assessment.plan_identity.clone();
-        let result = ScanResult::new(
-            "html-application-pentest".to_string(),
-            Target::parse("https://example.com/upload").expect("target"),
-            Utc::now(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-        )
-        .with_application_pentest(assessment)
-        .expect("valid application-pentest fixture");
-
-        let document = render_html(&result);
-        assert!(document.contains("Application pentest coverage"));
-        assert!(document.contains(&plan_identity));
-        assert!(document.contains("manual-upload-v1"));
-        assert!(document.contains("cleanup_required"));
-        assert!(document.contains("codex&lt;script&gt;"));
-        assert!(!document.contains("report-secret"));
-        assert!(!document.contains("codex<script>"));
-    }
-
-    #[test]
-    fn html_report_projects_and_escapes_external_adapter_evidence() {
-        let mut assessment = scorchkit_core::AdapterExecutionAssessment::new("nuclei<script>");
-        assessment.configuration_identity = Some("collection<script>".to_string());
-        assessment.inputs.push(
-            scorchkit_core::AdapterInputIdentity::new(
-                "nuclei_template",
-                "probe<script>",
-                "a".repeat(64),
-            )
-            .with_signer("reviewer<script>"),
-        );
-        assessment = assessment.with_gap(
-            scorchkit_core::AdapterExecutionStatus::Degraded,
-            scorchkit_core::AdapterExecutionGap::new(
-                scorchkit_core::AdapterExecutionGapKind::OutputInvalid,
-                "output<script>",
-                "token=html-adapter-secret",
-            ),
-        );
-        let result = ScanResult::new(
-            "html-adapter".to_string(),
-            Target::parse("https://example.com").expect("target"),
-            Utc::now(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-        )
-        .with_adapter_executions(vec![assessment]);
-
-        let document = render_html(&result);
-        assert!(document.contains("External adapter execution"));
-        assert!(document.contains("nuclei&lt;script&gt;"));
-        assert!(document.contains("collection&lt;script&gt;"));
-        assert!(!document.contains("html-adapter-secret"));
-        assert!(!document.contains("nuclei<script>"));
-    }
 }

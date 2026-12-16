@@ -269,7 +269,7 @@ scorchkit serve --remote
 The proxy must terminate TLS, replace `X-Forwarded-Proto` with `https`, preserve the allowed public
 Host, and forward bearer authentication to `/mcp`. Do not expose the cleartext backend, place it on
 a different host, or add an unauthenticated wrapper. See [the MCP architecture](../architecture/mcp.md)
-for all 39 tools, resources, prompts, identity rules, and authorization boundaries.
+for the published tools, saved-run review, identity rules, and authorization boundaries.
 
 ## CVE providers
 

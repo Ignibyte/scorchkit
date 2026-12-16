@@ -1,13 +1,7 @@
 //! Native Windows Job Object ownership for spawned external tools.
-//!
-//! This module is compiled and exercised by the Windows CI lane. The Linux-hosted mutation runner
-//! excludes this target-only file because mutations inside `cfg(windows)` code cannot affect its
-//! executable test binary.
 
 use std::time::Duration;
 
-#[cfg(test)]
-use process_wrap::tokio::CommandWrapper;
 use process_wrap::tokio::{ChildWrapper, CommandWrap, JobObject, KillOnDrop};
 use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
 
@@ -97,28 +91,4 @@ pub async fn stop_owned_process(child: &mut OwnedProcess) -> std::io::Result<()>
             ))
         },
     )
-}
-
-#[cfg(test)]
-#[derive(Debug)]
-struct RejectWindowsOwnership;
-
-#[cfg(test)]
-impl CommandWrapper for RejectWindowsOwnership {
-    fn wrap_child(
-        &mut self,
-        _child: Box<dyn ChildWrapper>,
-        _command: &CommandWrap,
-    ) -> std::io::Result<Box<dyn ChildWrapper>> {
-        Err(std::io::Error::other("forced Windows process-ownership setup failure"))
-    }
-}
-
-#[cfg(test)]
-pub fn spawn_windows_owned_process_rejected(command: Command) -> std::io::Result<OwnedProcess> {
-    let mut command = CommandWrap::from(command);
-    // JobObject's pre-spawn hook still creates the child suspended. The injected wrapper rejects
-    // it before JobObject can assign or resume it, while KillOnDrop owns the suspended direct child.
-    command.wrap(KillOnDrop).wrap(RejectWindowsOwnership).wrap(JobObject);
-    command.spawn().map(|child| OwnedProcess { child })
 }

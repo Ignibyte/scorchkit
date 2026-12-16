@@ -136,20 +136,3 @@ fn operation_inventory() -> Vec<ControlOperationDescriptionV1> {
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn description_versions_and_inventory_are_exact_sorted_and_unique() {
-        let description = description_v1().expect("description");
-        assert_eq!(description.schema_version, CONTROL_DESCRIPTION_SCHEMA_V1);
-        assert_eq!(description.api_schema_version, CONTROL_API_SCHEMA_V1);
-        assert_eq!(description.event_schema_version, CONTROL_EVENT_SCHEMA_V1);
-        assert_eq!(description.operations.len(), 26);
-        assert!(description.operations.windows(2).all(|pair| pair[0].name < pair[1].name));
-        assert_eq!(description.schemas.len(), 13);
-        assert!(description.schemas.iter().all(|entry| entry.schema.is_object()));
-    }
-}

@@ -1,6 +1,6 @@
 # Cargo workspace boundaries
 
-ScorchKit is a Cargo workspace with 14 internal library packages and one root composition package.
+ScorchKit is a Cargo workspace with 16 internal library packages and one root composition package.
 The root `scorchkit` package remains the public library and binary. Existing `scorchkit::...` paths
 are compatibility re-exports of package-owned types where a stable contract has moved.
 
@@ -8,6 +8,7 @@ are compatibility re-exports of package-owned types where a stable contract has 
 
 | Package | Owns | Does not own |
 |---|---|---|
+| `scorchkit-time` | UTC timestamps, v1 text encoding and optional JSON schema | policy decisions or clock access |
 | `scorchkit-policy` | engagement, scope, capability, effect, and decision types | clients, contexts, or effect execution |
 | `scorchkit-core` | targets, findings, evidence, results, events, correlation, CVE, compliance, and scanner-adapter contracts | CLI, MCP, storage, or agent adapters |
 | `scorchkit-extension` | portable guest ABI/protocol plus optional host manifest and SDK contracts | process launch, policy decisions, effects, or persistence |
@@ -43,22 +44,30 @@ flowchart LR
     ROOT --> EXECUTOR["scorchkit-executor"]
     ROOT --> TOOLS["scorchkit-tools"]
     ROOT --> EXTENSION["scorchkit-extension"]
-    ROOT --> LEAVES["family, storage, MCP, CLI, and agent packages"]
+    ROOT --> FAMILIES["scanner-family packages"]
+    ROOT --> LEAVES["MCP, CLI, and agent packages"]
+    ROOT --> TIME["scorchkit-time"]
+    ROOT --> STORAGE["scorchkit-storage"]
+    STORAGE --> TIME
+    CONTROL --> TIME
+    POLICY --> TIME
+    CORE --> TIME
     CORE --> POLICY
     CONFIG --> CORE
     CONFIG --> POLICY
     EXECUTOR --> CONFIG
     EXECUTOR --> CORE
     EXECUTOR --> POLICY
+    EXECUTOR --> TIME
     TOOLS --> CORE
     EXTENSION --> CORE
     EXTENSION --> POLICY
-    LEAVES --> CORE
+    FAMILIES --> CORE
 ```
 
 The four scanner-family packages depend on `scorchkit-core` for the common adapter descriptor.
-Control, storage, MCP, CLI, and agent packages remain independent leaves. No lower package may depend on the
-root `scorchkit` package. Exact allowed edges are enforced in `tests/workspace_architecture.rs`.
+Core analysis records, control, policy, executor and storage share the timestamp format. MCP, CLI, agent and time depend on no other
+workspace package. Every lower package is independent of the root `scorchkit` package. Exact allowed edges are enforced in `tests/workspace_architecture.rs`.
 
 ## Compatibility and features
 
@@ -79,8 +88,8 @@ filesystem, credential, encryption, HTTP, and recovery effects stay in root comp
 
 ## Workspace quality contract
 
-The canonical gate runs formatting, Clippy, tests, Rustdoc, coverage, Nextest, Semgrep, source bans,
-and mutation inventory across the workspace. Direct development checks should also use
+The canonical gate runs formatting, Clippy, integration checks, Rustdoc, integration coverage, Semgrep, source bans,
+and dependency checks across the workspace. Direct development checks should also use
 `--workspace` when the command supports it. PostgreSQL and CLI/MCP integration lanes remain rooted
 in the `scorchkit` package because they exercise the composed application.
 
@@ -89,6 +98,6 @@ in the `scorchkit` package because they exercise the composed application.
 `apps/scorchkit-console` is an independently locked Rustal binary and deliberately declares its own
 empty `[workspace]`. It depends only on the stable `scorchkit-control` package plus frontend/client
 utilities and the exact reviewed sibling Rustal source. Root `cargo metadata`, builds, tests,
-coverage, and mutation inventory contain neither `scorchkit-console` nor Rustal. Its own preflight,
+and integration coverage contain neither `scorchkit-console` nor Rustal. Its own preflight,
 Clippy/tests, browser/render, asset, audit, and dependency-direction contracts provide separate
 delivery evidence. See [Rustal local console](rustal-console.md).

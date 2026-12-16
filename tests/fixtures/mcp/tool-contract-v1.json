@@ -22,6 +22,7 @@
   {"name":"project_scan","toolClass":"external_effect","destructive":true,"idempotent":false,"openWorld":true},
   {"name":"project_show","toolClass":"read","destructive":false,"idempotent":true,"openWorld":false},
   {"name":"project_status","toolClass":"read","destructive":false,"idempotent":true,"openWorld":false},
+  {"name":"review_saved_run","toolClass":"read","destructive":false,"idempotent":true,"openWorld":false},
   {"name":"run_due_scans","toolClass":"external_effect","destructive":true,"idempotent":false,"openWorld":true},
   {"name":"scan","toolClass":"external_effect","destructive":true,"idempotent":false,"openWorld":true},
   {"name":"scan_code","toolClass":"external_effect","destructive":false,"idempotent":false,"openWorld":true},

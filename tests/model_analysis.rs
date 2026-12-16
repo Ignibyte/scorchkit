@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use chrono::Utc;
 use scorchkit::config::ModelAnalysisConfig;
 use scorchkit::engine::events::EventBus;
 use scorchkit::engine::policy::{Engagement, EngagementPolicy};
 use scorchkit::model_analysis::ModelAnalysisService;
+use scorchkit::UtcTimestamp;
 use scorchkit::{
     ModelAnalysisInput, ModelAnalysisProvenance, ModelAnalysisRequest, ModelAnalysisResponse,
     ModelExecutionLocation, ModelReadinessState, ModelResponsePayload, ModelRole,
@@ -37,7 +37,7 @@ fn public_model_contract_round_trip_preserves_exact_provenance() {
         &request,
         &response,
         ModelExecutionLocation::HostManaged,
-        Utc::now(),
+        UtcTimestamp::UNIX_EPOCH,
     )
     .expect("provenance");
     let encoded = serde_json::to_string(&provenance).expect("JSON");
@@ -59,3 +59,6 @@ fn public_service_reports_all_disabled_roles_without_executing_an_adapter() {
     assert_eq!(readiness[0].role, ModelRole::Planning);
     assert_eq!(readiness[5].role, ModelRole::Verification);
 }
+
+#[path = "model_analysis/adapters.rs"]
+mod adapters;

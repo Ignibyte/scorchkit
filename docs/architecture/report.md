@@ -2,6 +2,14 @@
 
 The report module (`src/report/`) handles outputting scan results in multiple formats.
 
+Scan start and completion times, scenario outcome times and checkpoint times use
+`scorchkit::UtcTimestamp` in the Rust API. The scan constructor and the two storage
+functions `save_scan` and `save_scan_with_evidence` accept this type. An existing JSON
+report or checkpoint can be read directly. JSON retains the UTC `Z` suffix, SARIF retains
+its explicit `+00:00` offset, and human-readable report dates retain whole UTC seconds.
+Elapsed times use the same signed calculation as v1, including its treatment of recorded
+leap seconds.
+
 ## Files
 
 ```

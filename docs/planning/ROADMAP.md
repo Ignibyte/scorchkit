@@ -1,10 +1,45 @@
 # ScorchKit roadmap
 
-**Status:** SK-057 is complete; every ordered product and platform backlog item is complete
-**Started:** 2026-08-14  
-**Last reviewed:** 2026-08-26
-**Direction:** agent-neutral application-security evidence and execution engine with Codex as the
-preferred host
+**Local inventory beta** · Reviewed 2026-12-15 · SK-057 baseline complete
+
+Started 2026-08-14. ScorchKit remains agent-neutral with Codex as the preferred host.
+
+## Investigation review loop
+
+Start with the [operator guide](../guide/managed-review.md) or open the
+[sample timeline](../../tests/fixtures/console/review.html). The local beta
+answers a single, verifiable question about a retained inventory. It reads a
+Cargo.lock or an imported CycloneDX document. A count only describes that input.
+
+| What the reviewer can do | Delivered behavior |
+|---|---|
+| [Define a review](intake/INTAKE-investigation-run-purpose.md) | Bind a named goal and completion criterion to a project, engagement, input digest and one passive module. Check current grants on each edit. |
+| [Resume by name](intake/INTAKE-saved-review-revisions.md) | Read the latest or a pinned revision after restart. Only one competing change can advance a revision. Identical retries return the original decision. |
+| [Review evidence](intake/INTAKE-investigation-transitions.md) | Select, collect, cite and evaluate a result. Resolve the question or record a gap, detour or interruption. A different purpose needs its own run. Reopen a proven question only with fresh evidence. |
+| [Use a managed agent](intake/INTAKE-managed-investigation-session.md) | The dedicated MCP stream exposes two review operations. Syft and Trivy installation hints explain how to interpret existing inventory exports. The stream cannot launch tools. |
+| [Revisit the timeline](intake/INTAKE-local-investigation-viewer.md) | Read the same decisions, citations, denials and outcome in terminal, JSON or a self-contained browser page. |
+
+[036](tickets/closed/TICKET-036-artex-exploration.md) delivered the
+[ledger and task binding](../architecture/exploration-ledger.md).
+[037](tickets/closed/TICKET-037-managed-review.md) delivered these five steps
+together for the local inventory beta. Its [validation record](pipeline/completed/managed-review.notes.md)
+covers synthetic evidence, two isolated projects, restart and a managed client.
+The [ARTEX comparison](../architecture/artex-clean-room-port.md) documents the design background.
+
+### Remaining investigation tickets
+
+1. **First product trial.** With the owner's approval, choose one prepared inventory,
+   one question and a retention deadline. Compare the count to an independent
+   expectation and ask a second reviewer to reopen the saved decision. The local
+   demonstration used only synthetic data.
+2. **Additional modules.** For each approved format, define its input, source
+   attribution, limits and verifiable result. Extend the catalog, workflow skill and
+   replay checks together. The broader [workflow proposal](intake/INTAKE-investigation-workflow.md)
+   includes host isolation and external execution beyond this beta.
+3. **Deployment boundary.** The managed stream constrains its own tools. The host
+   must also isolate access to independent shells, credentials and storage. Keep
+   public hosting deferred. The current [team service](../architecture/team-service.md)
+   uses PostgreSQL and one exclusive lease per cell.
 
 ## Product boundary
 
@@ -25,7 +60,9 @@ Agent hosts own reasoning around those controls:
 - prioritization, explanation, and remediation planning;
 - interpretation that remains labeled separately from scanner evidence.
 
-Codex is the preferred host. Claude remains an optional compatibility adapter. No vendor owns
+Codex is the primary operator interface. A user asks the host to carry out defensive work,
+and the host calls ScorchKit and reviews the resulting evidence. The CLI is also available
+for direct operation. Claude remains an optional compatibility adapter. No vendor owns
 workflow state, target authorization, scanner evidence, or delivery truth.
 
 Codex model selection remains outside the engine contract. Separately approved defenders can use
@@ -169,11 +206,11 @@ mapping in the completed pipeline notes. The original report remains immutable; 
 [security review](../security/TICKET-001-security-review.md) is part of TICKET-001 completion
 evidence.
 
-## Current validation evidence
+## SK-057 baseline validation evidence
 
-Evidence produced through the TICKET-035 pre-completion worktree:
+Historical evidence from the TICKET-035 pre-completion worktree. Current delivery requirements are in the Quality system section below.
 
-| Signal | Last result | Final requirement |
+| Signal | Last result | Requirement at the time |
 |---|---:|---:|
 | Compiler | all targets, workspace packages, and features passed | pass after final edits |
 | Strict Clippy | zero diagnostics across every derived feature state and workspace package | pass after final edits and every feature state |
@@ -314,38 +351,26 @@ root package. Exact allowed dependency edges are executable in `tests/workspace_
 
 ## Quality system
 
-`bin/gate.sh` is the only delivery verdict. DIFF and FULL execute mutation testing. The narrowly
-approved focused-repair mode verifies sealed raw mutation outcomes at the same 95% floor and reruns
-every other delivery lane without compiling or testing mutants. TICKET-001 established the repair
-campaign contract. TICKET-002 has a separate owner-approved SK-028 scope because the accumulated
-worktree makes Git DIFF select 1,038 mutants across 135 files instead of the five changed executor
-files. Its verifier binds the initial 68-mutant inventory, exact two-survivor recheck, current
-inventory equivalence, two inline-test source snapshots, raw logs, and both mutation-input hashes.
-The receipt records the mode and binds the cumulative evidence digest under `CONSTITUTION.md` §19.
+Use `just check` during development. The implementing agent exercises the changed public interface and records the command, inputs, expected behavior and observed result in the ticket notes. Run `just validate` for delivery. The gate records the current worktree after integration, browser, database and security checks pass.
 
 ### Static gates, IDs 1–14
 
-Rustfmt, derived-feature Clippy with warnings denied, all-feature tests, warning-denied Rustdoc,
+Rustfmt, derived-feature Clippy with warnings denied, all-feature integration checks, warning-denied Rustdoc,
 Cargo Audit, Cargo Deny, Cargo Machete, Gitleaks, ShellCheck and script selftests, suppression policy,
 source bans, actionable-marker policy, Cargo Sort/Taplo/typos, and Semgrep.
 
 ### Delivery gates, IDs 15–22
 
-Coverage, mutation, interactive-surface gates 17–19, Nextest strictness, migrated PostgreSQL
+Integration coverage, interactive-surface gates 17–19, migrated PostgreSQL
 integration, and CLI/MCP contracts. SK-054 replaced all three former named web skips in delivery
 modes with executable local browser interaction, representative dogfood rendering, and reviewed
 CSS/source asset-drift evidence. Fast mode retains explicit named skips; missing delivery tools fail.
 
 Missing tools and missing database configuration fail closed. Cargo commands run sequentially.
-Mutation workers may run in bounded parallel on local scratch. Floors may rise through reviewed
-changes; they may not be lowered to obtain green.
+The integration coverage floor remains 62%.
 
 ### Scheduled evidence after feature readiness
 
-- `SK-047` disposition: the owner stopped the broad campaign after two complete shards and 138
-  outcomes from a third. Those artifacts remain incomplete discovery evidence, not a FULL result;
-  the completed exact candidate baseline and survivor-only repair closed 13/13 viable candidates at
-  the unchanged 95% floor without running another broad campaign;
 - advisory, license, and unused-dependency refresh;
 - authorized lab-only smoke scans for every effect class;
 - performance, resource-limit, cancellation, and failure-injection benchmarks.

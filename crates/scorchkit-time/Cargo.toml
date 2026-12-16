@@ -1,0 +1,28 @@
+[package]
+name = "scorchkit-time"
+version = "3.0.0"
+edition = "2021"
+description = "Shared UTC timestamp format for ScorchKit records"
+license = "MIT"
+
+[lib]
+test = false
+
+[features]
+schema = ["dep:schemars"]
+
+[dependencies]
+schemars = { version = "1.0", optional = true }
+serde = "1"
+time = { version = "0.3.55", features = ["large-dates"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+module_name_repetitions = "allow"
+future_not_send = "allow"

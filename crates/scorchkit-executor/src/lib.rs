@@ -11,14 +11,18 @@ pub mod webhook;
 /// Narrow cross-package helpers for composition and storage adapters.
 #[doc(hidden)]
 pub mod integration {
-    use chrono::{DateTime, Utc};
     use scorchkit_core::error::Result;
+    use scorchkit_time::UtcTimestamp;
 
     use crate::job::{ScanJob, ScanJobProgress, ScanJobState};
 
     /// Return the next standard ownership-lease deadline.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the system clock or the deadline is outside the v1 date range.
     #[must_use]
-    pub fn lease_deadline() -> DateTime<Utc> {
+    pub fn lease_deadline() -> UtcTimestamp {
         crate::job::lease_deadline()
     }
 
@@ -32,7 +36,7 @@ pub mod integration {
     /// # Errors
     ///
     /// Returns an error when the transition is not permitted.
-    pub fn transition_job(job: &mut ScanJob, next: ScanJobState, now: DateTime<Utc>) -> Result<()> {
+    pub fn transition_job(job: &mut ScanJob, next: ScanJobState, now: UtcTimestamp) -> Result<()> {
         job.transition(next, now)
     }
 
@@ -71,8 +75,8 @@ pub mod integration {
 /// Narrow webhook lifecycle helpers for composition and storage adapters.
 #[doc(hidden)]
 pub mod webhook_integration {
-    use chrono::{DateTime, Utc};
     use scorchkit_core::error::Result;
+    use scorchkit_time::UtcTimestamp;
 
     use crate::webhook::{WebhookDelivery, WebhookDeliveryState};
 
@@ -80,7 +84,7 @@ pub mod webhook_integration {
     pub fn transition_delivery(
         delivery: &mut WebhookDelivery,
         next: WebhookDeliveryState,
-        now: DateTime<Utc>,
+        now: UtcTimestamp,
     ) -> Result<()> {
         delivery.transition(next, now)
     }

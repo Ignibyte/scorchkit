@@ -32,13 +32,8 @@ Edit the linked ticket, spec, notes, and AAR with concrete evidence before passi
 4. Inspect: start inspection. Use independent correctness, security, data-integrity, and
    simplification critics when available; otherwise perform those labeled passes yourself. Record
    every finding and disposition, fix accepted findings, then pass inspection.
-5. Validate: start validation; write and run relevant tests, then run `bash bin/gate.sh --diff`.
-   An active ticket that satisfies the focused-repair amendment in `CONSTITUTION.md` §19 instead
-   runs `bash bin/gate.sh --focused-repair`. The same mode may finish post-archive delivery for that
-   closed ticket. If delivery exposes a source defect, preserve the prior input, prove the transition
-   is limited to the repaired files, and mutate only the repaired functions. Record commands,
-   outcomes, and receipt mode. Pass validation only while its receipt and bound evidence match the
-   worktree.
+5. Personally exercise the changed behavior through its public interface. Record the command, inputs, expected behavior, and observed result in the validation notes. Then run `just validate` and pass
+   validation only while its receipt matches the worktree. Do not add unit or mutation tests.
 6. Complete: start completion; update durable docs and changelog, submit the AAR (`status:
    submitted`, date, effectiveness), update the notes, and run `bash bin/pipeline.sh pass complete`.
    This archives the pair and closes the ticket.

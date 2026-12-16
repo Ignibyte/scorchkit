@@ -1,7 +1,4 @@
 //! Small native-Windows filesystem contracts shared by scanner workspaces.
-//!
-//! Windows CI compiles and exercises these branches. The Linux-hosted mutation runner excludes
-//! this target-only file because its mutations cannot affect a Linux executable test binary.
 
 use std::fs;
 use std::path::Path;

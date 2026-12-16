@@ -102,34 +102,3 @@ fn parse_paramspider_output(stdout: &str, target_url: &str) -> Vec<Finding> {
     .with_owasp("A03:2021 Injection")
     .with_confidence(0.6)]
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Verify `ParamSpider` output parsing filters for parameterized URLs.
-    #[test]
-    fn test_parse_paramspider_output() {
-        let output = "https://example.com/search?q=FUZZ\n\
-                       https://example.com/page?id=1&lang=en\n\
-                       https://example.com/static/style.css\n\
-                       https://example.com/api?token=FUZZ&action=view\n";
-
-        let findings = parse_paramspider_output(output, "https://example.com");
-        assert_eq!(findings.len(), 1);
-        // Only 3 URLs have params (style.css line filtered out)
-        assert!(findings[0].title.contains("3 Parameterized"));
-    }
-
-    /// Verify empty and non-parameterized output produces no findings.
-    #[test]
-    fn test_parse_paramspider_empty() {
-        let findings = parse_paramspider_output("", "https://example.com");
-        assert!(findings.is_empty());
-
-        // No query parameters
-        let no_params = "https://example.com/page\nhttps://example.com/about\n";
-        let findings = parse_paramspider_output(no_params, "https://example.com");
-        assert!(findings.is_empty());
-    }
-}

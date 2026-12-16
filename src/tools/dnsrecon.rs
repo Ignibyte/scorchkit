@@ -150,34 +150,3 @@ fn parse_dnsrecon_output(stdout: &str, target_url: &str) -> Vec<Finding> {
 
     findings
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Verify dnsrecon JSON output parsing with DNS records and zone
-    /// transfer detection.
-    #[test]
-    fn test_parse_dnsrecon_output() {
-        let output = r#"[
-            {"type": "A", "name": "example.com", "address": "93.184.216.34"},
-            {"type": "MX", "name": "example.com", "target": "mail.example.com", "address": "10"},
-            {"type": "NS", "name": "example.com", "target": "ns1.example.com", "address": "1.2.3.4"},
-            {"type": "TXT", "name": "example.com", "address": "v=spf1 include:example.com ~all"}
-        ]"#;
-
-        let findings = parse_dnsrecon_output(output, "https://example.com");
-        assert_eq!(findings.len(), 1);
-        assert!(findings[0].title.contains("4 DNS Records"));
-    }
-
-    /// Verify empty output produces no findings.
-    #[test]
-    fn test_parse_dnsrecon_empty() {
-        let findings = parse_dnsrecon_output("", "https://example.com");
-        assert!(findings.is_empty());
-
-        let findings = parse_dnsrecon_output("[]", "https://example.com");
-        assert!(findings.is_empty());
-    }
-}

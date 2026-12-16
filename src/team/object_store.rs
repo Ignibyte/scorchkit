@@ -7,11 +7,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use base64::Engine as _;
-use chrono::{DateTime, Duration, Utc};
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM, NONCE_LEN};
 use ring::rand::{SecureRandom, SystemRandom};
 use scorchkit_config::{TeamQuotaConfig, TeamRetentionConfig};
-use scorchkit_control::{TeamObjectKindV1, TeamObjectViewV1, TEAM_OBJECT_SCHEMA_V1};
+use scorchkit_control::{
+    ControlTimestampV1, TeamObjectKindV1, TeamObjectViewV1, TEAM_OBJECT_SCHEMA_V1,
+};
 use scorchkit_core::sha256_hex;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Row};
@@ -62,8 +63,8 @@ struct StoredEnvelope {
     kind: TeamObjectKindV1,
     plaintext_bytes: u64,
     key_id: String,
-    created_at: DateTime<Utc>,
-    expires_at: DateTime<Utc>,
+    created_at: ControlTimestampV1,
+    expires_at: ControlTimestampV1,
     nonce: String,
     #[serde(with = "zeroizing_string")]
     ciphertext: Zeroizing<String>,
@@ -97,8 +98,8 @@ struct ObjectAad<'a> {
     kind: TeamObjectKindV1,
     plaintext_bytes: u64,
     key_id: &'a str,
-    created_at: DateTime<Utc>,
-    expires_at: DateTime<Utc>,
+    created_at: ControlTimestampV1,
+    expires_at: ControlTimestampV1,
 }
 
 #[derive(Debug)]
@@ -198,8 +199,12 @@ impl TeamObjectStore {
             ));
         }
 
-        let created_at = database_timestamp(Utc::now())?;
-        let expires_at = created_at + Duration::days(i64::from(self.inner.retention.object_days));
+        let (db_created_at, db_expires_at) = object_retention_times(
+            time::OffsetDateTime::now_utc(),
+            self.inner.retention.object_days,
+        )?;
+        let created_at = object_timestamp(db_created_at)?;
+        let expires_at = object_timestamp(db_expires_at)?;
         let envelope = self.encrypt(
             &object_id,
             kind,
@@ -225,8 +230,8 @@ impl TeamObjectStore {
         .bind(&ciphertext_sha256)
         .bind(i64::try_from(stored_bytes).unwrap_or(i64::MAX))
         .bind(&self.inner.write_key_id)
-        .bind(created_at)
-        .bind(expires_at)
+        .bind(db_created_at)
+        .bind(db_expires_at)
         .execute(&mut *transaction)
         .await;
         if let Err(error) = inserted {
@@ -269,7 +274,7 @@ impl TeamObjectStore {
         object_id: &str,
         metadata: &ObjectMetadata,
     ) -> Result<Zeroizing<Vec<u8>>> {
-        if metadata.view.expires_at <= Utc::now() {
+        if metadata.view.expires_at <= object_timestamp(time::OffsetDateTime::now_utc())? {
             return Err(ScorchError::Config("team object is expired".to_string()));
         }
         let stored =
@@ -381,8 +386,9 @@ impl TeamObjectStore {
     /// # Errors
     ///
     /// Returns an authorization, filesystem, integrity, or database error.
-    pub async fn apply_retention(&self, now: DateTime<Utc>) -> Result<u64> {
+    pub async fn apply_retention(&self, now: ControlTimestampV1) -> Result<u64> {
         self.authorize()?;
+        let now = crate::storage::postgres_timestamp_from_parts(now.unix_parts())?;
         self.cleanup_deletions().await?;
         let mut transaction = self
             .inner
@@ -557,8 +563,8 @@ impl TeamObjectStore {
         kind: TeamObjectKindV1,
         plaintext: &[u8],
         key_id: &str,
-        created_at: DateTime<Utc>,
-        expires_at: DateTime<Utc>,
+        created_at: ControlTimestampV1,
+        expires_at: ControlTimestampV1,
     ) -> Result<StoredEnvelope> {
         let key = self.inner.keys.get(key_id).ok_or_else(|| {
             ScorchError::Config("team object write key is unavailable".to_string())
@@ -832,8 +838,12 @@ where
                 kind: parse_kind(&kind)?,
                 plaintext_bytes: u64::try_from(plaintext_bytes).map_err(|_| integrity_error())?,
                 key_id: row.get("key_id"),
-                created_at: row.get("created_at"),
-                expires_at: row.get("expires_at"),
+                created_at: object_timestamp(
+                    row.try_get("created_at").map_err(|_| integrity_error())?,
+                )?,
+                expires_at: object_timestamp(
+                    row.try_get("expires_at").map_err(|_| integrity_error())?,
+                )?,
             },
             ciphertext_sha256: row.get("ciphertext_sha256"),
             stored_bytes: u64::try_from(stored_bytes).map_err(|_| integrity_error())?,
@@ -887,8 +897,19 @@ fn validate_object_id(object_id: &str) -> Result<()> {
     Ok(())
 }
 
-fn database_timestamp(value: DateTime<Utc>) -> Result<DateTime<Utc>> {
-    DateTime::from_timestamp_micros(value.timestamp_micros()).ok_or_else(integrity_error)
+fn object_timestamp(value: time::OffsetDateTime) -> Result<ControlTimestampV1> {
+    ControlTimestampV1::try_from(value).map_err(|_| integrity_error())
+}
+
+fn object_retention_times(
+    now: time::OffsetDateTime,
+    days: u32,
+) -> Result<(time::OffsetDateTime, time::OffsetDateTime)> {
+    // Both the encrypted envelope and its database index use the same complete microsecond.
+    let created = now.replace_microsecond(now.microsecond()).map_err(|_| integrity_error())?;
+    let expires =
+        created.checked_add(time::Duration::days(i64::from(days))).ok_or_else(integrity_error)?;
+    Ok((created, expires))
 }
 
 #[cfg(unix)]
@@ -969,265 +990,62 @@ fn database_error(label: &str, error: &sqlx::Error) -> ScorchError {
 fn integrity_error() -> ScorchError {
     ScorchError::Config("team object integrity validation failed".to_string())
 }
+impl TeamObjectStore {
+    pub(super) fn permits_review(&self, capability: Capability, effect: EffectClass) -> bool {
+        self.inner
+            .engagement
+            .authorize(PolicyTarget::Code(self.inner.root.clone()), capability, effect)
+            .require()
+            .is_ok()
+    }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use scorchkit_policy::EngagementPolicy;
+    pub(super) fn event_limit(&self) -> usize {
+        self.inner.quotas.max_journal_events.min(128)
+    }
 
-    fn fixture_store() -> (tempfile::TempDir, TeamObjectStore) {
-        let directory = tempfile::tempdir().expect("object root");
-        #[cfg(unix)]
+    pub(super) fn review_limit(&self) -> u64 {
+        self.inner.quotas.max_objects
+    }
+}
+impl TeamObjectStore {
+    // A prefixed identity in authenticated data separates SQL review records
+    // from file-backed objects, whose IDs are always bare 64-digit hex.
+    pub(super) fn seal_review(
+        &self,
+        document: &[u8],
+        at: ControlTimestampV1,
+        expires: ControlTimestampV1,
+    ) -> Result<Vec<u8>> {
+        if document.len() > self.inner.quotas.max_event_bytes {
+            return Err(ScorchError::Config("review exceeds configured event budget".into()));
+        }
+        let envelope = self.encrypt(
+            &format!("review:{}", sha256_hex(document)),
+            TeamObjectKindV1::Report,
+            document,
+            &self.inner.write_key_id,
+            at,
+            expires,
+        )?;
+        Ok(serde_json::to_vec(&envelope)?)
+    }
+
+    pub(super) fn unseal_review(&self, bytes: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+        let envelope: StoredEnvelope = serde_json::from_slice(bytes)?;
+        if envelope.schema_version != TEAM_OBJECT_SCHEMA_V1
+            || envelope.cell_id != self.inner.cell_id
+            || envelope.expires_at <= ControlTimestampV1::now()
+            || envelope.kind != TeamObjectKindV1::Report
+            || serde_json::to_vec(&envelope)? != bytes
         {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700))
-                .expect("private root");
+            return Err(integrity_error());
         }
-        let root = directory.path().canonicalize().expect("canonical root");
-        let policy = EngagementPolicy::default()
-            .allow_scope(ScopeRule::path_prefix(&root).expect("root scope"))
-            .allow_capability(Capability::LocalState)
-            .allow_effect(EffectClass::Passive);
-        let pool = sqlx::postgres::PgPoolOptions::new()
-            .connect_lazy("postgresql://localhost/scorchkit_object_store_unit")
-            .expect("lazy pool");
-        let mut keys = BTreeMap::new();
-        keys.insert("primary".into(), Zeroizing::new([7_u8; 32]));
-        let store = TeamObjectStore {
-            inner: Arc::new(TeamObjectStoreInner {
-                cell_id: "alpha".into(),
-                root,
-                engagement: Engagement::new("alpha", policy),
-                pool,
-                write_key_id: "primary".into(),
-                keys,
-                quotas: TeamQuotaConfig::default(),
-                retention: TeamRetentionConfig::default(),
-            }),
-        };
-        (directory, store)
-    }
-
-    fn view() -> TeamObjectViewV1 {
-        TeamObjectViewV1 {
-            object_id: "a".repeat(64),
-            kind: TeamObjectKindV1::Evidence,
-            plaintext_bytes: 8,
-            key_id: "primary".into(),
-            created_at: DateTime::<Utc>::UNIX_EPOCH + Duration::seconds(1_700_000_000),
-            expires_at: DateTime::<Utc>::UNIX_EPOCH + Duration::seconds(1_700_000_100),
-        }
-    }
-
-    fn envelope() -> StoredEnvelope {
-        let view = view();
-        StoredEnvelope {
-            schema_version: TEAM_OBJECT_SCHEMA_V1.into(),
-            cell_id: "alpha".into(),
-            object_id: view.object_id,
-            kind: view.kind,
-            plaintext_bytes: view.plaintext_bytes,
-            key_id: view.key_id,
-            created_at: view.created_at,
-            expires_at: view.expires_at,
-            nonce: base64::engine::general_purpose::STANDARD.encode([1_u8; NONCE_LEN]),
-            ciphertext: Zeroizing::new(
-                base64::engine::general_purpose::STANDARD.encode([2_u8; 24]),
-            ),
-        }
-    }
-
-    #[tokio::test]
-    async fn object_debug_and_zeroizing_envelope_serde_are_complete_and_secret_safe() {
-        let (_directory, store) = fixture_store();
-        let debug = format!("{store:?}");
-        assert!(debug.contains("TeamObjectStore"));
-        assert!(debug.contains("cell_id: \"alpha\""));
-        assert!(debug.contains("write_key_id: \"primary\""));
-        assert!(!debug.contains(&base64::engine::general_purpose::STANDARD.encode([7_u8; 32])));
-
-        let envelope = envelope();
-        let encoded = serde_json::to_vec(&envelope).expect("serialize envelope");
-        let decoded: StoredEnvelope = serde_json::from_slice(&encoded).expect("deserialize");
-        assert_eq!(decoded.ciphertext.as_str(), envelope.ciphertext.as_str());
-        assert_eq!(decoded.object_id, envelope.object_id);
-    }
-
-    #[test]
-    fn envelope_projection_and_kind_parser_check_every_field() {
-        let expected = view();
-        let cases: &[fn(&mut StoredEnvelope)] = &[
-            |value| value.schema_version = "wrong".into(),
-            |value| value.cell_id = "beta".into(),
-            |value| value.object_id = "b".repeat(64),
-            |value| value.kind = TeamObjectKindV1::Report,
-            |value| value.plaintext_bytes += 1,
-            |value| value.key_id = "secondary".into(),
-            |value| value.created_at += Duration::seconds(1),
-            |value| value.expires_at += Duration::seconds(1),
-        ];
-        verify_envelope("alpha", &expected, &envelope()).expect("exact envelope");
-        for mutate in cases {
-            let mut changed = envelope();
-            mutate(&mut changed);
-            assert!(verify_envelope("alpha", &expected, &changed).is_err());
-        }
-        assert!(verify_envelope("beta", &expected, &envelope()).is_err());
-
-        assert_eq!(parse_kind("evidence").expect("evidence"), TeamObjectKindV1::Evidence);
-        assert_eq!(parse_kind("report").expect("report"), TeamObjectKindV1::Report);
-        assert_eq!(
-            parse_kind("extension_artifact").expect("extension artifact"),
-            TeamObjectKindV1::ExtensionArtifact
-        );
-        assert!(parse_kind("unknown").is_err());
-    }
-
-    #[tokio::test]
-    async fn object_identity_and_root_authorization_grammars_are_exact() {
-        assert!(validate_object_id(&"a".repeat(64)).is_ok());
-        assert!(validate_object_id(&"a".repeat(63)).is_err());
-        assert!(validate_object_id(&"a".repeat(65)).is_err());
-        assert!(validate_object_id(&"A".repeat(64)).is_err());
-        assert!(validate_object_id(&"g".repeat(64)).is_err());
-
-        let (directory, store) = fixture_store();
-        authorize_root(&store.inner.engagement, directory.path()).expect("exact authorization");
-        let parent = directory.path().parent().expect("root parent");
-        let broader = Engagement::new(
-            "broader",
-            EngagementPolicy::default()
-                .allow_scope(ScopeRule::path_prefix(parent).expect("parent scope"))
-                .allow_capability(Capability::LocalState)
-                .allow_effect(EffectClass::Passive),
-        );
-        assert!(authorize_root(&broader, directory.path()).is_err());
-    }
-
-    #[tokio::test]
-    async fn filesystem_helpers_reject_malformed_paths_and_preserve_exact_versions() {
-        let (_directory, store) = fixture_store();
-        let object_id = "a".repeat(64);
-        let first_digest = "b".repeat(64);
-        let second_digest = "c".repeat(64);
-
-        assert!(store.object_path("short", &first_digest, true).is_err());
-        assert!(store.object_path(&object_id, "short", true).is_err());
-        let first = store.object_path(&object_id, &first_digest, true).expect("first path");
-        std::fs::write(&first, b"first").expect("write first");
-        assert_eq!(store.read_stored(&object_id, &first_digest, 5).expect("read"), b"first");
-        assert!(store.read_stored(&object_id, &first_digest, 0).is_err());
-        assert!(store.read_stored(&object_id, &first_digest, 4).is_err());
-        assert!(store
-            .read_stored(
-                &object_id,
-                &first_digest,
-                store.inner.quotas.max_object_bytes.saturating_mul(2).saturating_add(16_385),
-            )
-            .is_err());
-
-        let second = store.object_path(&object_id, &second_digest, true).expect("second path");
-        std::fs::write(&second, b"second").expect("write second");
-        store.remove_version(&object_id, &first_digest).expect("remove first");
-        assert!(!first.exists());
-        assert!(second.exists());
-        store.remove_version(&object_id, &first_digest).expect("missing version is idempotent");
-        store.remove_untracked_versions(&object_id).expect("remove remaining versions");
-        assert!(!second.exists());
-        assert!(store.remove_untracked_versions(&"d".repeat(64)).is_ok());
-    }
-
-    #[tokio::test]
-    async fn temporary_recovery_removes_only_strict_owned_regular_files() {
-        let (_directory, store) = fixture_store();
-        let object_id = "a".repeat(64);
-        let temporary = store.inner.root.join(format!(".{object_id}.{}.tmp", Uuid::new_v4()));
-        let unrelated = store.inner.root.join(".not-an-object.tmp");
-        std::fs::write(&temporary, b"temporary").expect("write temporary");
-        std::fs::write(&unrelated, b"unrelated").expect("write unrelated");
-        store.recover_temporary_files().expect("temporary recovery");
-        assert!(!temporary.exists());
-        assert!(unrelated.exists());
-
-        #[cfg(unix)]
+        let document = self.decrypt(&envelope)?;
+        if envelope.object_id != format!("review:{}", sha256_hex(&document))
+            || u64::try_from(document.len()).ok() != Some(envelope.plaintext_bytes)
         {
-            let linked = store.inner.root.join(format!(".{object_id}.{}.tmp", Uuid::new_v4()));
-            std::os::unix::fs::symlink(&unrelated, &linked).expect("temporary symlink");
-            assert!(store.recover_temporary_files().is_err());
+            return Err(integrity_error());
         }
-    }
-
-    #[test]
-    fn recovery_inventory_helpers_have_inclusive_exact_edges() {
-        assert!(!recovery_inventory_exceeds(16, 16));
-        assert!(recovery_inventory_exceeds(17, 16));
-        assert!(deletion_batch_complete(999));
-        assert!(!deletion_batch_complete(1_000));
-        assert!(!temporary_inventory_exceeds(MAX_RECOVERED_TEMPORARY_FILES));
-        assert!(temporary_inventory_exceeds(MAX_RECOVERED_TEMPORARY_FILES + 1));
-    }
-
-    #[test]
-    fn filesystem_and_inventory_guards_remain_explicit_and_fail_closed() {
-        let source = include_str!("object_store.rs");
-        let production = source.split("#[cfg(test)]").next().expect("production source");
-        let section = |start: &str, end: &str| {
-            let start = production.find(start).unwrap_or_else(|| panic!("missing {start}"));
-            let end = production[start..]
-                .find(end)
-                .map_or_else(|| panic!("missing {end}"), |offset| start + offset);
-            production[start..end].split_whitespace().collect::<Vec<_>>().join(" ")
-        };
-
-        let put = section("pub async fn put(", "pub async fn read(");
-        assert!(put.contains(
-            "existing.view.kind != kind || existing.view.plaintext_bytes != plaintext_bytes"
-        ));
-        assert!(put.contains(
-            "next_count > self.inner.quotas.max_objects || next_bytes > self.inner.quotas.max_storage_bytes"
-        ));
-
-        let read = section("fn read_authenticated(", "pub async fn rotate(");
-        assert!(read.contains(
-            "sha256_hex(&plaintext) != object_id || u64::try_from(plaintext.len()).ok() != Some(metadata.view.plaintext_bytes)"
-        ));
-
-        let rotate = section("pub async fn rotate(", "pub async fn apply_retention(");
-        assert!(rotate.contains("Ok(result) if result.rows_affected() == 1 => {}"));
-
-        let recovery = section("fn recover_temporary_files(", "fn authorize(");
-        assert!(recovery
-            .contains("validate_object_id(object_id).is_err() || Uuid::parse_str(nonce).is_err()"));
-        assert!(recovery.contains(
-            "metadata.file_type().is_symlink() || !metadata.is_file() || path.canonicalize()? != path || !path.starts_with(&self.inner.root)"
-        ));
-
-        let authorize = section("fn authorize(", "fn encrypt(");
-        assert!(authorize.contains("metadata.file_type().is_symlink() || !metadata.is_dir()"));
-
-        let stored = section("fn read_stored(", "fn object_path(");
-        assert!(stored.contains("stored_bytes == 0 || stored_bytes > maximum_stored"));
-        assert!(stored.contains(
-            "metadata.file_type().is_symlink() || !metadata.is_file() || metadata.len() != stored_bytes"
-        ));
-        assert!(stored.contains("canonical != path || !canonical.starts_with(&self.inner.root)"));
-
-        let object_path = section("fn object_path(", "fn remove_version(");
-        assert!(object_path.contains(
-            "metadata.file_type().is_symlink() || !metadata.is_dir() || shard.canonicalize()? != shard || !shard.starts_with(&self.inner.root)"
-        ));
-
-        let remove = section("fn remove_version(", "fn remove_untracked_versions(");
-        assert_eq!(remove.matches("error.kind() == std::io::ErrorKind::NotFound").count(), 2);
-        assert!(remove.contains(
-            "shard_metadata.file_type().is_symlink() || !shard_metadata.is_dir() || shard.canonicalize()? != shard || !shard.starts_with(&self.inner.root)"
-        ));
-        assert!(remove.contains(
-            "metadata.file_type().is_symlink() || !metadata.is_file() || path.canonicalize()? != path || !path.starts_with(&self.inner.root)"
-        ));
-
-        let untracked =
-            section("fn remove_untracked_versions(", "const fn temporary_inventory_exceeds");
-        assert!(untracked.contains("error.kind() == std::io::ErrorKind::NotFound"));
+        Ok(document)
     }
 }

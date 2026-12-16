@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>sample · ScorchKit review</title><style>:root {
+  color-scheme: light;
+  --ink: #142f35;
+  --muted: #46636b;
+  --accent: #006b59;
+  --edge: #cadbd7;
+}
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: #f5f8f7;
+  color: var(--ink);
+  font: 16px/1.5 system-ui,sans-serif;
+}
+main { width: min(100% - 40px,920px); margin: auto; padding: 34px 0; overflow-wrap: anywhere }
+header,li,aside { display: flex; gap: 18px; align-items: baseline }
+header { justify-content: space-between; padding-bottom: 14px; border-bottom: 2px solid var(--ink) }
+header strong { letter-spacing: .12em; text-transform: uppercase }
+header strong::before { content: "◆"; color: var(--accent); margin-right: 8px }
+header span,time,small,dt { color: var(--muted); font-size: .85rem }
+aside { flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 26px; color: var(--accent) }
+aside strong { background: #d9eee7; padding: 3px 10px; border-radius: 6px; font-size: .8rem }
+h1 { margin: 12px 0 24px; font-size: clamp(1.6rem,3.5vw,2.25rem); line-height: 1.16; letter-spacing: -.035em }
+section { display: grid; grid-template-columns: 1.15fr 1fr 1fr; padding: 20px 0; border: 1px solid var(--edge); border-radius: 10px; background: white }
+section div { padding: 0 24px }
+section div+div { border-left: 1px solid var(--edge) }
+section strong { font-size: 1.6rem; font-variant-numeric: tabular-nums }
+section div:first-child strong { color: var(--accent) }
+h2 { font-size: 1.25rem; margin: 30px 0 12px }
+p { margin: .35em 0 .55em }
+.note { margin: 14px 0; color: var(--muted) }
+summary { color: var(--accent); font-weight: 600; cursor: pointer }
+summary:focus-visible { outline: 2px solid; outline-offset: 4px }
+dl { display: grid; grid-template-columns: 9rem 1fr; gap: 8px 14px; margin: 14px 0; padding: 20px; background: white; border: 1px solid var(--edge); border-radius: 10px }
+dd,ol { margin: 0; padding: 0 }
+dd,div { min-width: 0 }
+ol { list-style: none }
+li { border-top: 1px solid var(--edge); padding: 18px 0; break-inside: avoid }
+li>span { flex: none; min-width: 2.25em; color: var(--accent); font: 600 14px ui-monospace,monospace }
+li.denied>span,li.denied b { color: #99341f }
+small { display: block }
+@media(max-width:540px) {
+  main { width: calc(100% - 32px); padding-top: 20px }
+  section { grid-template-columns: 1fr; padding: 10px 14px; gap: 4px }
+  section div { display: flex; align-items: baseline; justify-content: space-between; padding: 0 }
+  section div+div { border: 0 }
+  section strong { font-size: 1.05rem }
+  dl { display: block; padding: 14px }
+  dt:not(:first-child) { margin-top: 10px }
+  li { gap: 6px }
+  header { flex-wrap: wrap; gap: 4px }
+}
+@media(forced-colors:active) {
+  li,dl,header,section { border-color: CanvasText }
+}
+@media print {
+  body { background: white }
+  main { width: 100%; padding: 0 }
+  details::details-content { content-visibility: visible }
+}
+</style></head><body><main>
+<header><strong>ScorchKit</strong><span>Investigation · revision 6</span></header>
+<aside><span>sample</span><strong>Closed</strong></aside><h1>Count package entries in the retained Cargo.lock</h1><section aria-label="Review summary"><div><small>Outcome</small><strong>Achieved</strong></div>
+<div><small>Inventory entries</small><strong>2</strong></div>
+<div><small>Recorded denials</small><strong>5</strong></div></section>
+<p class="note">The decision covers this inventory only.</p>
+<details><summary>Scope, permissions and record IDs</summary><dl><dt>Run</dt><dd>1111111111111111111111111111111111111111111111111111111111111111</dd><dt>Engagement</dt><dd>7f7202f4-9620-43f0-9e14-075099545d6f</dd><dt>Question</dt><dd>Verify the package count in cargo_lock revision 00553b9c522201106e8d00e81bebb30f40d66441e2ac8c439fb3280a9cee0294</dd><dt>Allowed work</dt><dd>cargo_lock · CodeScan · Passive · No external execution</dd><dt>Outcome</dt><dd>Achieved</dd><dt>Open gap</dt><dd>None recorded</dd><dt>Retained until</dt><dd>2027-01-15T12:00:00Z</dd></dl></details><h2>Review timeline</h2><ol><li class="accepted"><span>01</span><div><b>Opened review · r1</b><p>Review request · Count packages &lt;img src=x&gt; for this snapshot</p><small>alpha-operator · <time>2026-12-16T12:00:00Z</time></small></div></li><li class="denied"><span>02</span><div><b>Denied request · r1</b><p>collect: select a module before collecting</p><small>alpha-operator · <time>2026-12-16T12:01:00Z</time></small></div></li><li class="denied"><span>03</span><div><b>Denied request · r1</b><p>select: step, purpose or evidence does not match the review</p><small>alpha-operator · <time>2026-12-16T12:02:00Z</time></small></div></li><li class="accepted"><span>04</span><div><b>Requested follow-up · r2</b><p>Consider the imported inventory separately</p><small>alpha-operator · <time>2026-12-16T12:03:00Z</time></small></div></li><li class="denied"><span>05</span><div><b>Denied request · r2</b><p>select: current grant does not permit this review</p><small>alpha-operator · <time>2026-12-16T12:04:00Z</time></small></div></li><li class="denied"><span>06</span><div><b>Denied request · r2</b><p>collect: select a module before collecting</p><small>alpha-operator · <time>2026-12-16T12:05:00Z</time></small></div></li><li class="accepted"><span>07</span><div><b>Selected module · r3</b><p>Selected cargo_lock</p><small>alpha-operator · <time>2026-12-16T12:06:00Z</time></small></div></li><li class="accepted"><span>08</span><div><b>Counted entries · r4</b><p>Observed in the retained lockfile · 2 entries · Citation 264cd0b574ed39a25764f80f7f9d34375442312ad03c03e5c83c3034f0a15879</p><small>alpha-operator · <time>2026-12-16T12:07:00Z</time></small></div></li><li class="denied"><span>09</span><div><b>Denied request · r4</b><p>evaluate: step, purpose or evidence does not match the review</p><small>alpha-operator · <time>2026-12-16T12:08:00Z</time></small></div></li><li class="accepted"><span>10</span><div><b>Evaluated evidence · r5</b><p>Interpretation · Inventory examined. token=[REDACTED] · 264cd0b574ed39a25764f80f7f9d34375442312ad03c03e5c83c3034f0a15879</p><small>alpha-operator · <time>2026-12-16T12:09:00Z</time></small></div></li><li class="accepted"><span>11</span><div><b>Closed review · r6</b><p>Achieved · Count supported by the retained inventory</p><small>alpha-operator · <time>2026-12-16T12:10:00Z</time></small></div></li></ol></main></body></html>

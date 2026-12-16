@@ -42,6 +42,7 @@ team_cell_identity (immutable singleton cell/organization/project/engagement bin
 team_request_ids (immutable admitted request identities)
     └── team_audit_events (append-only cell/principal/action/outcome sequence)
 team_objects (plaintext identity, ciphertext digest/size, key ID, retention times)
+    ├── team_review_events (ordered encrypted review decisions, removed with the original input)
     └── team_object_deletions (restart-recoverable retired ciphertext queue)
 ```
 
@@ -77,9 +78,11 @@ supply-chain assessment. Legacy callers continue to write an empty object; produ
 use the evidence-aware save path so missing or degraded analyzer coverage remains durable beside the
 summary.
 
-Canonical attack paths use a separate project/path advisory lock. A snapshot update must contain
-every already-stored transition with identical content; stale or conflicting history is rejected.
-The child table is authoritative on reads, so updating `raw_path` cannot erase verification proof.
+Canonical attack paths use a separate project/path advisory lock. Each update must retain the
+entire stored transition sequence as its prefix. The path JSON supplies the order for replay.
+The reader checks every transition against its child row in the same PostgreSQL snapshot and
+rejects a missing, extra or conflicting record. This preserves two decisions recorded at the
+same instant and histories whose indexed timestamps change order across a leap second.
 Stored path, selector, attempt, and transition identities are revalidated before use. Project
 deletion cascades through both path tables. See
 `docs/architecture/source-runtime-correlation.md`.
@@ -105,7 +108,7 @@ src/storage/
   jobs.rs       — provider-neutral job store adapter with transactional revision audit
   migrate.rs    — run embedded migrations
 migrations/
-  001_initial.sql … 014_team_service.sql
+  001_initial.sql … 015_managed_reviews.sql
 ```
 
 Migration 014 is inert for local profiles. A team host provisions the singleton only after proving

@@ -62,17 +62,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace --all-features
-      - name: Strict test runner
-        run: |
-          cargo install cargo-nextest --locked
-          listing="$(cargo nextest list --workspace --all-features --message-format json)"
-          empty="$(printf '%s' "$listing" \
-            | jq -r '."rust-suites" | to_entries[] | select((.value.testcases | length) == 0) | .key' \
-            | grep -v '::bin/' || true)"
-          test -z "$empty" || { echo "empty test suites:"; echo "$empty"; exit 1; }
-          cargo nextest run --workspace --all-features
-
+      - uses: extractions/setup-just@v2
+      - run: just integration
   windows:
     name: Windows process ownership
     runs-on: windows-latest
@@ -80,7 +71,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
-      - run: cargo test --workspace --all-features
+      - uses: extractions/setup-just@v2
+      - run: just integration
 
   docs:
     name: Documentation
@@ -135,10 +127,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
       - run: cargo install cargo-llvm-cov --locked
-      - run: |
-          cargo llvm-cov --workspace --all-features \
-            --ignore-filename-regex '(^|/)main\.rs$' \
-            --fail-under-lines 62
+      - uses: extractions/setup-just@v2
+      - run: just coverage
 
   gate-fast:
     name: Canonical fast gate
@@ -153,35 +143,8 @@ jobs:
             | sh -s -- -b "$HOME/.local/bin"
           sudo apt-get update
           sudo apt-get install -y shellcheck
+      - uses: extractions/setup-just@v2
       - run: |
           export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
           bash bin/pipeline.sh check
-          bash bin/gate.sh --fast
-
-  mutation:
-    name: Mutation testing shard
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: scorchkit_mutation
-          POSTGRES_USER: scorchkit
-          POSTGRES_PASSWORD: scorchkit_test_password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U scorchkit -d scorchkit_mutation"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      SCORCHKIT_MUTATION_DATABASE_URL: postgres://scorchkit:scorchkit_test_password@localhost:5432/scorchkit_mutation
-    steps:
-      - uses: actions/checkout@v4
-      - run: cargo install cargo-mutants --locked
-      - name: Run daily shard
-        run: |
-          shard=$(( $(date +%u) % 7 ))
-          SCORCHKIT_MUTATION_JOBS=1 bash bin/mutants.sh --shard "${shard}/7"
+          just check

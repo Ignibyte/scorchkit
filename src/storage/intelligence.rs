@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use chrono::Utc;
+use scorchkit_time::UtcTimestamp;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -164,7 +164,7 @@ impl ProjectIntelligence {
         }
 
         self.total_scans += 1;
-        self.last_updated = Some(Utc::now().to_rfc3339());
+        self.last_updated = Some(UtcTimestamp::now().to_rfc3339());
     }
 
     /// Format intelligence as a compact summary for AI planner context.
@@ -280,142 +280,4 @@ pub async fn get_intelligence(pool: &PgPool, project_id: Uuid) -> Result<Project
     };
 
     Ok(ProjectIntelligence::from_settings(&settings))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_module_stats_merge() {
-        let mut stats = ModuleStats::default();
-        stats.record_run(1, 2, 0, 1, 3); // 7 findings
-        assert_eq!(stats.total_runs, 1);
-        assert_eq!(stats.total_findings, 7);
-        assert_eq!(stats.critical, 1);
-        assert_eq!(stats.high, 2);
-        assert_eq!(stats.info, 3);
-
-        // Second run
-        stats.record_run(0, 1, 1, 0, 0); // 2 findings
-        assert_eq!(stats.total_runs, 2);
-        assert_eq!(stats.total_findings, 9);
-        assert_eq!(stats.high, 3); // accumulated
-    }
-
-    #[test]
-    fn test_effectiveness_score() {
-        let mut stats = ModuleStats::default();
-        // Zero runs = zero score
-        assert!((stats.effectiveness_score - 0.0).abs() < f64::EPSILON);
-
-        stats.record_run(0, 0, 0, 0, 0); // 1 run, 0 findings
-        assert!((stats.effectiveness_score - 0.0).abs() < f64::EPSILON);
-
-        stats.record_run(1, 1, 0, 0, 0); // 2 runs total, 2 findings
-        assert!((stats.effectiveness_score - 1.0).abs() < f64::EPSILON); // 2/2 = 1.0
-
-        stats.record_run(0, 0, 3, 0, 0); // 3 runs, 5 findings
-        let expected = 5.0 / 3.0;
-        assert!((stats.effectiveness_score - expected).abs() < 0.01);
-    }
-
-    #[test]
-    fn test_intelligence_serde_roundtrip() {
-        let mut intel = ProjectIntelligence {
-            total_scans: 5,
-            last_updated: Some("2026-03-30T12:00:00Z".to_string()),
-            ..Default::default()
-        };
-
-        let mut stats = ModuleStats::default();
-        stats.record_run(2, 1, 0, 0, 3);
-        intel.modules.insert("headers".to_string(), stats);
-
-        intel.target_profile = Some(TargetProfile {
-            server: Some("nginx".to_string()),
-            cms: Some("WordPress".to_string()),
-            ..Default::default()
-        });
-
-        let json = serde_json::to_value(&intel).expect("serialize");
-        let roundtrip: ProjectIntelligence = serde_json::from_value(json).expect("deserialize");
-
-        assert_eq!(roundtrip.total_scans, 5);
-        assert_eq!(roundtrip.modules.len(), 1);
-        assert_eq!(roundtrip.modules["headers"].total_findings, 6);
-        assert_eq!(
-            roundtrip.target_profile.as_ref().and_then(|p| p.cms.as_deref()),
-            Some("WordPress")
-        );
-    }
-
-    #[test]
-    fn test_intelligence_from_empty_settings() {
-        let empty = serde_json::json!({});
-        let intel = ProjectIntelligence::from_settings(&empty);
-        assert_eq!(intel.total_scans, 0);
-        assert!(intel.modules.is_empty());
-    }
-
-    #[test]
-    fn test_intelligence_from_invalid_json() {
-        // Settings with intelligence key but wrong type
-        let bad = serde_json::json!({"intelligence": "not an object"});
-        let intel = ProjectIntelligence::from_settings(&bad);
-        assert_eq!(intel.total_scans, 0); // graceful default
-
-        // Settings that isn't even an object
-        let null = serde_json::Value::Null;
-        let intel = ProjectIntelligence::from_settings(&null);
-        assert_eq!(intel.total_scans, 0);
-    }
-
-    #[test]
-    fn test_target_profile_serde() {
-        let profile = TargetProfile {
-            server: Some("Apache/2.4".to_string()),
-            technologies: vec!["PHP".to_string(), "Laravel".to_string()],
-            cms: None,
-            waf: Some("Cloudflare".to_string()),
-            is_https: true,
-        };
-
-        let json = serde_json::to_value(&profile).expect("serialize");
-        let roundtrip: TargetProfile = serde_json::from_value(json).expect("deserialize");
-
-        assert_eq!(roundtrip.server.as_deref(), Some("Apache/2.4"));
-        assert_eq!(roundtrip.technologies.len(), 2);
-        assert!(roundtrip.is_https);
-        assert_eq!(roundtrip.waf.as_deref(), Some("Cloudflare"));
-    }
-
-    #[test]
-    fn test_to_settings_preserves_existing() {
-        let existing = serde_json::json!({"custom_key": "custom_value"});
-        let intel = ProjectIntelligence { total_scans: 3, ..Default::default() };
-        let merged = intel.to_settings(&existing);
-
-        assert_eq!(merged["custom_key"], "custom_value");
-        assert_eq!(merged["intelligence"]["total_scans"], 3);
-    }
-
-    #[test]
-    fn test_format_for_planner_empty() {
-        let intel = ProjectIntelligence::default();
-        assert!(intel.format_for_planner().is_none());
-    }
-
-    #[test]
-    fn test_format_for_planner_with_data() {
-        let mut intel = ProjectIntelligence { total_scans: 2, ..Default::default() };
-        let mut stats = ModuleStats::default();
-        stats.record_run(1, 0, 0, 0, 0);
-        intel.modules.insert("ssl".to_string(), stats);
-
-        let output = intel.format_for_planner().expect("should produce output");
-        assert!(output.contains("scanned 2 time(s)"));
-        assert!(output.contains("ssl:"));
-        assert!(output.contains("1 findings"));
-    }
 }

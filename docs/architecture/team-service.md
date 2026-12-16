@@ -69,6 +69,10 @@ Responses, manifests, errors, configuration debug output, and audits contain key
 values are canonical base64 32-byte values resolved from `SCORCHKIT_TEAM_*` environments into
 zeroizing buffers.
 
+Object creation rounds the clock down to a whole microsecond before calculating expiry. Those
+two instants appear in the encrypted envelope and the PostgreSQL index. Changing either indexed
+time by one microsecond fails the authenticated read.
+
 ## HTTP surface
 
 The trusted proxy must preserve an allowed public Host, replace Origin according to its browser
@@ -81,6 +85,14 @@ policy, and pass the bearer to the loopback backend:
 - `GET /v1/team/objects/{sha256}`
 - `POST /v1/team/objects/{sha256}/rotate`
 - `POST /v1/team/retention`
+- `POST /v1/team/reviews` for one managed request
+- `GET /v1/team/reviews/{name}/{revision}` for a read-only timeline, including `latest`
+
+[Managed reviews](../guide/managed-review.md) use the same cell lease, role, request
+admission, audit, key ring and retention owner. Each encrypted event has a distinct
+authenticated identity prefix and links to its predecessor. Keep historical keys
+until the corresponding reviews expire. Rotating an input object does not rewrite
+the immutable event history.
 
 The backend does not terminate TLS and does not implement OAuth/OIDC, passwords, browser sessions,
 row-shared tenancy, client-selected projects, cross-cell administration, or cloud object-store
@@ -98,6 +110,11 @@ immediately before and after restore. The PostgreSQL qualification lane
 uses disposable databases with `pg_dump` and `pg_restore`, checks restored canonical project
 identity, and rejects snapshot, object, migration, identity, key-set, and same-destination drift.
 In-place restore is deliberately unsupported.
+
+Rust callers use `ControlTimestampV1` for `RecoveryInput::created_at` and for the cutoff
+passed to `TeamObjectStore::apply_retention`. The manifest preserves the timestamp's original
+nanosecond precision, including recorded leap seconds. Creation and verification accept a
+manifest time up to five minutes ahead of the clock, including the exact upper bound.
 
 Build and start explicitly:
 

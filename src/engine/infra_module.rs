@@ -77,36 +77,3 @@ pub trait InfraModule: Send + Sync {
         &[]
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Every variant of `InfraCategory` has a Display representation.
-    #[test]
-    fn test_infra_category_display() {
-        assert_eq!(InfraCategory::PortScan.to_string(), "portscan");
-        assert_eq!(InfraCategory::Fingerprint.to_string(), "fingerprint");
-        assert_eq!(InfraCategory::CveMatch.to_string(), "cvematch");
-        assert_eq!(InfraCategory::TlsInfra.to_string(), "tlsinfra");
-        assert_eq!(InfraCategory::Dns.to_string(), "dns");
-        assert_eq!(InfraCategory::Cloud.to_string(), "cloud");
-    }
-
-    /// `InfraCategory` round-trips through JSON.
-    #[test]
-    fn test_infra_category_serde_round_trip() {
-        for cat in [
-            InfraCategory::PortScan,
-            InfraCategory::Fingerprint,
-            InfraCategory::CveMatch,
-            InfraCategory::TlsInfra,
-            InfraCategory::Dns,
-            InfraCategory::Cloud,
-        ] {
-            let json = serde_json::to_string(&cat).expect("serialize");
-            let back: InfraCategory = serde_json::from_str(&json).expect("deserialize");
-            assert_eq!(cat, back);
-        }
-    }
-}

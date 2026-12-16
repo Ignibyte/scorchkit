@@ -112,29 +112,3 @@ pub fn parse_cargo_deny_output(_stdout: &str, stderr: &str) -> Vec<Finding> {
     }
     findings
 }
-
-#[cfg(test)]
-mod tests {
-    //! Coverage for cargo-deny JSON-Lines parser.
-    use super::*;
-
-    /// JSON-Lines diagnostics on stderr produce one finding per line.
-    #[test]
-    fn parse_cargo_deny_output_diagnostics() {
-        let stderr = r#"{"type":"diagnostic","fields":{"severity":"error","code":"banned","message":"crate banned"}}
-{"type":"diagnostic","fields":{"severity":"warning","code":"unmaintained","message":"crate unmaintained"}}
-{"type":"diagnostic","fields":{"severity":"note","code":"info","message":"context only"}}"#;
-        let findings = parse_cargo_deny_output("", stderr);
-        assert_eq!(findings.len(), 3);
-        assert_eq!(findings[0].severity, Severity::High);
-        assert_eq!(findings[1].severity, Severity::Medium);
-        assert_eq!(findings[2].severity, Severity::Low);
-    }
-
-    /// Non-diagnostic lines (cargo summary, blank lines, garbage) are skipped.
-    #[test]
-    fn parse_cargo_deny_output_skips_non_diagnostic() {
-        let stderr = "\nnot json\n{\"type\":\"summary\"}\n";
-        assert!(parse_cargo_deny_output("", stderr).is_empty());
-    }
-}

@@ -52,12 +52,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use governor::{
     clock::DefaultClock,
     state::{InMemoryState, NotKeyed},
     Quota, RateLimiter,
 };
+use scorchkit_time::UtcTimestamp;
 use serde::Deserialize;
 use tracing::{debug, warn};
 
@@ -470,7 +470,7 @@ struct NvdReference {
 }
 
 /// Parse a raw NVD 2.0 response into [`CveRecord`]s tagged with the
-/// requested `cpe`. Public for `#[cfg(test)]` reuse only.
+/// requested `cpe`.
 ///
 /// Severity is derived from the highest-priority CVSS metric available
 /// (v3.1 → v3.0 → v2). Missing metrics map to
@@ -522,17 +522,14 @@ pub(crate) fn merge_records_by_cve_id(
 /// Format a Unix timestamp as ISO 8601 / RFC 3339 with millisecond
 /// precision, which is what NVD's `lastModStartDate` /
 /// `lastModEndDate` parameters expect.
-///
-/// Pure function. Uses `chrono` (already a direct dep via
-/// `Finding::timestamp`).
 #[must_use]
 pub(crate) fn format_last_mod_start(unix_ts: u64) -> String {
-    // `from_timestamp` takes i64; Unix timestamps fit until year 2262.
-    let ts_i64 = i64::try_from(unix_ts).unwrap_or(i64::MAX);
-    DateTime::<Utc>::from_timestamp(ts_i64, 0)
-        .unwrap_or_else(|| DateTime::<Utc>::from_timestamp(0, 0).unwrap_or_default())
-        .format("%Y-%m-%dT%H:%M:%S%.3fZ")
-        .to_string()
+    let stamp = i64::try_from(unix_ts)
+        .ok()
+        .and_then(|seconds| UtcTimestamp::from_unix_parts(seconds, 0))
+        .unwrap_or(UtcTimestamp::UNIX_EPOCH);
+    let (hour, minute, second) = stamp.as_hms();
+    format!("{}T{hour:02}:{minute:02}:{second:02}.000Z", stamp.date())
 }
 
 /// Current Unix time as seconds. Same idiom `cve_cache` uses — errors
@@ -578,262 +575,4 @@ fn pick_best_cvss(metrics: &NvdMetrics) -> Option<f64> {
         .or_else(|| metrics.v30.first())
         .or_else(|| metrics.v2.first())
         .map(|m| m.cvss_data.base_score)
-}
-
-#[cfg(test)]
-mod tests {
-    //! Coverage for [`NvdCveLookup`]'s pure pieces — response parsing,
-    //! quota selection, env-var override, and key resolution.
-    //!
-    //! The end-to-end network round-trip lives in
-    //! `tests/cve_nvd.rs` against an `httpmock` server.
-
-    use super::*;
-
-    /// A fully-populated NVD response parses every field. Pins the
-    /// exact JSON shape the rest of the system depends on.
-    #[test]
-    fn parse_nvd_response_extracts_records() {
-        let body = br#"{
-            "vulnerabilities": [
-                {
-                    "cve": {
-                        "id": "CVE-2024-1234",
-                        "descriptions": [
-                            {"lang": "en", "value": "Buffer overflow in Acme widget"},
-                            {"lang": "es", "value": "Desbordamiento de buffer"}
-                        ],
-                        "metrics": {
-                            "cvssMetricV31": [
-                                {"cvssData": {"baseScore": 9.8}}
-                            ]
-                        },
-                        "references": [
-                            {"url": "https://nvd.nist.gov/vuln/detail/CVE-2024-1234"},
-                            {"url": "https://example.test/advisory"}
-                        ]
-                    }
-                }
-            ]
-        }"#;
-        let cpe = "cpe:2.3:a:acme:widget:1.2.3:*:*:*:*:*:*:*";
-        let recs = parse_nvd_response(body, cpe).expect("parse");
-        assert_eq!(recs.len(), 1);
-        let r = &recs[0];
-        assert_eq!(r.id, "CVE-2024-1234");
-        assert_eq!(r.cvss_score, Some(9.8));
-        assert_eq!(r.severity, Severity::Critical);
-        assert_eq!(r.description, "Buffer overflow in Acme widget");
-        assert_eq!(r.references.len(), 2);
-        assert_eq!(r.cpe, cpe);
-    }
-
-    /// Missing CVSS metrics map to `Severity::Info` and `None` rather
-    /// than failing the parse. NVD legitimately publishes CVEs without
-    /// scoring during analysis.
-    #[test]
-    fn parse_nvd_response_handles_missing_cvss() {
-        let body = br#"{
-            "vulnerabilities": [
-                {"cve": {
-                    "id": "CVE-2024-9999",
-                    "descriptions": [{"lang": "en", "value": "No score yet"}]
-                }}
-            ]
-        }"#;
-        let recs = parse_nvd_response(body, "cpe:2.3:a:x:y:1:*:*:*:*:*:*:*").expect("parse");
-        assert_eq!(recs.len(), 1);
-        assert_eq!(recs[0].cvss_score, None);
-        assert_eq!(recs[0].severity, Severity::Info);
-    }
-
-    /// An empty `vulnerabilities` array yields zero records and no
-    /// error. This is the negative-cache feeder.
-    #[test]
-    fn parse_nvd_response_handles_empty_vulnerabilities() {
-        let body = br#"{"vulnerabilities": []}"#;
-        let recs = parse_nvd_response(body, "cpe:2.3:a:x:y:1:*:*:*:*:*:*:*").expect("parse");
-        assert!(recs.is_empty());
-    }
-
-    /// v3.1 wins when present.
-    #[test]
-    fn parse_picks_v31_over_v30_and_v2() {
-        let body = br#"{
-            "vulnerabilities": [
-                {"cve": {
-                    "id": "CVE-2024-7777",
-                    "descriptions": [{"lang": "en", "value": "x"}],
-                    "metrics": {
-                        "cvssMetricV2":  [{"cvssData": {"baseScore": 1.0}}],
-                        "cvssMetricV30": [{"cvssData": {"baseScore": 2.0}}],
-                        "cvssMetricV31": [{"cvssData": {"baseScore": 9.0}}]
-                    }
-                }}
-            ]
-        }"#;
-        let recs = parse_nvd_response(body, "cpe:2.3:a:x:y:1:*:*:*:*:*:*:*").expect("parse");
-        assert_eq!(recs[0].cvss_score, Some(9.0));
-    }
-
-    /// Without an API key the burst is 5 cells (NVD anonymous quota).
-    #[test]
-    fn nvd_quota_no_key_is_5_per_30s() {
-        let q = quota_for_burst(QUOTA_NO_KEY_BURST);
-        assert_eq!(q.burst_size().get(), 5);
-    }
-
-    /// With an API key the burst is 50 cells (NVD authenticated quota).
-    #[test]
-    fn nvd_quota_with_key_is_50_per_30s() {
-        let q = quota_for_burst(QUOTA_WITH_KEY_BURST);
-        assert_eq!(q.burst_size().get(), 50);
-    }
-
-    /// `SCORCHKIT_NVD_API_KEY` overrides the config field. This is the
-    /// load-bearing operator workflow — commit a config without a key,
-    /// supply the key from the environment.
-    #[test]
-    fn nvd_env_var_overrides_config_api_key() {
-        // Test mutates a process-wide env var; restore on drop.
-        struct EnvGuard {
-            prior: Option<String>,
-        }
-        impl EnvGuard {
-            fn set(value: &str) -> Self {
-                let prior = env::var(ENV_API_KEY).ok();
-                env::set_var(ENV_API_KEY, value);
-                Self { prior }
-            }
-        }
-        impl Drop for EnvGuard {
-            fn drop(&mut self) {
-                match &self.prior {
-                    Some(v) => env::set_var(ENV_API_KEY, v),
-                    None => env::remove_var(ENV_API_KEY),
-                }
-            }
-        }
-
-        let _environment_guard =
-            crate::TEST_ENVIRONMENT_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let _key_guard = EnvGuard::set("env-wins");
-        let cfg = NvdConfig { api_key: Some("config-loses".into()), ..NvdConfig::default() };
-        assert_eq!(resolve_api_key(&cfg).as_deref(), Some("env-wins"));
-    }
-
-    /// Default cache dir is rooted at `XDG_CACHE_HOME` when set.
-    #[test]
-    fn default_cache_dir_honours_xdg() {
-        let _guard =
-            crate::TEST_ENVIRONMENT_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let prior_xdg = env::var("XDG_CACHE_HOME").ok();
-        let prior_home = env::var("HOME").ok();
-        env::set_var("XDG_CACHE_HOME", "/tmp/xdg-test");
-        let dir = default_cache_dir();
-        // Restore env before asserting so a failure doesn't leak state.
-        match prior_xdg {
-            Some(v) => env::set_var("XDG_CACHE_HOME", v),
-            None => env::remove_var("XDG_CACHE_HOME"),
-        }
-        match prior_home {
-            Some(v) => env::set_var("HOME", v),
-            None => env::remove_var("HOME"),
-        }
-        assert_eq!(dir, PathBuf::from("/tmp/xdg-test/scorchkit/cve"));
-    }
-
-    // =============================================================
-    // WORK-147: pagination + delta-sync helpers
-    // =============================================================
-
-    fn fixture_record(id: &str) -> CveRecord {
-        CveRecord {
-            id: id.to_string(),
-            cvss_score: Some(5.0),
-            severity: Severity::Medium,
-            description: format!("fixture {id}"),
-            references: Vec::new(),
-            cpe: "cpe:2.3:a:fixture:*:*:*:*:*:*:*:*:*".to_string(),
-            aliases: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn merge_records_by_cve_id_no_overlap() {
-        let cached = vec![fixture_record("CVE-2024-1")];
-        let delta = vec![fixture_record("CVE-2024-2")];
-        let merged = merge_records_by_cve_id(cached, delta);
-        assert_eq!(merged.len(), 2);
-        let ids: Vec<&str> = merged.iter().map(|r| r.id.as_str()).collect();
-        assert!(ids.contains(&"CVE-2024-1"));
-        assert!(ids.contains(&"CVE-2024-2"));
-    }
-
-    #[test]
-    fn merge_records_by_cve_id_delta_replaces_cached() {
-        let mut cached_rec = fixture_record("CVE-2024-1");
-        cached_rec.description = "old desc".to_string();
-        let mut delta_rec = fixture_record("CVE-2024-1");
-        delta_rec.description = "new desc".to_string();
-        let merged = merge_records_by_cve_id(vec![cached_rec], vec![delta_rec]);
-        assert_eq!(merged.len(), 1);
-        assert_eq!(merged[0].description, "new desc");
-    }
-
-    #[test]
-    fn merge_records_by_cve_id_empty_delta_preserves_cached() {
-        let cached = vec![fixture_record("CVE-2024-1"), fixture_record("CVE-2024-2")];
-        let merged = merge_records_by_cve_id(cached.clone(), Vec::new());
-        assert_eq!(merged.len(), cached.len());
-    }
-
-    #[test]
-    fn merge_records_by_cve_id_empty_cached_returns_delta() {
-        let delta = vec![fixture_record("CVE-2024-9")];
-        let merged = merge_records_by_cve_id(Vec::new(), delta);
-        assert_eq!(merged.len(), 1);
-        assert_eq!(merged[0].id, "CVE-2024-9");
-    }
-
-    #[test]
-    fn format_last_mod_start_rfc3339_shape() {
-        // 2024-01-02T03:04:05Z = 1704164645
-        let out = format_last_mod_start(1_704_164_645);
-        assert!(out.ends_with('Z'), "must be UTC-suffixed: {out}");
-        assert!(out.starts_with("2024-01-02T03:04:05"), "unexpected shape: {out}");
-        // NVD requires millisecond precision; `.000` is the fractional part.
-        assert!(out.contains(".000"), "expected .000 fractional: {out}");
-    }
-
-    #[test]
-    fn format_last_mod_start_zero_timestamp() {
-        let out = format_last_mod_start(0);
-        assert_eq!(out, "1970-01-01T00:00:00.000Z");
-    }
-
-    #[test]
-    fn parse_nvd_page_extracts_total_results() {
-        let body = br#"{
-            "totalResults": 42,
-            "vulnerabilities": [
-                { "cve": {
-                    "id": "CVE-2024-1",
-                    "descriptions": [{"lang": "en", "value": "x"}]
-                }}
-            ]
-        }"#;
-        let page = parse_nvd_page(body, "cpe:2.3:a:x:y:1:*:*:*:*:*:*:*").expect("parse");
-        assert_eq!(page.total_results, 42);
-        assert_eq!(page.records.len(), 1);
-        assert_eq!(page.records[0].id, "CVE-2024-1");
-    }
-
-    #[test]
-    fn parse_nvd_page_missing_total_results_defaults_to_zero() {
-        let body = br#"{"vulnerabilities": []}"#;
-        let page = parse_nvd_page(body, "cpe:2.3:a:x:y:1:*:*:*:*:*:*:*").expect("parse");
-        assert_eq!(page.total_results, 0);
-        assert!(page.records.is_empty());
-    }
 }

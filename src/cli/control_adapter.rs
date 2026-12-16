@@ -141,15 +141,6 @@ fn append_bounded<T>(values: &mut Vec<T>, page: Vec<T>, resource: &str) -> Resul
     Ok(())
 }
 
-#[cfg(test)]
-pub(super) fn append_bounded_for_test<T>(
-    values: &mut Vec<T>,
-    page: Vec<T>,
-    resource: &str,
-) -> Result<()> {
-    append_bounded(values, page, resource)
-}
-
 fn unexpected(resource: &str) -> ScorchError {
     ScorchError::Config(format!("control service returned an unexpected {resource} result"))
 }

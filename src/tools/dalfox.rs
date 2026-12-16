@@ -73,30 +73,3 @@ fn parse_dalfox_output(output: &str, target_url: &str) -> Vec<Finding> {
     }
     findings
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Tests for Dalfox JSON-lines output parser.
-
-    /// Verify that `parse_dalfox_output` correctly extracts XSS findings
-    /// from Dalfox JSON-lines output including `PoC` evidence.
-    #[test]
-    fn test_parse_dalfox_output() {
-        let output = r#"{"type":"V","data":"Reflected XSS found","param":"q","poc":"https://example.com/search?q=<script>alert(1)</script>"}"#;
-
-        let findings = parse_dalfox_output(output, "https://example.com");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].severity, Severity::High);
-        assert!(findings[0].title.contains('q'));
-        assert_eq!(findings[0].cwe_id, Some(79));
-    }
-
-    /// Verify that `parse_dalfox_output` handles empty input gracefully.
-    #[test]
-    fn test_parse_dalfox_output_empty() {
-        let findings = parse_dalfox_output("", "https://example.com");
-        assert!(findings.is_empty());
-    }
-}

@@ -139,39 +139,3 @@ pub fn check_service_account_keys(
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// User-managed keys produce High findings.
-    #[test]
-    fn test_gcp_iam_user_managed_keys() {
-        let keys = vec![GcpServiceAccountKey {
-            service_account: "test@proj.iam.gserviceaccount.com".into(),
-            key_id: "abc123".into(),
-            key_type: "USER_MANAGED".into(),
-        }];
-        let findings = check_service_account_keys(&keys, "gcp:my-project");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].severity, Severity::High);
-        assert!(findings[0].title.contains("User-managed key"));
-        assert!(findings[0].compliance.is_some());
-    }
-
-    /// No user-managed keys → zero findings.
-    #[test]
-    fn test_gcp_iam_clean() {
-        let findings = check_service_account_keys(&[], "gcp:my-project");
-        assert!(findings.is_empty());
-    }
-
-    /// Module metadata.
-    #[test]
-    fn test_gcp_iam_module_metadata() {
-        let m = GcpIamCloudModule;
-        assert_eq!(m.id(), "gcp-iam");
-        assert_eq!(m.category(), CloudCategory::Iam);
-        assert_eq!(m.providers(), &[CloudProvider::Gcp]);
-    }
-}

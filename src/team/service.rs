@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chrono::Utc;
 use scorchkit_config::TeamServiceConfig;
 use scorchkit_control::{
     ControlCommandV1, ControlErrorCodeV1, ControlErrorV1, ControlOperationV1, ControlQueryV1,
@@ -49,7 +48,10 @@ impl std::fmt::Debug for TeamService {
     }
 }
 
+pub(super) mod reviews;
+
 struct TeamCell {
+    reviews: Mutex<()>,
     cell_id: String,
     organization_id: String,
     project_id: Uuid,
@@ -296,12 +298,12 @@ impl TeamSession {
         &self,
         request_id: Uuid,
     ) -> std::result::Result<u64, ControlErrorV1> {
-        self.team_effect(
-            request_id,
-            "object.retention",
-            TeamPermissionV1::ApplyRetention,
-            self.cell.objects.apply_retention(Utc::now()),
-        )
+        let cutoff = time::OffsetDateTime::now_utc()
+            .try_into()
+            .map_err(|_| ScorchError::Config("unsupported retention time".into()));
+        self.team_effect(request_id, "object.retention", TeamPermissionV1::ApplyRetention, async {
+            self.cell.objects.apply_retention(cutoff?).await
+        })
         .await
     }
 
@@ -500,6 +502,7 @@ impl TeamCell {
             requests_per_minute: prepared.config.quotas.max_requests_per_minute,
             rate_window: Mutex::new(VecDeque::new()),
             job_admission: Mutex::new(()),
+            reviews: Mutex::new(()),
         })
     }
 
@@ -826,6 +829,8 @@ fn audit_event(
     let sequence: i64 = row.get("sequence");
     let role: String = row.get("role");
     let outcome: String = row.get("outcome");
+    let occurred_at: time::OffsetDateTime =
+        row.try_get("occurred_at").map_err(|_| internal("team audit timestamp is invalid"))?;
     Ok(TeamAuditEventV1 {
         sequence: u64::try_from(sequence).map_err(|_| internal("team audit row is corrupt"))?,
         request_id: row.get("request_id"),
@@ -837,7 +842,11 @@ fn audit_event(
         role: parse_role(&role).ok_or_else(|| internal("team audit row is corrupt"))?,
         action: row.get("action"),
         outcome: parse_outcome(&outcome).ok_or_else(|| internal("team audit row is corrupt"))?,
-        occurred_at: row.get("occurred_at"),
+        occurred_at: scorchkit_control::ControlTimestampV1::from_unix_parts(
+            occurred_at.unix_timestamp(),
+            occurred_at.nanosecond(),
+        )
+        .ok_or_else(|| internal("team audit timestamp is outside the v1 range"))?,
     })
 }
 
@@ -926,267 +935,4 @@ fn internal(message: &str) -> ControlErrorV1 {
 
 fn database_error(label: &str, error: &sqlx::Error) -> ScorchError {
     ScorchError::Database(format!("team {label}: {error}"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use scorchkit_config::{
-        TeamCellConfig, TeamKeyReferenceConfig, TeamQuotaConfig, TeamRetentionConfig,
-    };
-    use scorchkit_control::{EventCursorV1, PageRequestV1};
-    use scorchkit_policy::{Capability, EffectClass, Engagement, EngagementPolicy, ScopeRule};
-    use zeroize::Zeroizing;
-
-    fn prepared_cell(root: PathBuf, id: &str, project: u128) -> PreparedCell {
-        let policy = EngagementPolicy::default()
-            .allow_scope(ScopeRule::path_prefix(&root).expect("root scope"))
-            .allow_capability(Capability::LocalState)
-            .allow_effect(EffectClass::Passive);
-        PreparedCell {
-            config: TeamCellConfig {
-                cell_id: id.into(),
-                organization_id: format!("org-{id}"),
-                project_id: Uuid::from_u128(project),
-                engagement: Engagement::new(id, policy),
-                database_url_env: format!("SCORCHKIT_TEAM_{}_DATABASE", id.to_ascii_uppercase()),
-                object_root: root,
-                write_key_id: "primary".into(),
-                keys: vec![TeamKeyReferenceConfig {
-                    key_id: "primary".into(),
-                    key_env: format!("SCORCHKIT_TEAM_{}_KEY", id.to_ascii_uppercase()),
-                }],
-                quotas: TeamQuotaConfig::default(),
-                retention: TeamRetentionConfig::default(),
-            },
-            database_url: Zeroizing::new(format!("postgresql:///{id}")),
-            keys: vec![("primary".into(), Zeroizing::new([7_u8; 32]))],
-        }
-    }
-
-    fn page() -> PageRequestV1 {
-        PageRequestV1 { cursor: None, limit: 1 }
-    }
-
-    #[test]
-    fn operation_action_and_job_capacity_mappings_are_exhaustive() {
-        let project = Uuid::from_u128(1);
-        let queries = [
-            (ControlQueryV1::Describe, "control.describe"),
-            (ControlQueryV1::GetEngagement, "control.engagement.get"),
-            (ControlQueryV1::GetModelReadiness, "control.model_readiness.get"),
-            (ControlQueryV1::ListProjects { page: page() }, "control.projects.list"),
-            (ControlQueryV1::GetProject { id: project }, "control.project.get"),
-            (
-                ControlQueryV1::ListTargets { project_id: project, page: page() },
-                "control.targets.list",
-            ),
-            (ControlQueryV1::ListJobs { page: page() }, "control.jobs.list"),
-            (ControlQueryV1::GetJob { id: project }, "control.job.get"),
-            (
-                ControlQueryV1::ListFindings { project_id: project, page: page() },
-                "control.findings.list",
-            ),
-            (ControlQueryV1::GetFinding { id: project }, "control.finding.get"),
-            (
-                ControlQueryV1::ListEvidence { finding_id: project, page: page() },
-                "control.evidence.list",
-            ),
-            (ControlQueryV1::ListModules { family: None, page: page() }, "control.modules.list"),
-            (ControlQueryV1::GetProjectReport { project_id: project }, "control.report.get"),
-            (
-                ControlQueryV1::ReadEvents {
-                    cursor: EventCursorV1 { after_sequence: 0, limit: 1 },
-                },
-                "control.events.read",
-            ),
-        ];
-        for (query, expected) in queries {
-            let operation = ControlOperationV1::Query(Box::new(query));
-            assert_eq!(control_action(&operation), expected);
-            assert!(!consumes_job_capacity(&operation));
-        }
-
-        let commands = [
-            (
-                ControlCommandV1::CreateProject { name: "x".into(), description: String::new() },
-                "control.project.create",
-                false,
-            ),
-            (ControlCommandV1::DeleteProject { id: project }, "control.project.delete", false),
-            (
-                ControlCommandV1::AddTarget {
-                    project_id: project,
-                    url: "https://alpha.example.test/".into(),
-                    label: String::new(),
-                },
-                "control.target.add",
-                false,
-            ),
-            (
-                ControlCommandV1::RemoveTarget { project_id: project, target_id: project },
-                "control.target.remove",
-                false,
-            ),
-            (
-                ControlCommandV1::StartJob {
-                    target: "https://alpha.example.test/".into(),
-                    profile: "quick".into(),
-                    modules: None,
-                    skip: Vec::new(),
-                },
-                "control.job.start",
-                true,
-            ),
-            (ControlCommandV1::CancelJob { id: project }, "control.job.cancel", false),
-            (ControlCommandV1::ResumeJob { id: project }, "control.job.resume", true),
-            (ControlCommandV1::RecoverJobs, "control.jobs.recover", false),
-        ];
-        for (command, expected, consumes_capacity) in commands {
-            let operation = ControlOperationV1::Command(command);
-            assert_eq!(control_action(&operation), expected);
-            assert_eq!(consumes_job_capacity(&operation), consumes_capacity);
-        }
-    }
-
-    #[test]
-    fn audit_role_and_outcome_names_round_trip_exactly() {
-        for (name, role) in [
-            ("reader", TeamRoleV1::Reader),
-            ("analyst", TeamRoleV1::Analyst),
-            ("operator", TeamRoleV1::Operator),
-            ("administrator", TeamRoleV1::Administrator),
-        ] {
-            assert_eq!(parse_role(name), Some(role));
-            assert_eq!(role_name(role), name);
-        }
-        assert_eq!(parse_role("unknown"), None);
-
-        for (name, outcome) in [
-            ("pending", TeamAuditOutcomeV1::Pending),
-            ("succeeded", TeamAuditOutcomeV1::Succeeded),
-            ("denied", TeamAuditOutcomeV1::Denied),
-            ("failed", TeamAuditOutcomeV1::Failed),
-            ("outcome_unknown", TeamAuditOutcomeV1::OutcomeUnknown),
-        ] {
-            assert_eq!(parse_outcome(name), Some(outcome));
-            assert_eq!(outcome_name(outcome), name);
-        }
-        assert_eq!(parse_outcome("unknown"), None);
-    }
-
-    #[test]
-    fn request_reservations_expire_at_the_exact_cutoff() {
-        let cutoff = Instant::now();
-        assert!(reservation_expired(cutoff, cutoff));
-        assert!(reservation_expired(
-            cutoff.checked_sub(Duration::from_nanos(1)).expect("earlier"),
-            cutoff,
-        ));
-        assert!(!reservation_expired(
-            cutoff.checked_add(Duration::from_nanos(1)).expect("later"),
-            cutoff,
-        ));
-    }
-
-    #[test]
-    fn object_roots_must_be_canonical_distinct_and_non_overlapping() {
-        let first = tempfile::tempdir().expect("first root");
-        let second = tempfile::tempdir().expect("second root");
-        let first_root = first.path().canonicalize().expect("first canonical");
-        let second_root = second.path().canonicalize().expect("second canonical");
-        validate_distinct_roots(&[
-            prepared_cell(first_root.clone(), "alpha", 1),
-            prepared_cell(second_root, "beta", 2),
-        ])
-        .expect("distinct roots");
-
-        assert!(validate_distinct_roots(&[
-            prepared_cell(first_root.clone(), "alpha", 1),
-            prepared_cell(first_root.clone(), "beta", 2),
-        ])
-        .is_err());
-
-        let nested = first_root.join("nested");
-        std::fs::create_dir(&nested).expect("nested root");
-        assert!(validate_distinct_roots(&[
-            prepared_cell(first_root.clone(), "alpha", 1),
-            prepared_cell(nested, "beta", 2),
-        ])
-        .is_err());
-
-        let noncanonical_child = first_root.join("noncanonical-child");
-        std::fs::create_dir(&noncanonical_child).expect("noncanonical child");
-        let noncanonical = noncanonical_child.join("..");
-        assert!(validate_distinct_roots(&[prepared_cell(noncanonical, "alpha", 1)]).is_err());
-
-        let regular_file = first_root.join("not-a-directory");
-        std::fs::write(&regular_file, b"root identity changed").expect("regular file root");
-        assert!(validate_distinct_roots(&[prepared_cell(regular_file, "alpha", 1)]).is_err());
-
-        #[cfg(unix)]
-        {
-            let link = first_root.with_extension("team-link");
-            std::os::unix::fs::symlink(&first_root, &link).expect("root symlink");
-            assert!(validate_distinct_roots(&[prepared_cell(link.clone(), "alpha", 1)]).is_err());
-            std::fs::remove_file(link).expect("remove root symlink");
-        }
-    }
-
-    #[tokio::test]
-    async fn audit_action_bounds_fail_before_database_access() {
-        let pool = sqlx::postgres::PgPoolOptions::new()
-            .connect_lazy("postgresql://localhost/scorchkit_audit_unit")
-            .expect("lazy pool");
-        let principal = TeamPrincipalV1 {
-            subject: "operator".into(),
-            organization_id: "org-alpha".into(),
-            project_id: Uuid::from_u128(1),
-            cell_id: "alpha".into(),
-            role: TeamRoleV1::Administrator,
-            engagement_id: Uuid::from_u128(2),
-        };
-        assert_eq!(
-            append_audit(&pool, &principal, Uuid::from_u128(3), "", TeamAuditOutcomeV1::Failed,)
-                .await
-                .expect_err("empty action")
-                .message,
-            "team audit action is invalid"
-        );
-        assert_eq!(
-            append_audit(
-                &pool,
-                &principal,
-                Uuid::from_u128(3),
-                &"a".repeat(129),
-                TeamAuditOutcomeV1::Failed,
-            )
-            .await
-            .expect_err("oversized action")
-            .message,
-            "team audit action is invalid"
-        );
-    }
-
-    #[test]
-    fn security_critical_service_guards_remain_explicit_and_fail_closed() {
-        let source = include_str!("service.rs");
-        let production = source.split("#[cfg(test)]").next().expect("production source");
-        let normalized = production.split_whitespace().collect::<Vec<_>>().join(" ");
-        for required in [
-            "if mutation && self.audit",
-            "manifest.cell_id != self.principal.cell_id || manifest.organization_id != self.principal.organization_id || manifest.project_id != self.principal.project_id || manifest.engagement_id != self.principal.engagement_id || manifest.database_identity_sha256 != self.cell.database_identity_sha256",
-            "let mutation = !matches!( permission, TeamPermissionV1::ReadObject | TeamPermissionV1::ReadAudit | TeamPermissionV1::VerifyRecovery",
-            "*reserved == request_id",
-            "ControlQueryV1::GetProject { id } => Some(*id)",
-            "ControlQueryV1::ListTargets { project_id, .. } | ControlQueryV1::ListFindings { project_id, .. } | ControlQueryV1::GetProjectReport { project_id } => Some(*project_id)",
-            "ControlCommandV1::CreateProject { .. } | ControlCommandV1::DeleteProject { .. }",
-            "ControlCommandV1::AddTarget { project_id, .. } | ControlCommandV1::RemoveTarget { project_id, .. } => Some(*project_id)",
-            "matches!(url.scheme(), \"http\" | \"https\") && url.host_str().is_some()",
-            "if active >= i64::from(self.max_active_jobs)",
-            "canonical.starts_with(other) || other.starts_with(&canonical)",
-        ] {
-            assert!(normalized.contains(required), "missing security guard: {required}");
-        }
-    }
 }

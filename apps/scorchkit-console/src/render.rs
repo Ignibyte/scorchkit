@@ -153,7 +153,7 @@ pub fn dashboard(
         engagement_enabled: engagement.enabled,
         engagement_expiry: engagement
             .expires_at
-            .map_or_else(|| "No expiry".to_owned(), |value| value.to_rfc3339()),
+            .map_or_else(|| "No expiry".to_owned(), |value| value.to_string()),
         capabilities: join_or_none(&engagement.capabilities),
         effects: join_or_none(&engagement.effects),
         projects: projects.items.into_iter().map(project_row).collect(),

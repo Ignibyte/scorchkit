@@ -21,3 +21,10 @@ fn test_code_subcommand_help() {
 fn test_code_subcommand_no_path() {
     Command::cargo_bin("scorchkit").expect("binary exists").arg("code").assert().failure();
 }
+
+#[path = "code_scan/lockfiles.rs"]
+mod lockfiles;
+
+#[cfg(unix)]
+#[path = "code_scan/recorded.rs"]
+mod recorded;

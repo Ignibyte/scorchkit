@@ -141,14 +141,7 @@ Wall-clock budget: up to 30 min total (15-min sub-timeout per provider via `run_
 
 ## Testing
 
-`src/cloud/scoutsuite.rs` ships 16 unit tests:
-
-- `select_providers` — 8 tests covering single-target paths and `All`-mode fan-out resolution
-- Per-provider argv builder — 5 tests with golden vectors for AWS / GCP / Azure
-- JSON parser — 2 tests (extraction with provider tag + flagged-items filter; empty/invalid input)
-- Module trait surface — 1 test pinning id / category / providers / required_tool
-
-Live smoke against real cloud accounts is deferred to WORK-154 normalization phase.
+Run `just integration` for the workspace integration checks.
 
 ## Follow-up work
 

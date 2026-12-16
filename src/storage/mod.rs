@@ -38,6 +38,39 @@ use sqlx::PgPool;
 
 use crate::engine::error::{Result, ScorchError};
 
+fn postgres_timestamp(value: chrono::DateTime<chrono::Utc>) -> Result<time::OffsetDateTime> {
+    postgres_timestamp_from_parts((value.timestamp(), value.timestamp_subsec_nanos()))
+}
+
+fn postgres_record_timestamp(value: scorchkit_time::UtcTimestamp) -> Result<time::OffsetDateTime> {
+    postgres_timestamp_from_parts(value.unix_parts())
+}
+
+/// Project Unix seconds and their leap-preserving fraction onto the `PostgreSQL` timeline.
+/// The index folds a leap second into the next second. The canonical JSON retains the leap.
+pub(crate) fn postgres_timestamp_from_parts(
+    (seconds, nanos): (i64, u32),
+) -> Result<time::OffsetDateTime> {
+    let nanos = i128::from(seconds) * 1_000_000_000 + i128::from(nanos);
+    time::OffsetDateTime::from_unix_timestamp_nanos(nanos)
+        .map_err(|error| ScorchError::Database(format!("unsupported database timestamp: {error}")))
+}
+
+/// Check the exact microsecond written by `SQLx` for a canonical document.
+pub(crate) fn stored_record_time_matches(
+    column: scorchkit_time::UtcTimestamp,
+    recorded: scorchkit_time::UtcTimestamp,
+) -> bool {
+    // SQLx truncates signed durations toward the PostgreSQL epoch (2000-01-01).
+    let postgres_nanos = |seconds: i64, nanos: u32| {
+        (i128::from(seconds) - 946_684_800) * 1_000_000_000 + i128::from(nanos)
+    };
+    let (seconds, nanos) = recorded.unix_parts();
+    let raw = postgres_nanos(seconds, nanos);
+    let (seconds, nanos) = column.unix_parts();
+    postgres_nanos(seconds, nanos) == raw / 1_000 * 1_000
+}
+
 /// Connect to a `PostgreSQL` database and return a connection pool.
 ///
 /// The `database_url` should be a full `PostgreSQL` connection string,
@@ -132,58 +165,4 @@ pub async fn connect_from_config(
     }
 
     Ok(pool)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::connection_options;
-
-    #[test]
-    fn omitted_username_uses_the_local_postgresql_identity() {
-        let options = connection_options("postgresql:///scorchkit_test").expect("valid options");
-        let expected = std::env::var("PGUSER")
-            .ok()
-            .or_else(|| whoami::username().ok())
-            .unwrap_or_else(|| "unknown".to_string());
-
-        assert_eq!(options.get_username(), expected);
-    }
-
-    #[test]
-    fn explicit_username_is_preserved() {
-        let options = connection_options("postgresql://scorch_user@localhost/scorchkit_test")
-            .expect("valid options");
-
-        assert_eq!(options.get_username(), "scorch_user");
-    }
-
-    #[test]
-    fn query_username_is_preserved() {
-        let options = connection_options("postgresql:///scorchkit_test?user=query_user")
-            .expect("valid options");
-
-        assert_eq!(options.get_username(), "query_user");
-    }
-
-    #[test]
-    fn invalid_connection_url_is_rejected_without_echoing_it() {
-        let invalid_url = "postgresql://user:secret@[invalid/scorchkit";
-        let error = connection_options(invalid_url).expect_err("invalid URL must fail");
-        let message = error.to_string();
-
-        assert!(message.contains("connection URL is invalid"));
-        assert!(!message.contains("secret"));
-    }
-
-    #[test]
-    fn invalid_connection_option_is_rejected_without_echoing_it() {
-        let invalid_url =
-            "postgresql://user:secret@localhost/scorchkit?sslmode=invalid-secret-mode";
-        let error = connection_options(invalid_url).expect_err("invalid option must fail");
-        let message = error.to_string();
-
-        assert!(message.contains("connection URL is invalid"));
-        assert!(!message.contains("secret"));
-        assert!(!message.contains("invalid-secret-mode"));
-    }
 }

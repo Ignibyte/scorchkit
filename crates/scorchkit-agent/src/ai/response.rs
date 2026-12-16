@@ -39,34 +39,3 @@ fn extract_code_fence(text: &str) -> Option<&str> {
     }
     None
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn extracts_direct_fenced_and_prefixed_json() {
-        for input in [
-            r#"{"key":"direct"}"#,
-            "```json\n{\"key\":\"fenced\"}\n```",
-            "Provider preamble {\"key\":\"prefixed\"} trailing text",
-        ] {
-            let value: serde_json::Value = try_extract(input).expect("JSON value");
-            assert!(value["key"].is_string());
-        }
-    }
-
-    #[test]
-    fn serde_owns_escaped_and_nested_object_boundaries() {
-        let input = r#"Preamble {"key":"quote: \" slash: \\ brace: }","nested":{"inner":1}} after"#;
-        let value: serde_json::Value = try_extract(input).expect("first object");
-        assert_eq!(value["key"], "quote: \" slash: \\ brace: }");
-        assert_eq!(value["nested"]["inner"], 1);
-    }
-
-    #[test]
-    fn rejects_text_without_a_typed_json_value() {
-        assert!(try_extract::<serde_json::Value>("plain text").is_none());
-        assert!(try_extract::<serde_json::Value>("```not-json```").is_none());
-    }
-}

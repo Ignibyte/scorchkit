@@ -51,6 +51,3 @@ pub mod runner {
         pub use crate::webhook::*;
     }
 }
-
-#[cfg(test)]
-pub(crate) static TEST_ENVIRONMENT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

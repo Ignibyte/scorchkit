@@ -361,18 +361,12 @@ validate_phase_evidence() {
             # shellcheck source=bin/gate-state.sh
             . "$ROOT_DIR/bin/gate-state.sh" || return 1
             scorchkit_verify_gate_receipt || {
-                echo "validation requires a matching DIFF, FULL, or approved focused-repair receipt" >&2
+                echo "validation requires a matching DIFF or FULL receipt" >&2
                 return 1
             }
             receipt_mode="$(scorchkit_gate_receipt_mode)" || return 1
             case "$receipt_mode" in
                 diff | full) ;;
-                focused-repair)
-                    [ "$(frontmatter_value "$spec" focused_repair)" = "approved" ] || {
-                        echo "focused-repair validation is not approved for this ticket" >&2
-                        return 1
-                    }
-                    ;;
                 *)
                     echo "validation receipt has an unsupported mode: $receipt_mode" >&2
                     return 1

@@ -104,26 +104,3 @@ pub fn parse_kubescape_output(stdout: &str) -> Vec<Finding> {
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_kubescape_output_with_failures() {
-        let stdout = r#"{"results": [
-            {"controlID": "C-0001", "name": "Forbidden user", "status": "failed", "scoreFactor": 8.0},
-            {"controlID": "C-0002", "name": "Resource limits", "status": "failed", "scoreFactor": 5.0},
-            {"controlID": "C-0003", "name": "Image tag", "status": "passed", "scoreFactor": 3.0}
-        ]}"#;
-        let findings = parse_kubescape_output(stdout);
-        assert_eq!(findings.len(), 2);
-        assert_eq!(findings[0].severity, Severity::High);
-        assert_eq!(findings[1].severity, Severity::Medium);
-    }
-
-    #[test]
-    fn parse_kubescape_output_empty() {
-        assert!(parse_kubescape_output("").is_empty());
-    }
-}

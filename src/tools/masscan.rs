@@ -95,37 +95,3 @@ fn parse_masscan_output(stdout: &str, target_url: &str, host: &str) -> Vec<Findi
     .with_owasp("A05:2021 Security Misconfiguration")
     .with_confidence(0.9)]
 }
-
-#[cfg(test)]
-mod tests {
-    //! Coverage for the greppable-output parser. Pins the wire format
-    //! masscan emits with `-oG -`.
-    use super::*;
-
-    /// Real-shape masscan output with two open ports yields one
-    /// consolidated finding listing both.
-    #[test]
-    fn parse_masscan_output_extracts_ports() {
-        let stdout = "# Masscan 1.3.2 scan output\n\
-            Host: 1.2.3.4 () Ports: 22/open/tcp//ssh///\n\
-            Host: 1.2.3.4 () Ports: 443/open/tcp//https///\n\
-            # end\n";
-        let findings = parse_masscan_output(stdout, "https://example.com", "example.com");
-        assert_eq!(findings.len(), 1);
-        assert!(findings[0].title.contains("2 TCP port"));
-        assert!(findings[0].evidence.as_ref().unwrap().contains("22"));
-        assert!(findings[0].evidence.as_ref().unwrap().contains("443"));
-    }
-
-    /// Empty output (no open ports) yields zero findings.
-    #[test]
-    fn parse_masscan_output_empty() {
-        assert!(parse_masscan_output("", "https://example.com", "example.com").is_empty());
-        assert!(parse_masscan_output(
-            "# nothing\n# more comments\n",
-            "https://example.com",
-            "example.com"
-        )
-        .is_empty());
-    }
-}

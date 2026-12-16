@@ -26,8 +26,8 @@ fn test_scan_schedule_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
         engagement_snapshot: Some(serde_json::json!({"id": uuid::Uuid::new_v4()})),
         enabled: true,
         last_run: None,
-        next_run: Utc::now(),
-        created_at: Utc::now(),
+        next_run: "2000-01-01T00:00:00Z".parse()?,
+        created_at: "1999-12-31T23:59:59.123456789Z".parse()?,
     };
 
     let json = serde_json::to_string(&schedule)?;
@@ -39,6 +39,11 @@ fn test_scan_schedule_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
     assert!(parsed.engagement_snapshot.is_some());
     assert!(parsed.enabled);
     assert!(parsed.last_run.is_none());
+    assert_eq!(parsed.next_run, schedule.next_run);
+    assert_eq!(parsed.created_at, schedule.created_at);
+    let document = serde_json::to_value(parsed)?;
+    assert_eq!(document["created_at"], "1999-12-31T23:59:59.123456789Z");
+    assert_eq!(document["next_run"], "2000-01-01T00:00:00Z");
     Ok(())
 }
 
@@ -88,6 +93,27 @@ fn test_compute_next_run_daily() {
     assert_eq!(next.day(), 30);
     assert_eq!(next.hour(), 0);
     assert_eq!(next.minute(), 0);
+}
+
+// Expected instants captured from the v1 calendar implementation (croner 3.0.1).
+#[cfg(feature = "storage")]
+#[test]
+fn stored_calendar_expressions_replay_their_original_instants(
+) -> Result<(), Box<dyn std::error::Error>> {
+    for (expression, base, expected) in [
+        ("0 * * * *", "2026-03-29T11:00:00Z", Some("2026-03-29T12:00:00Z")),
+        ("0 0 * * *", "2026-12-31T23:59:59.900Z", Some("2027-01-01T00:00:00.900Z")),
+        ("0 0 * * *", "2016-12-31T23:59:60.5Z", Some("2017-01-01T00:00:00.500Z")),
+        ("0 0 29 FEB *", "2026-12-31T23:59:59.900Z", Some("2028-02-29T00:00:00Z")),
+        ("1,9 0/3 * * *", "2026-03-29T11:00:00Z", Some("2026-03-29T12:01:00Z")),
+        ("0 0 * * 1,L", "2026-03-29T11:00:00Z", Some("2026-03-30T00:00:00Z")),
+        ("0 0 0 1 1 * 1999", "2026-03-29T11:00:00Z", None),
+        ("0 0 LW * *", "2026-03-29T11:00:00Z", None),
+    ] {
+        let next = compute_next_run_after(expression, &base.parse()?);
+        assert_eq!(next, expected.map(str::parse).transpose()?, "{expression} after {base}");
+    }
+    Ok(())
 }
 
 /// Verify MCP `ScheduleScanParams` deserializes from JSON correctly.

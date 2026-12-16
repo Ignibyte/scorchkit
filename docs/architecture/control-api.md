@@ -70,7 +70,13 @@ is never returned. Finding pages use immutable `(first_seen, id)` ordering, evid
 `(collected_at, id)`, and the cursor row itself is revalidated before either continuation query.
 Append-preserved agent/model analysis children are bounded and independently checked against their
 raw document, schema, identity, parent, and timestamp before being reattached to the canonical
-finding returned through control and MCP.
+finding returned through control and MCP. The raw evidence and analysis documents retain their
+original timestamp precision. For indexed times, the database writer maps a leap second to the
+following second with the same fractional part. It then truncates the signed interval from
+2000-01-01 UTC to microseconds. Verification checks that precise stored value.
+A difference of one microsecond fails verification. Triage and correlation history, suppressions
+and stored path transitions use the same comparison. Suppression activation and expiry use the
+original instants from the validated document, including fractions smaller than one microsecond.
 
 Triage commands first validate local-state grants, load the complete canonical finding, derive its
 runtime, source, artifact, network, or cloud policy target (falling back to the originating scan
@@ -100,6 +106,17 @@ or terminates with an explicit reset error when continuity can no longer be prov
 at the store boundary using immutable `(created_at, id)` ordering, so the durable 1,000-item
 administrative list ceiling cannot silently hide a continuation. Job target projections apply the
 same credential and sensitive-query redaction as registered targets.
+
+The v1 Rust package uses `scorchkit_control::ControlTimestampV1` for timestamps in resources,
+events, suppression commands, encrypted object metadata and recovery manifests. JSON uses a UTC
+string ending in `Z`. Whole seconds have no decimal point. Fractional seconds use three, six or
+nine digits. Recorded leap seconds retain the seconds field `60`. Rust consumers can parse and
+display the timestamp directly or use `unix_parts()` to preserve the leap second in numeric form.
+The control timestamp and `scorchkit_policy::UtcTimestamp` are names for the same Rust type.
+All timestamp fields on the public `scorchkit-storage` records use this type. Their database
+reader accepts PostgreSQL binary and ISO text timestamps and converts the session offset to UTC.
+Nullable timestamps preserve SQL NULL. A present value outside the supported range fails the read.
+Existing v1 archives use the same authenticated timestamp bytes.
 
 ## Loopback HTTP
 

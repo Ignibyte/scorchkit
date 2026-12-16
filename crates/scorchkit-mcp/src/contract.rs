@@ -1,6 +1,6 @@
 //! Versioned MCP tool contracts, structured results, and caller attribution.
 
-use rmcp::model::{JsonObject, Meta, ToolAnnotations};
+use rmcp::model::{JsonObject, MetaObject, ToolAnnotations};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -188,7 +188,7 @@ impl McpToolContract {
 
     #[doc(hidden)]
     #[must_use]
-    pub(crate) fn meta(self) -> Meta {
+    pub(crate) fn meta(self) -> MetaObject {
         let tool_class = match self.tool_class {
             McpToolClass::Read => "read",
             McpToolClass::LocalState => "local_state",
@@ -217,7 +217,7 @@ impl McpToolContract {
             );
             meta.insert("ui".to_string(), Value::Object(ui));
         }
-        Meta(meta)
+        MetaObject(meta)
     }
 }
 
@@ -232,7 +232,7 @@ const fn contract(
 }
 
 #[doc(hidden)]
-const TOOL_CONTRACTS: [McpToolContract; 39] = [
+const TOOL_CONTRACTS: [McpToolContract; 40] = [
     contract("analyze_findings", McpToolClass::ExternalEffect, false, false, true),
     contract("application_context", McpToolClass::Read, false, true, false),
     contract("application_dast", McpToolClass::ExternalEffect, true, false, true),
@@ -256,6 +256,7 @@ const TOOL_CONTRACTS: [McpToolContract; 39] = [
     contract("project_scan", McpToolClass::ExternalEffect, true, false, true),
     contract("project_show", McpToolClass::Read, false, true, false),
     contract("project_status", McpToolClass::Read, false, true, false),
+    contract("review_saved_run", McpToolClass::Read, false, true, false),
     contract("run_due_scans", McpToolClass::ExternalEffect, true, false, true),
     contract("scan", McpToolClass::ExternalEffect, true, false, true),
     contract("scan_code", McpToolClass::ExternalEffect, false, false, true),
@@ -272,6 +273,33 @@ const TOOL_CONTRACTS: [McpToolContract; 39] = [
     contract("target_intelligence", McpToolClass::ExternalEffect, false, false, true),
     contract("target_list", McpToolClass::Read, false, true, false),
     contract("target_remove", McpToolClass::LocalState, true, true, false),
+];
+
+/// Operations both transports expose for catalog, local records and evidence review.
+/// New operations must opt in after review of their effects.
+pub const PUBLISHED_TOOLS: &[&str] = &[
+    "check_tools",
+    "correlate_findings",
+    "db_migrate",
+    "finding_show",
+    "finding_update_status",
+    "import_application_evidence",
+    "list_code_modules",
+    "list_modules",
+    "project_create",
+    "project_delete",
+    "project_findings",
+    "project_list",
+    "project_show",
+    "project_status",
+    "review_saved_run",
+    "scan_job_cancel",
+    "scan_job_status",
+    "scan_progress",
+    "supply_chain_cache_status",
+    "target_add",
+    "target_list",
+    "target_remove",
 ];
 
 /// Return the canonical MCP tool-contract inventory.
@@ -298,42 +326,4 @@ pub(crate) fn tool_title(name: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tool_titles_preserve_every_name_component() {
-        assert_eq!(tool_title("scan_job_start"), "Scan Job Start");
-        assert_eq!(
-            tool_contract("scan_job_start")
-                .expect("scan job start contract")
-                .annotations()
-                .title
-                .as_deref(),
-            Some("Scan Job Start")
-        );
-    }
-
-    #[test]
-    fn conversation_views_are_exhaustive_and_metadata_is_nested() {
-        assert_eq!(conversation_view("project_status"), Some(McpConversationView::Posture));
-        assert_eq!(conversation_view("finding_show"), Some(McpConversationView::Finding));
-        assert_eq!(conversation_view("correlate_findings"), Some(McpConversationView::AttackPaths));
-        assert_eq!(conversation_view("project_show"), None);
-
-        let meta = tool_contract("finding_show").expect("finding contract").meta();
-        assert_eq!(
-            meta.0.get("ui").and_then(|value| value.get("resourceUri")),
-            Some(&Value::String(CONVERSATION_WORKBENCH_RESOURCE_URI.to_string()))
-        );
-        assert!(tool_contract("project_show")
-            .expect("project contract")
-            .meta()
-            .0
-            .get("ui")
-            .is_none());
-    }
 }

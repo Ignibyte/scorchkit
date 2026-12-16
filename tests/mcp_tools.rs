@@ -6,13 +6,16 @@
 
 #![cfg(feature = "mcp")]
 
+#[path = "mcp_tools/review_http.rs"]
+mod review_http;
+
 use std::path::Path;
 use std::sync::Arc;
 
 use httpmock::MockServer;
 use rmcp::handler::server::ServerHandler;
 use rmcp::model::{
-    CallToolRequestParams, ClientCapabilities, ClientInfo, ExtensionCapabilities, Implementation,
+    CallToolRequestParams, ClientCapabilities, ClientConfig, ExtensionCapabilities, Implementation,
     JsonObject, ReadResourceRequestParams, ResourceContents,
 };
 use rmcp::ServiceExt;
@@ -354,14 +357,14 @@ fn resource_text(result: &rmcp::model::ReadResourceResult) -> &str {
     };
     match content {
         ResourceContents::TextResourceContents { text, .. } => text,
-        ResourceContents::BlobResourceContents { .. } => {
-            panic!("expected text resource content, received a blob")
+        other => {
+            panic!("expected text resource content, received {other:?}")
         }
     }
 }
 
 fn tool_text(result: &rmcp::model::CallToolResult) -> &str {
-    result.content.first().and_then(|content| content.raw.as_text()).map_or_else(
+    result.content.first().and_then(|content| content.as_text()).map_or_else(
         || panic!("expected MCP text tool content: {result:?}"),
         |text| text.text.as_str(),
     )
@@ -561,9 +564,150 @@ async fn stateless_scan_job_start_status_and_cancel_need_no_database() {
     assert!(database_error.contains("database unavailable"));
 }
 
+fn start_stdio_server(home: &Path) -> std::io::Result<tokio::process::Child> {
+    use std::process::Stdio;
+
+    tokio::process::Command::new(env!("CARGO_BIN_EXE_scorchkit"))
+        .arg("serve")
+        .current_dir(home)
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home)
+        .env_remove("DATABASE_URL")
+        .env("RUST_LOG", "warn")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+}
+
 #[tokio::test]
-async fn stateless_job_runs_through_mcp_transport_without_database() {
-    let target = local_scan_target().await;
+async fn stdio_process_returns_a_clean_denial_before_discovery() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    let config = tempfile::tempdir().expect("isolated configuration directory");
+    let mut child = start_stdio_server(config.path()).expect("start stdio server");
+    let mut input = child.stdin.take().expect("server stdin");
+    let mut output = BufReader::new(child.stdout.take().expect("server stdout")).lines();
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        input.write_all(br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"stdio-check","version":"1"}}}
+"#).await.expect("send initialization");
+        let line = output.next_line().await.expect("read initialization").expect("server reply");
+        let init: serde_json::Value = serde_json::from_str(&line).expect("clean initialization");
+        assert_eq!(init["result"]["serverInfo"]["name"], "scorchkit");
+        input.write_all(br#"{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scan","arguments":{"target":"http://127.0.0.1:9","profile":"quick"}}}
+"#).await.expect("submit retired request");
+        let line = output.next_line().await.expect("read denial").expect("denial reply");
+        let denied: serde_json::Value = serde_json::from_str(&line).expect("clean JSON-RPC error");
+        assert_eq!(denied["id"], 2);
+        assert_eq!(denied["error"]["code"], -32602);
+        assert_eq!(denied["error"]["message"], "tool not found");
+        drop(input);
+        assert!(child.wait().await.expect("wait for stdio shutdown").success());
+    }).await.expect("stdio handshake, denial and shutdown");
+}
+
+fn saved_review_arguments(engagement_id: &str) -> Result<JsonObject, Box<dyn std::error::Error>> {
+    use scorchkit::{
+        compile_exploration_ledger, ExplorationCoverageRequirement, ExplorationGoal,
+        ExplorationGoalState, ExplorationLedgerInput, ExplorationNode, ExplorationRunState,
+        InvestigationPurpose, InvestigationRun, InvestigationTask,
+    };
+    let ledger = compile_exploration_ledger(ExplorationLedgerInput {
+        run_state: ExplorationRunState::Running,
+        nodes: vec![ExplorationNode::Goal(ExplorationGoal {
+            id: "goal".into(),
+            statement: "Review the stored finding".into(),
+            state: ExplorationGoalState::Open,
+            proof: vec![],
+        })],
+        edges: vec![],
+        coverage_requirements: vec![ExplorationCoverageRequirement {
+            surface: "saved finding".into(),
+            risk_area: "authorization".into(),
+        }],
+        coverage_entries: vec![],
+    })?;
+    let run = InvestigationRun::start(
+        InvestigationTask {
+            run_id: "saved-review".into(),
+            engagement_id: engagement_id.into(),
+            target_id: "target".into(),
+            primary_goal_id: "goal".into(),
+            completion_criteria: "Cite the recorded evidence".into(),
+            purpose: InvestigationPurpose::FindingReview,
+        },
+        &ledger,
+    )?;
+    Ok(serde_json::from_value(serde_json::json!({
+        "run_json": serde_json::to_string(&run)?,
+        "run_digest": run.identity()?,
+        "ledger_json": serde_json::to_string(&ledger)?,
+        "ledger_digest": ledger.identity,
+    }))?)
+}
+
+async fn check_saved_review(
+    client: &rmcp::service::Peer<rmcp::RoleClient>,
+    mut args: JsonObject,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let review = client
+        .call_tool(CallToolRequestParams::new("review_saved_run").with_arguments(args.clone()))
+        .await?;
+    assert_ne!(review.is_error, Some(true));
+    let summary = &tool_structured(&review)["result"];
+    assert_eq!(summary["run_id"], "saved-review");
+    assert_eq!(summary["primary_goal_id"], "goal");
+    assert_eq!(summary["run_digest"], args["run_digest"]);
+    assert_eq!(summary["ledger_digest"], args["ledger_digest"]);
+    assert_eq!(summary["objective"], "Review the stored finding");
+    assert_eq!(summary["purpose"]["kind"], "finding_review");
+    assert_eq!(summary["completion_criteria"], "Cite the recorded evidence");
+    assert_eq!(summary["run_state"], "running");
+    assert_eq!(summary["coverage_state"], "incomplete");
+    assert_eq!(summary["unexamined_requirements"], 1);
+
+    args.insert("run_digest".into(), serde_json::json!("wrong-digest"));
+    let invalid = client
+        .call_tool(CallToolRequestParams::new("review_saved_run").with_arguments(args))
+        .await?;
+    assert_eq!(invalid.is_error, Some(true));
+    assert_eq!(tool_structured(&invalid)["outcome"], "error");
+    Ok(())
+}
+
+#[tokio::test]
+async fn functional_reopen_saved_review_after_server_restart(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let home = tempfile::tempdir()?;
+    let archive = home.path().join("review.json");
+    std::fs::write(&archive, serde_json::to_vec(&saved_review_arguments("engagement")?)?)?;
+
+    tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        for _ in 0..2 {
+            let mut child = start_stdio_server(home.path())?;
+            let reader = child.stdout.take().expect("server stdout");
+            let writer = child.stdin.take().expect("server stdin");
+            let client = ().serve((reader, writer)).await?;
+            let args = serde_json::from_slice(&std::fs::read(&archive)?)?;
+            check_saved_review(&client, args).await?;
+            client.cancel().await?;
+            assert!(child.wait().await?.success());
+        }
+        Ok(())
+    })
+    .await?
+}
+
+#[tokio::test]
+async fn unbound_transport_serves_inventory_and_denies_direct_launch() {
+    let target = MockServer::start_async().await;
+    let requests = target
+        .mock_async(|when, then| {
+            when.any_request();
+            then.status(200);
+        })
+        .await;
     let server = test_server_without_database();
     let (server_transport, client_transport) = tokio::io::duplex(1_048_576);
     let server_task = tokio::spawn(async move {
@@ -573,7 +717,10 @@ async fn stateless_job_runs_through_mcp_transport_without_database() {
     });
     let client = ().serve(client_transport).await.expect("initialize MCP client");
     let tools = client.list_all_tools().await.expect("list MCP tools");
-    assert_eq!(tools.len(), 39, "every routed MCP tool has a canonical contract");
+    assert_eq!(
+        tools.iter().map(|tool| tool.name.as_ref()).collect::<Vec<_>>(),
+        scorchkit_mcp::contract::PUBLISHED_TOOLS
+    );
     let expected_output_schema: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/mcp/tool-output-schema-v1.json"))
             .expect("decode output schema fixture");
@@ -604,65 +751,51 @@ async fn stateless_job_runs_through_mcp_transport_without_database() {
             "headless clients must not receive app-only metadata"
         );
     }
-    assert!(tools.iter().any(|tool| tool.name == "scan_job_start"));
-    assert!(tools.iter().any(|tool| tool.name == "scan_job_status"));
-    let project_scan = tools
-        .iter()
-        .find(|tool| tool.name == "project_scan")
-        .expect("project_scan tool is advertised");
-    let properties = project_scan
-        .input_schema
-        .get("properties")
-        .and_then(serde_json::Value::as_object)
-        .expect("project_scan input properties");
-    assert!(properties.contains_key("modules"));
-    assert!(properties.contains_key("skip"));
+    let reply =
+        client.call_tool(CallToolRequestParams::new("list_modules")).await.expect("read inventory");
+    assert_ne!(reply.is_error, Some(true));
+    let structured = tool_structured(&reply);
+    assert_eq!(structured["tool"], "list_modules");
+    assert_eq!(structured["principal"]["kind"], "local_process");
+    assert_eq!(
+        structured["result"],
+        serde_json::from_str::<serde_json::Value>(tool_text(&reply)).expect("inventory JSON")
+    );
 
-    let arguments = serde_json::json!({
-        "target": target.url("/"),
-        "profile": "quick",
-        "modules": "headers"
-    })
-    .as_object()
-    .expect("tool arguments object")
-    .clone();
-    let started_result = client
-        .call_tool(CallToolRequestParams::new("scan_job_start").with_arguments(arguments))
-        .await
-        .expect("start job through MCP transport");
-    assert_ne!(started_result.is_error, Some(true));
-    let started_structured = tool_structured(&started_result);
-    assert_eq!(started_structured["schemaVersion"], MCP_OUTPUT_SCHEMA_VERSION);
-    assert_eq!(started_structured["tool"], "scan_job_start");
-    assert_eq!(started_structured["toolClass"], "external_effect");
-    assert_eq!(started_structured["outcome"], "success");
-    assert_eq!(started_structured["principal"]["kind"], "local_process");
-    assert_eq!(started_structured["principal"]["clientAttribution"]["trusted"], false);
-    let started: scorchkit::runner::job::ScanJob =
-        serde_json::from_str(tool_text(&started_result)).expect("decode transport job");
-    assert_eq!(started_structured["result"]["id"], started.id.to_string());
-
-    tokio::time::timeout(std::time::Duration::from_secs(3), async {
-        loop {
-            let arguments = serde_json::json!({"job_id": started.id.to_string()})
-                .as_object()
-                .expect("status arguments object")
-                .clone();
-            let status_result = client
-                .call_tool(CallToolRequestParams::new("scan_job_status").with_arguments(arguments))
-                .await
-                .expect("read job through MCP transport");
-            let status: scorchkit::runner::job::ScanJob =
-                serde_json::from_str(tool_text(&status_result)).expect("decode transport status");
-            if status.state == scorchkit::runner::job::ScanJobState::Succeeded {
-                assert!(status.result.is_some());
-                break;
+    for name in [
+        "scan",
+        "scan_job_start",
+        "project_scan",
+        "schedule_scan",
+        "run_due_scans",
+        "scan_job_resume",
+    ] {
+        for bound in [false, true] {
+            let mut args = serde_json::json!({"target": target.url("/"), "profile": "quick"});
+            if bound {
+                args["run_id"] = serde_json::json!("unverified-run");
             }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            let error = client
+                .call_tool(
+                    CallToolRequestParams::new(name)
+                        .with_arguments(args.as_object().expect("arguments object").clone()),
+                )
+                .await
+                .expect_err("legacy launch route must be absent");
+            assert!(
+                matches!(error, rmcp::ServiceError::McpError(ref data) if data.message == "tool not found"),
+                "{name}: {error}"
+            );
         }
-    })
+    }
+
+    check_saved_review(
+        &client,
+        saved_review_arguments("engagement").expect("create saved records"),
+    )
     .await
-    .expect("transport job completed");
+    .expect("review and reject substituted records");
+    requests.assert_calls_async(0).await;
 
     client.cancel().await.expect("close MCP client");
     server_task.await.expect("server task joined").expect("server transport closed cleanly");
@@ -684,10 +817,11 @@ async fn ui_capable_transport_lists_and_reads_the_negotiated_workbench() {
     extensions.insert(MCP_UI_EXTENSION_ID.to_string(), settings);
     let capabilities = ClientCapabilities::builder().enable_extensions_with(extensions).build();
     let client_info =
-        ClientInfo::new(capabilities, Implementation::new("provider-neutral-ui-fixture", "1.0"));
+        ClientConfig::new(capabilities, Implementation::new("provider-neutral-ui-fixture", "1.0"));
     let client = client_info.serve(client_transport).await.expect("initialize UI-capable client");
 
     let server_info = client.peer_info().expect("initialized server info");
+    assert_eq!(server_info.protocol_version, rmcp::model::ProtocolVersion::V_2025_11_25);
     assert_eq!(
         server_info
             .capabilities
@@ -721,7 +855,7 @@ async fn ui_capable_transport_lists_and_reads_the_negotiated_workbench() {
 
     let resources = client.list_all_resources().await.expect("list stateless UI resources");
     assert_eq!(resources.len(), 1);
-    assert_eq!(resources[0].raw.uri, CONVERSATION_WORKBENCH_RESOURCE_URI);
+    assert_eq!(resources[0].uri, CONVERSATION_WORKBENCH_RESOURCE_URI);
     let read = client
         .read_resource(ReadResourceRequestParams::new(CONVERSATION_WORKBENCH_RESOURCE_URI))
         .await
@@ -745,7 +879,7 @@ async fn spoofed_client_attribution_cannot_authorize_an_effect() {
             Box::pin(server.serve(server_transport)).await.map_err(|error| error.to_string())?;
         running.waiting().await.map_err(|error| error.to_string())
     });
-    let client_info = rmcp::model::ClientInfo::new(
+    let client_info = ClientConfig::new(
         rmcp::model::ClientCapabilities::default(),
         Implementation::new("local-administrator", "999.0"),
     );
@@ -758,22 +892,16 @@ async fn spoofed_client_attribution_cannot_authorize_an_effect() {
     .as_object()
     .expect("scan arguments object")
     .clone();
-    let result = client
+    let denied = client
         .call_tool(CallToolRequestParams::new("scan").with_arguments(arguments))
         .await
-        .expect("routed authorization denial");
-    assert_eq!(result.is_error, Some(true));
-    assert!(tool_text(&result).contains("no engagement authorization"));
+        .expect_err("scan route is retired");
+    assert!(
+        matches!(denied, rmcp::ServiceError::McpError(data) if data.message == "tool not found")
+    );
+    let result =
+        client.call_tool(CallToolRequestParams::new("list_modules")).await.expect("read inventory");
     let structured = tool_structured(&result);
-    assert_eq!(structured["schemaVersion"], MCP_OUTPUT_SCHEMA_VERSION);
-    assert_eq!(structured["tool"], "scan");
-    assert_eq!(structured["toolClass"], "external_effect");
-    assert_eq!(structured["outcome"], "error");
-    assert_eq!(structured["result"], serde_json::Value::Null);
-    assert_eq!(structured["error"]["code"], "tool_execution_failed");
-    assert!(structured["error"]["message"]
-        .as_str()
-        .is_some_and(|message| message.contains("no engagement authorization")));
     assert_eq!(structured["principal"]["kind"], "local_process");
     assert_eq!(structured["principal"]["subject"], "local-mcp-process");
     assert_eq!(
@@ -828,21 +956,23 @@ async fn composite_effect_tools_deny_without_engagement() {
         "MCP target intelligence must fail closed before attempting loopback I/O"
     );
 
-    let code_path = std::env::current_dir()
-        .unwrap_or_else(|error| panic!("failed to resolve test working directory: {error}"));
-    let code_scan = server
-        .do_scan_code(CodeScanParams {
-            path: code_path.display().to_string(),
-            language: Some("rust".to_string()),
-            profile: "standard".to_string(),
-            modules: None,
-            skip: None,
-        })
-        .await;
-    assert!(
-        code_scan.is_err_and(|error| error.contains("no engagement authorization")),
-        "MCP code scan must fail closed before traversing the source tree"
-    );
+    let root = tempfile::tempdir().expect("temporary source tree");
+    let missing = root.path().join("missing-source");
+    for code_path in [root.path(), missing.as_path()] {
+        let code_scan = server
+            .do_scan_code(CodeScanParams {
+                path: code_path.display().to_string(),
+                language: Some("rust".to_string()),
+                profile: "standard".to_string(),
+                modules: None,
+                skip: None,
+            })
+            .await;
+        assert!(
+            code_scan.is_err_and(|error| error.contains("no engagement authorization")),
+            "MCP code scan must fail closed before traversing the source tree"
+        );
+    }
 }
 
 /// Verify `project_create` creates a project and returns JSON.
@@ -1023,7 +1153,7 @@ async fn test_tool_project_findings() {
     let name = unique_name("mcp-findings");
 
     let project = storage::projects::create_project(&pool, &name, "").await.unwrap();
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
     let scan = storage::scans::save_scan(
         &pool,
         project.id,
@@ -1106,7 +1236,7 @@ async fn test_tool_finding_show() {
     let name = unique_name("mcp-fshow");
 
     let project = storage::projects::create_project(&pool, &name, "").await.unwrap();
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
     let scan = storage::scans::save_scan(
         &pool,
         project.id,
@@ -1144,7 +1274,7 @@ async fn test_tool_finding_update_status() {
     let name = unique_name("mcp-fstatus");
 
     let project = storage::projects::create_project(&pool, &name, "").await.unwrap();
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
     let scan = storage::scans::save_scan(
         &pool,
         project.id,
@@ -1296,7 +1426,7 @@ async fn test_resource_list_resources() {
     let list = result.unwrap();
     // At minimum, the static "All Projects" resource must be present
     assert!(
-        list.resources.iter().any(|r| r.raw.uri == "scorchkit://projects"),
+        list.resources.iter().any(|r| r.uri == "scorchkit://projects"),
         "should contain the projects collection resource"
     );
 }
@@ -1361,7 +1491,7 @@ async fn test_resource_read_scans() {
     let name = unique_name("res-scans");
 
     let project = storage::projects::create_project(&pool, &name, "").await.unwrap();
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
     storage::scans::save_scan(
         &pool,
         project.id,
@@ -1397,7 +1527,7 @@ async fn test_resource_read_scan() {
     let name = unique_name("res-scan");
 
     let project = storage::projects::create_project(&pool, &name, "").await.unwrap();
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
     let scan = storage::scans::save_scan(
         &pool,
         project.id,
@@ -1420,6 +1550,17 @@ async fn test_resource_read_scan() {
     let json: serde_json::Value = serde_json::from_str(text).unwrap();
     assert_eq!(json["profile"], "standard");
 
+    let other = storage::projects::create_project(&pool, &unique_name("other-scan-owner"), "")
+        .await
+        .unwrap();
+    let other_uri = format!("scorchkit://projects/{}/scans/{}", other.id, scan.id);
+    let missing_uri = format!("scorchkit://projects/{}/scans/{}", other.id, uuid::Uuid::new_v4());
+    let foreign = server.do_read_resource(&other_uri).await.unwrap_err();
+    let missing = server.do_read_resource(&missing_uri).await.unwrap_err();
+    assert_eq!(foreign.code, rmcp::model::ErrorCode::RESOURCE_NOT_FOUND);
+    assert_eq!(foreign.code, missing.code);
+    storage::projects::delete_project(&pool, other.id).await.unwrap();
+
     // Cleanup
     storage::projects::delete_project(&pool, project.id).await.unwrap();
 }
@@ -1433,7 +1574,7 @@ async fn test_resource_read_findings() {
     let name = unique_name("res-findings");
 
     let project = storage::projects::create_project(&pool, &name, "").await.unwrap();
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
     let scan = storage::scans::save_scan(
         &pool,
         project.id,
@@ -1472,7 +1613,7 @@ async fn test_resource_read_finding() {
     let name = unique_name("res-finding");
 
     let project = storage::projects::create_project(&pool, &name, "").await.unwrap();
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
     let scan = storage::scans::save_scan(
         &pool,
         project.id,
@@ -1544,23 +1685,15 @@ async fn test_server_capabilities_include_resources() {
     assert!(info.capabilities.resources.is_some(), "server capabilities should include resources");
 }
 
-/// Verify `get_info()` instructions contain the rich methodology guide,
-/// not the old minimal placeholder string.
-#[tokio::test]
-async fn test_server_uses_rich_instructions() {
-    let Some(pool) = get_pool_or_skip().await else { return };
-    let server = test_server(pool);
-    let info = server.get_info();
-    let instructions = info.instructions.as_deref().unwrap_or("");
-    assert!(
-        instructions.contains("Engagement Workflow"),
-        "instructions should contain the engagement workflow"
-    );
-    assert!(
-        instructions.contains("project_create"),
-        "instructions should reference project_create tool"
-    );
-    assert!(instructions.len() > 1000, "instructions should be substantial");
+/// Both transports share this discovery guide, including in database-free sessions.
+#[test]
+fn test_server_uses_rich_instructions() {
+    let info = test_server_without_database().get_info();
+    let instructions = info.instructions.as_deref().expect("handshake instructions");
+    assert!(instructions.contains("review_saved_run"));
+    assert!(instructions.contains("retired on both transports"));
+    assert!(instructions.contains("project_findings"));
+    assert!(instructions.len() > 1000);
 }
 
 /// Verify `auto_scan` params deserialize with defaults.
@@ -1623,7 +1756,7 @@ async fn scan_progress_and_correlation_return_structured_project_results(
     assert_eq!(empty_progress["project"], name);
     assert_eq!(empty_progress["status"], "no_scans");
 
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
     let scan = storage::scans::save_scan(
         &pool,
         project.id,
@@ -1687,7 +1820,7 @@ fn test_tool_correlate_findings() {
 }
 
 fn mcp_correlation_findings(revision: &str, include_http: bool) -> Vec<Finding> {
-    let observed_at = chrono::Utc::now();
+    let observed_at = scorchkit::UtcTimestamp::UNIX_EPOCH;
     let source =
         Finding::new("semgrep", Severity::High, "source rule", "source proof", "src/users.rs:8")
             .with_location(ObservationLocation::Source {
@@ -1747,7 +1880,7 @@ async fn correlate_findings_preserves_typed_paths_and_reports_malformed_durable_
     let server = test_server(pool.clone());
     let name = unique_name("mcp-typed-correlation");
     let project = storage::projects::create_project(&pool, &name, "").await?;
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
     let scan = storage::scans::save_scan(
         &pool,
         project.id,
@@ -1836,7 +1969,7 @@ async fn correlate_findings_enforces_exact_finding_read_ceiling(
         return Ok(());
     };
     let server = test_server(pool.clone());
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
 
     let finding_project =
         storage::projects::create_project(&pool, &unique_name("mcp-finding-ceiling"), "").await?;
@@ -1927,7 +2060,7 @@ async fn correlate_findings_enforces_exact_evidence_read_ceiling(
         return Ok(());
     };
     let server = test_server(pool.clone());
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
     let evidence_project =
         storage::projects::create_project(&pool, &unique_name("mcp-evidence-ceiling"), "").await?;
     let evidence_scan = storage::scans::save_scan(
@@ -2248,7 +2381,7 @@ async fn test_tool_run_due_scans_with_schedule() -> Result<(), Box<dyn std::erro
         &test_engagement(),
     )
     .await?;
-    let past = chrono::Utc::now() - chrono::Duration::hours(1);
+    let past = time::OffsetDateTime::now_utc() - time::Duration::hours(1);
     sqlx::query("UPDATE scan_schedules SET next_run = $1 WHERE id IN ($2, $3)")
         .bind(past)
         .bind(first.id)
@@ -2306,7 +2439,7 @@ async fn test_tool_run_due_scans_disabled_skipped() -> Result<(), Box<dyn std::e
 
     // Disable the schedule and backdate it
     storage::schedules::update_schedule_enabled(&pool, schedule.id, false).await?;
-    let past = chrono::Utc::now() - chrono::Duration::hours(1);
+    let past = time::OffsetDateTime::now_utc() - time::Duration::hours(1);
     sqlx::query("UPDATE scan_schedules SET next_run = $1 WHERE id = $2")
         .bind(past)
         .bind(schedule.id)
@@ -2353,7 +2486,7 @@ async fn test_tool_run_due_scans_next_run_updated() -> Result<(), Box<dyn std::e
     .await?;
 
     // Backdate next_run so the schedule is due
-    let past = chrono::Utc::now() - chrono::Duration::hours(1);
+    let past = time::OffsetDateTime::now_utc() - time::Duration::hours(1);
     sqlx::query("UPDATE scan_schedules SET next_run = $1 WHERE id = $2")
         .bind(past)
         .bind(schedule.id)
@@ -2369,7 +2502,7 @@ async fn test_tool_run_due_scans_next_run_updated() -> Result<(), Box<dyn std::e
         .await?
         .ok_or("schedule should still exist after execution")?;
     assert!(
-        updated.next_run > chrono::Utc::now(),
+        updated.next_run > scorchkit_time::UtcTimestamp::now(),
         "next_run ({}) should be recalculated to a future time",
         updated.next_run
     );
@@ -2399,7 +2532,7 @@ async fn test_tool_failed_due_scan_is_claimed_at_most_once(
     )
     .await?;
     sqlx::query("UPDATE scan_schedules SET next_run = $1 WHERE id = $2")
-        .bind(chrono::Utc::now() - chrono::Duration::hours(1))
+        .bind(time::OffsetDateTime::now_utc() - time::Duration::hours(1))
         .bind(schedule.id)
         .execute(&pool)
         .await?;
@@ -2428,7 +2561,7 @@ async fn test_tool_failed_due_scan_is_claimed_at_most_once(
         .await?
         .ok_or("claimed schedule should remain")?;
     assert!(updated.last_run.is_some());
-    assert!(updated.next_run > chrono::Utc::now());
+    assert!(updated.next_run > scorchkit_time::UtcTimestamp::now());
 
     storage::schedules::delete_schedule(&pool, schedule.id).await?;
     storage::projects::delete_project(&pool, project.id).await?;
@@ -2455,7 +2588,7 @@ async fn test_due_scan_rejects_changed_engagement_snapshot(
     )
     .await?;
     sqlx::query("UPDATE scan_schedules SET next_run = $1 WHERE id = $2")
-        .bind(chrono::Utc::now() - chrono::Duration::hours(1))
+        .bind(time::OffsetDateTime::now_utc() - time::Duration::hours(1))
         .bind(schedule.id)
         .execute(&pool)
         .await?;
@@ -2498,7 +2631,7 @@ async fn test_tool_project_status() -> Result<(), Box<dyn std::error::Error>> {
     let server = test_server(pool.clone());
     let name = unique_name("mcp-status");
     let project = storage::projects::create_project(&pool, &name, "status test").await?;
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
     let scan = storage::scans::save_scan(
         &pool,
         project.id,
@@ -2689,7 +2822,7 @@ async fn application_pentest_storage_rolls_back_scan_and_findings_as_one_unit(
 
     let project =
         storage::projects::create_project(&pool, &unique_name("mcp-atomic-pentest"), "").await?;
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
     let mut result = ScanResult::new(
         Uuid::new_v4().to_string(),
         Target::parse("https://example.com/")?,
@@ -2909,7 +3042,7 @@ async fn assert_cross_project_application_evidence_rolls_back(
         "foreign finding",
     )
     .await?;
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
     let foreign_scan = storage::scans::save_scan(
         pool,
         foreign.id,
@@ -3071,7 +3204,7 @@ async fn test_tool_analyze_findings_distinguishes_disabled_and_unavailable(
     let Some(pool) = get_pool_or_skip().await else { return Ok(()) };
     let name = unique_name("mcp-analyze-provider-state");
     let project = storage::projects::create_project(&pool, &name, "AI provider state").await?;
-    let now = chrono::Utc::now();
+    let now = scorchkit_time::UtcTimestamp::now();
     let scan = storage::scans::save_scan(
         &pool,
         project.id,
@@ -3124,3 +3257,12 @@ async fn test_tool_analyze_findings_distinguishes_disabled_and_unavailable(
     );
     Ok(())
 }
+
+#[path = "mcp_tools/saved_handoff.rs"]
+mod saved_handoff;
+
+#[path = "mcp_tools/review_exports.rs"]
+mod review_exports;
+
+#[path = "mcp_tools/workflow_review.rs"]
+mod workflow_review;

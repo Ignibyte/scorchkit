@@ -102,14 +102,7 @@ Prowler 4.x returns exit 3 when any check FAILs (configurable via `output.exit_c
 
 ## Testing
 
-`src/cloud/prowler.rs` ships 14 unit tests covering:
-
-- Argv builder — 6 happy paths (no-creds, profile, region, role-arn, all-three, empty-string-as-unset)
-- Argv builder — 5 error paths (All-without-creds, GCP / Azure / K8s rejected, All-with-profile-ok)
-- OCSF parser — 2 tests (array form with mixed PASS/FAIL and 5 severities, JSONL fallback)
-- Module trait surface — 1 test pinning id / name / category / providers / required-tool
-
-Live smoke against real AWS accounts is deferred to WORK-154 where finding-shape normalization stabilizes across cloud wrappers.
+Run `just integration` for the workspace integration checks.
 
 ## Follow-up work
 

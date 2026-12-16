@@ -112,8 +112,7 @@ A module change normally needs:
 - profile-selection and report mapping when behavior changes across public surfaces.
 
 Run repository Cargo checks sequentially. The normal final delivery verdict is
-`bash bin/gate.sh --diff`, not a hand-selected subset of tests. The focused-repair exception is
-limited by `CONSTITUTION.md` §19 and does not change module-level test requirements.
+`just validate`.
 
 See [the extension tutorial](../tutorials/06-extending-with-custom-modules.md), [SAST](sast.md),
 [infrastructure](infra.md), and [cloud](cloud.md) for family details.

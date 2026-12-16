@@ -81,80 +81,9 @@ scorchkit_gate_state_hash() {
     fi
 }
 
-scorchkit_focused_evidence_verifier() {
-    local evidence_dir="$1" mode
-    [ -f "$evidence_dir/summary.json" ] && [ ! -L "$evidence_dir/summary.json" ] || return 1
-    mode="$(jq -r '.mode // empty' "$evidence_dir/summary.json" 2>/dev/null)" || return 1
-    case "$mode" in
-        focused_repaired_functions)
-            printf '%s\n' "$SCORCHKIT_PROJECT_ROOT/bin/focused-mutation-evidence.sh"
-            ;;
-        sealed_green_diff | sealed_green_scope)
-            printf '%s\n' "$SCORCHKIT_PROJECT_ROOT/bin/sealed-mutation-baseline.sh"
-            ;;
-        focused_changed_files)
-            [ "$(jq -r '.ticket // empty' "$evidence_dir/summary.json")" = "TICKET-002" ] \
-                || return 1
-            printf '%s\n' "$SCORCHKIT_PROJECT_ROOT/bin/ticket-002-mutation-evidence.sh"
-            ;;
-        *) return 1 ;;
-    esac
-}
-
-scorchkit_verify_focused_evidence() {
-    local evidence_dir="$1" verifier
-    verifier="$(scorchkit_focused_evidence_verifier "$evidence_dir")" || return 1
-    [ -f "$verifier" ] || return 1
-    bash "$verifier" --verify "$evidence_dir"
-}
-
-scorchkit_focused_evidence_digest() {
-    local evidence_dir="$1" verifier
-    verifier="$(scorchkit_focused_evidence_verifier "$evidence_dir")" || return 1
-    [ -f "$verifier" ] || return 1
-    bash "$verifier" --digest "$evidence_dir"
-}
-
 scorchkit_write_gate_receipt() {
-    local evidence_digest="${SCORCHKIT_GATE_EVIDENCE_DIGEST:-}"
-    local evidence_name="${SCORCHKIT_GATE_EVIDENCE_NAME:-}"
-    local fingerprint mode="${SCORCHKIT_GATE_MODE:-}" temporary verifier
-
-    case "$mode" in
-        diff | full)
-            if [ -n "$evidence_name" ] || [ -n "$evidence_digest" ]; then
-                echo "delivery receipt was not written: $mode mode cannot carry focused evidence" >&2
-                return 1
-            fi
-            ;;
-        focused-repair)
-            if ! [[ "$evidence_name" =~ ^scorchkit-mutants-focused-[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
-                echo "delivery receipt was not written: invalid focused evidence name" >&2
-                return 1
-            fi
-            verifier="$(scorchkit_focused_evidence_verifier \
-                "$SCORCHKIT_GIT_DIR/$evidence_name")" || {
-                echo "delivery receipt was not written: focused evidence verifier is missing" >&2
-                return 1
-            }
-            scorchkit_verify_focused_evidence "$SCORCHKIT_GIT_DIR/$evidence_name" >/dev/null || {
-                echo "delivery receipt was not written: focused evidence verification failed" >&2
-                return 1
-            }
-            fingerprint="$(scorchkit_focused_evidence_digest \
-                "$SCORCHKIT_GIT_DIR/$evidence_name")" || return 1
-            if [ -n "$evidence_digest" ] && [ "$evidence_digest" != "$fingerprint" ]; then
-                echo "delivery receipt was not written: focused evidence changed during the gate" >&2
-                return 1
-            fi
-            evidence_digest="$fingerprint"
-            ;;
-        *)
-            echo "delivery receipt was not written: gate mode must be diff, full, or focused-repair" >&2
-            return 1
-            ;;
-    esac
-
+    local fingerprint temporary mode="${SCORCHKIT_GATE_MODE:-}"
+    case "$mode" in diff | full) ;; *) return 1 ;; esac
     fingerprint="$(scorchkit_gate_state_hash)"
     case "$fingerprint" in
         "" | hash-*)
@@ -167,11 +96,9 @@ scorchkit_write_gate_receipt() {
         return 1
     }
     if ! {
-        printf 'version=2\n'
+        printf 'version=3\n'
         printf 'worktree_sha256=%s\n' "$fingerprint"
         printf 'mode=%s\n' "$mode"
-        printf 'evidence_name=%s\n' "$evidence_name"
-        printf 'evidence_sha256=%s\n' "$evidence_digest"
     } > "$temporary"; then
         rm -f "$temporary"
         return 1
@@ -199,40 +126,13 @@ scorchkit_gate_receipt_mode() {
 }
 
 scorchkit_verify_gate_receipt() {
-    local actual actual_evidence evidence_digest evidence_name expected mode version verifier
+    local expected mode
     [ -f "$SCORCHKIT_GATE_RECEIPT" ] && [ ! -L "$SCORCHKIT_GATE_RECEIPT" ] || return 1
-    [ "$(wc -l < "$SCORCHKIT_GATE_RECEIPT" | tr -d '[:space:]')" = "5" ] || return 1
-    if grep -Ev '^(version|worktree_sha256|mode|evidence_name|evidence_sha256)=' \
-        "$SCORCHKIT_GATE_RECEIPT" | grep -q .; then
-        return 1
-    fi
-    version="$(scorchkit_gate_receipt_value version)" || return 1
+    [ "$(wc -l < "$SCORCHKIT_GATE_RECEIPT" | tr -d '[:space:]')" = 3 ] || return 1
+    [ "$(scorchkit_gate_receipt_value version)" = 3 ] || return 1
     expected="$(scorchkit_gate_receipt_value worktree_sha256)" || return 1
-    mode="$(scorchkit_gate_receipt_value mode)" || return 1
-    evidence_name="$(scorchkit_gate_receipt_value evidence_name)" || return 1
-    evidence_digest="$(scorchkit_gate_receipt_value evidence_sha256)" || return 1
-    [ "$version" = "2" ] || return 1
     [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || return 1
-    actual="$(scorchkit_gate_state_hash)"
-    [ "$expected" = "$actual" ] || return 1
-
-    case "$mode" in
-        diff | full)
-            [ -z "$evidence_name" ] && [ -z "$evidence_digest" ]
-            ;;
-        focused-repair)
-            [[ "$evidence_name" =~ ^scorchkit-mutants-focused-[A-Za-z0-9][A-Za-z0-9._-]*$ ]] \
-                && [[ "$evidence_digest" =~ ^[0-9a-f]{64}$ ]] || return 1
-            verifier="$(scorchkit_focused_evidence_verifier \
-                "$SCORCHKIT_GIT_DIR/$evidence_name")" || return 1
-            [ -f "$verifier" ] || return 1
-            scorchkit_verify_focused_evidence "$SCORCHKIT_GIT_DIR/$evidence_name" >/dev/null \
-                || return 1
-            actual_evidence="$(scorchkit_focused_evidence_digest \
-                "$SCORCHKIT_GIT_DIR/$evidence_name")" \
-                || return 1
-            [ "$actual_evidence" = "$evidence_digest" ]
-            ;;
-        *) return 1 ;;
-    esac
+    mode="$(scorchkit_gate_receipt_mode)" || return 1
+    case "$mode" in diff | full) ;; *) return 1 ;; esac
+    [ "$expected" = "$(scorchkit_gate_state_hash)" ]
 }

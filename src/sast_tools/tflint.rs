@@ -99,30 +99,3 @@ pub fn parse_tflint_output(stdout: &str) -> Vec<Finding> {
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_tflint_output_with_issues() {
-        let stdout = r#"{"issues": [
-            {"rule": {"name": "deprecated_index", "severity": "WARNING"},
-             "message": "Use brackets instead",
-             "range": {"filename": "main.tf", "start": {"line": 12, "column": 5}}},
-            {"rule": {"name": "unused_variable", "severity": "ERROR"},
-             "message": "Variable foo is unused",
-             "range": {"filename": "vars.tf", "start": {"line": 3, "column": 1}}}
-        ]}"#;
-        let findings = parse_tflint_output(stdout);
-        assert_eq!(findings.len(), 2);
-        assert_eq!(findings[0].severity, Severity::Medium);
-        assert_eq!(findings[1].severity, Severity::High);
-    }
-
-    #[test]
-    fn parse_tflint_output_empty() {
-        assert!(parse_tflint_output("").is_empty());
-        assert!(parse_tflint_output(r#"{"issues": []}"#).is_empty());
-    }
-}

@@ -115,6 +115,12 @@ the complete refresh as well as each response. The request's maximum age can onl
 configured provider lifetime. It cannot extend it. When an upstream build time is supplied,
 freshness is measured from that time rather than the download time.
 
+The Rust fields for the upstream build time, cache check time and SBOM production time use
+`scorchkit::UtcTimestamp`. Existing v1 JSON preserves fractional seconds and records of leap
+seconds. The current pointer stores the SHA-256 digest of the original manifest bytes. Cache freshness uses
+whole seconds, truncating a fractional age toward zero before comparing it with the configured
+limit. With a 60-second limit, an age of 60.999 seconds still qualifies and 61 seconds is stale.
+
 For OSV, each download path is exactly
 `cache/osv-scanner/<ecosystem>/all.zip`; every bounded JSON advisory in the archive is validated.
 For Grype, the request contains one official Zstandard database archive. ScorchKit imports it with

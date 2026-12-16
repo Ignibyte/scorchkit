@@ -465,3 +465,7 @@ fn test_cli_infra_help() {
         .success()
         .stdout(predicate::str::contains("target").or(predicate::str::contains("TARGET")));
 }
+
+#[cfg(unix)]
+#[path = "cli/offline_setup.rs"]
+mod offline_setup;

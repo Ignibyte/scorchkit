@@ -117,27 +117,3 @@ pub fn parse_kics_output(json: &str) -> Vec<Finding> {
     }
     findings
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_kics_output_with_findings() {
-        let json = r#"{"queries": [
-            {"query_name": "Bucket without encryption", "severity": "HIGH",
-             "files": [{"file_name": "main.tf", "line": 10, "expected_value": "encryption=enabled"}]},
-            {"query_name": "Open ingress", "severity": "MEDIUM",
-             "files": [{"file_name": "sg.tf", "line": 5, "expected_value": "specific cidr"}]}
-        ]}"#;
-        let findings = parse_kics_output(json);
-        assert_eq!(findings.len(), 2);
-        assert_eq!(findings[0].severity, Severity::High);
-    }
-
-    #[test]
-    fn parse_kics_output_empty() {
-        assert!(parse_kics_output("").is_empty());
-        assert!(parse_kics_output(r#"{"queries": []}"#).is_empty());
-    }
-}

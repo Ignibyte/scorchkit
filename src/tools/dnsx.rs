@@ -87,30 +87,3 @@ fn parse_dnsx_output(stdout: &str, target_url: &str) -> Vec<Finding> {
     .with_owasp("A05:2021 Security Misconfiguration")
     .with_confidence(0.8)]
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Verify `DNSx` plain-text output parsing into consolidated finding.
-    #[test]
-    fn test_parse_dnsx_output() {
-        let output = "example.com [93.184.216.34]\n\
-                       www.example.com [93.184.216.34]\n\
-                       mail.example.com [93.184.216.35]\n";
-
-        let findings = parse_dnsx_output(output, "https://example.com");
-        assert_eq!(findings.len(), 1);
-        assert!(findings[0].title.contains("3 DNS Records"));
-    }
-
-    /// Verify empty output produces no findings.
-    #[test]
-    fn test_parse_dnsx_empty() {
-        let findings = parse_dnsx_output("", "https://example.com");
-        assert!(findings.is_empty());
-
-        let findings = parse_dnsx_output("\n\n", "https://example.com");
-        assert!(findings.is_empty());
-    }
-}

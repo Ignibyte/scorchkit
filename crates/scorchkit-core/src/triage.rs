@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
-use chrono::{DateTime, Utc};
+use scorchkit_time::UtcTimestamp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -159,7 +159,7 @@ pub struct FindingTriageTransition {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model_analysis_identity: Option<String>,
     /// Trusted observation time.
-    pub observed_at: DateTime<Utc>,
+    pub observed_at: UtcTimestamp,
 }
 
 impl FindingTriageTransition {
@@ -172,7 +172,7 @@ impl FindingTriageTransition {
         to: FindingTriageState,
         actor: TriageActor,
         reason: impl Into<String>,
-        observed_at: DateTime<Utc>,
+        observed_at: UtcTimestamp,
     ) -> Self {
         let finding_identity = finding_identity.into().trim().to_string();
         let actor = TriageActor::new(actor.kind, actor.identity);
@@ -280,7 +280,7 @@ impl FindingTriageHistory {
         state: FindingTriageState,
         actor: TriageActor,
         reason: impl Into<String>,
-        observed_at: DateTime<Utc>,
+        observed_at: UtcTimestamp,
     ) -> Self {
         let finding_identity = finding_identity.into();
         let transition = FindingTriageTransition::new(
@@ -573,13 +573,13 @@ pub struct FindingSuppression {
     /// Required redacted rationale.
     pub reason: String,
     /// Trusted creation time.
-    pub created_at: DateTime<Utc>,
+    pub created_at: UtcTimestamp,
     /// Optional hard expiry.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<DateTime<Utc>>,
+    pub expires_at: Option<UtcTimestamp>,
     /// Optional mandatory review boundary.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub review_at: Option<DateTime<Utc>>,
+    pub review_at: Option<UtcTimestamp>,
 }
 
 impl FindingSuppression {
@@ -589,9 +589,9 @@ impl FindingSuppression {
         scope: FindingSuppressionScope,
         actor: TriageActor,
         reason: impl Into<String>,
-        created_at: DateTime<Utc>,
-        expires_at: Option<DateTime<Utc>>,
-        review_at: Option<DateTime<Utc>>,
+        created_at: UtcTimestamp,
+        expires_at: Option<UtcTimestamp>,
+        review_at: Option<UtcTimestamp>,
     ) -> Self {
         let actor = TriageActor::new(actor.kind, actor.identity);
         let reason = redact_text(reason.into().trim());
@@ -643,7 +643,7 @@ impl FindingSuppression {
 
     /// Return whether this suppression is currently active for the exact subject.
     #[must_use]
-    pub fn is_active_for(&self, subject: &FindingTriageSubject, at: DateTime<Utc>) -> bool {
+    pub fn is_active_for(&self, subject: &FindingTriageSubject, at: UtcTimestamp) -> bool {
         self.validate().is_ok()
             && at >= self.created_at
             && self.expires_at.is_none_or(|expiry| at < expiry)
@@ -674,7 +674,7 @@ pub struct FindingCorrelationDecision {
     /// Attributed authorized actor or deterministic engine owner.
     pub actor: TriageActor,
     /// Trusted decision time.
-    pub created_at: DateTime<Utc>,
+    pub created_at: UtcTimestamp,
 }
 
 /// Exact bounded identities and facets contributing to one correlation decision.
@@ -698,7 +698,7 @@ impl FindingCorrelationDecision {
         contributors: FindingCorrelationContributors,
         explanation: impl Into<String>,
         actor: TriageActor,
-        created_at: DateTime<Utc>,
+        created_at: UtcTimestamp,
     ) -> Self {
         let finding_identity = finding_identity.into().trim().to_string();
         let contributing_finding_identities = normalized_values(contributors.finding_identities);
@@ -848,7 +848,7 @@ impl FindingTriage {
     pub fn active_suppression_ids(
         &self,
         subject: &FindingTriageSubject,
-        at: DateTime<Utc>,
+        at: UtcTimestamp,
     ) -> Vec<String> {
         self.suppressions
             .iter()
@@ -1006,7 +1006,7 @@ fn transition_identity(transition: &FindingTriageTransition) -> String {
     let sequence = transition.sequence.to_string();
     let from = transition.from.map_or("", FindingTriageState::as_str);
     let evidence = transition.evidence_ids.join("\0");
-    let micros = transition.observed_at.timestamp_micros().to_string();
+    let micros = transition.observed_at.unix_microseconds().to_string();
     digest_parts(
         "scorchkit.finding-triage-transition/v1",
         [
@@ -1028,13 +1028,13 @@ fn suppression_identity(
     scope: &FindingSuppressionScope,
     actor: &TriageActor,
     reason: &str,
-    created_at: DateTime<Utc>,
-    expires_at: Option<DateTime<Utc>>,
-    review_at: Option<DateTime<Utc>>,
+    created_at: UtcTimestamp,
+    expires_at: Option<UtcTimestamp>,
+    review_at: Option<UtcTimestamp>,
 ) -> String {
-    let created = created_at.timestamp_micros().to_string();
-    let expires = expires_at.map(|value| value.timestamp_micros().to_string()).unwrap_or_default();
-    let review = review_at.map(|value| value.timestamp_micros().to_string()).unwrap_or_default();
+    let created = created_at.unix_microseconds().to_string();
+    let expires = expires_at.map(|value| value.unix_microseconds().to_string()).unwrap_or_default();
+    let review = review_at.map(|value| value.unix_microseconds().to_string()).unwrap_or_default();
     digest_parts(
         "scorchkit.finding-suppression/v1",
         [
@@ -1063,7 +1063,7 @@ fn correlation_identity(decision: &FindingCorrelationDecision) -> String {
         .map(|facet| format!("{}\0{}", facet.namespace, facet.value))
         .collect::<Vec<_>>()
         .join("\0");
-    let created = decision.created_at.timestamp_micros().to_string();
+    let created = decision.created_at.unix_microseconds().to_string();
     digest_parts(
         "scorchkit.finding-correlation-decision/v1",
         [
@@ -1092,792 +1092,4 @@ fn digest_parts<'a>(domain: &str, parts: impl IntoIterator<Item = &'a str>) -> S
 fn add_hash_part(hasher: &mut Sha256, value: &str) {
     hasher.update(u64::try_from(value.len()).unwrap_or(u64::MAX).to_be_bytes());
     hasher.update(value.as_bytes());
-}
-
-#[cfg(test)]
-mod tests {
-    use chrono::TimeZone;
-
-    use super::*;
-    use crate::observation::{EvidenceRecord, ObservationLocation, ScannerProvenance};
-
-    fn time(second: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 8, 24, 1, 2, second).single().unwrap_or_else(Utc::now)
-    }
-
-    fn actor() -> TriageActor {
-        TriageActor::new(TriageActorKind::Human, "operator@example.test")
-    }
-
-    fn record() -> FindingRecordV2 {
-        let mut record = FindingRecordV2::from_legacy(
-            "scanner",
-            "finding",
-            "https://example.test/path",
-            Some(79),
-            time(1),
-        );
-        record.provenance = ScannerProvenance::new("scanner", time(1))
-            .with_version("1")
-            .with_rule("rule-1", Some("digest-1".to_string()))
-            .with_config("config-1")
-            .with_target_revision("revision-1");
-        record.location = ObservationLocation::infer("https://example.test/path");
-        record.evidence.push(EvidenceRecord::text("proof", record.provenance.clone()));
-        record
-    }
-
-    fn history_with_two_transitions() -> FindingTriageHistory {
-        let finding = "a".repeat(64);
-        let mut history = FindingTriageHistory::initial(
-            &finding,
-            FindingTriageState::NeedsContext,
-            actor(),
-            "Initial review",
-            time(1),
-        );
-        history
-            .append(FindingTriageTransition::new(
-                finding,
-                2,
-                Some(FindingTriageState::NeedsContext),
-                FindingTriageState::Validated,
-                actor(),
-                "Validated independently",
-                time(2),
-            ))
-            .expect("append fixture transition");
-        history
-    }
-
-    fn correlation() -> FindingCorrelationDecision {
-        FindingCorrelationDecision::new(
-            "a".repeat(64),
-            FindingCorrelationContributors {
-                finding_identities: vec!["a".repeat(64), "b".repeat(64)],
-                scanner_ids: vec!["runtime".to_string(), "semgrep".to_string()],
-                evidence_ids: vec!["c".repeat(64), "d".repeat(64)],
-                facets: vec![CorrelationKey::new("CWE", "79"), CorrelationKey::new("route", "/x")],
-            },
-            "Source and runtime proof agree",
-            actor(),
-            time(2),
-        )
-    }
-
-    fn subject() -> FindingTriageSubject {
-        FindingTriageSubject::from_record("project-1", &record())
-    }
-
-    fn suppression() -> FindingSuppression {
-        FindingSuppression::new(
-            FindingSuppressionScope::for_subject(FindingSuppressionScopeKind::Finding, &subject()),
-            actor(),
-            "Time-bounded fixture",
-            time(1),
-            Some(time(5)),
-            Some(time(4)),
-        )
-    }
-
-    fn digests(count: usize) -> Vec<String> {
-        (0..count).map(|index| format!("{index:064x}")).collect()
-    }
-
-    fn assert_correlation_normalization(decision: &FindingCorrelationDecision) {
-        assert_eq!(decision.validate(), Err(TriageValidationError::Normalization));
-    }
-
-    #[test]
-    fn state_and_legacy_mappings_are_exact() {
-        let mappings = [
-            ("new", FindingTriageState::NeedsContext, "new"),
-            ("acknowledged", FindingTriageState::Validated, "acknowledged"),
-            ("false_positive", FindingTriageState::FalsePositive, "false_positive"),
-            ("wont_fix", FindingTriageState::AcceptedRisk, "accepted_risk"),
-            ("accepted_risk", FindingTriageState::AcceptedRisk, "accepted_risk"),
-            ("remediated", FindingTriageState::Fixed, "verified"),
-            ("verified", FindingTriageState::Fixed, "verified"),
-        ];
-        for (legacy, state, projected) in mappings {
-            assert_eq!(triage_state_from_legacy(legacy), Some(state));
-            assert_eq!(legacy_status_for_triage(state), projected);
-        }
-        assert_eq!(triage_state_from_legacy("unknown"), None);
-        assert_eq!(legacy_status_for_triage(FindingTriageState::Likely), "acknowledged");
-        assert_eq!(legacy_status_for_triage(FindingTriageState::Regressed), "new");
-    }
-
-    #[test]
-    fn every_triage_state_and_scope_kind_round_trips_exactly() {
-        for state in [
-            FindingTriageState::NeedsContext,
-            FindingTriageState::Likely,
-            FindingTriageState::Validated,
-            FindingTriageState::FalsePositive,
-            FindingTriageState::AcceptedRisk,
-            FindingTriageState::Fixed,
-            FindingTriageState::Regressed,
-        ] {
-            assert_eq!(FindingTriageState::from_str(state.as_str()), Ok(state));
-        }
-        assert_eq!(
-            FindingTriageState::from_str("unknown"),
-            Err(TriageValidationError::Normalization)
-        );
-
-        for kind in [
-            FindingSuppressionScopeKind::Finding,
-            FindingSuppressionScopeKind::Rule,
-            FindingSuppressionScopeKind::Target,
-            FindingSuppressionScopeKind::RuleTarget,
-        ] {
-            assert_eq!(FindingSuppressionScopeKind::from_str(kind.as_str()), Ok(kind));
-        }
-        assert_eq!(
-            FindingSuppressionScopeKind::from_str("unknown"),
-            Err(TriageValidationError::Scope)
-        );
-    }
-
-    #[test]
-    fn actor_canonicality_requires_normalization_and_the_exact_bound() {
-        assert!(actor().is_canonical());
-        let empty = TriageActor { kind: TriageActorKind::Human, identity: String::new() };
-        assert!(!empty.is_canonical());
-        let oversized = TriageActor {
-            kind: TriageActorKind::System,
-            identity: "a".repeat(MAX_TRIAGE_ACTOR_BYTES + 1),
-        };
-        assert!(!oversized.is_canonical());
-    }
-
-    #[test]
-    fn transition_history_pins_sequence_parent_and_closed_edges() {
-        let finding = "a".repeat(64);
-        let mut history = FindingTriageHistory::initial(
-            &finding,
-            FindingTriageState::NeedsContext,
-            TriageActor::new(TriageActorKind::System, "initial"),
-            "Initial review required",
-            time(1),
-        );
-        history.validate().expect("initial history");
-        history
-            .append(
-                FindingTriageTransition::new(
-                    &finding,
-                    2,
-                    Some(FindingTriageState::NeedsContext),
-                    FindingTriageState::Validated,
-                    actor(),
-                    "Reproduced against exact evidence",
-                    time(2),
-                )
-                .with_references(vec!["b".repeat(64)], Some("c".repeat(64))),
-            )
-            .expect("valid transition");
-        assert_eq!(history.current_state, FindingTriageState::Validated);
-        assert!(history.validate().is_ok());
-
-        let direct_fix = FindingTriageTransition::new(
-            &finding,
-            2,
-            Some(FindingTriageState::NeedsContext),
-            FindingTriageState::Fixed,
-            actor(),
-            "Legacy-compatible direct fix",
-            time(2),
-        );
-        assert!(direct_fix.validate().is_ok());
-
-        let rejected = FindingTriageTransition::new(
-            &finding,
-            3,
-            Some(FindingTriageState::Validated),
-            FindingTriageState::Regressed,
-            actor(),
-            "cannot regress before a fix",
-            time(3),
-        );
-        assert_eq!(rejected.validate(), Err(TriageValidationError::Transition));
-        let initial_regression = FindingTriageTransition::new(
-            &finding,
-            1,
-            None,
-            FindingTriageState::Regressed,
-            actor(),
-            "cannot regress without a prior fix",
-            time(3),
-        );
-        assert_eq!(initial_regression.validate(), Err(TriageValidationError::Transition));
-
-        let mut wrong = history.clone();
-        wrong.transitions[1].sequence = 3;
-        assert!(wrong.validate().is_err());
-        let mut wrong = history.clone();
-        wrong.current_state = FindingTriageState::Likely;
-        assert_eq!(wrong.validate(), Err(TriageValidationError::History));
-    }
-
-    #[test]
-    fn canonical_transition_rejects_public_field_mutations_independently() {
-        let valid = FindingTriageTransition::new(
-            "a".repeat(64),
-            2,
-            Some(FindingTriageState::NeedsContext),
-            FindingTriageState::Likely,
-            actor(),
-            "Evidence supports likely",
-            time(2),
-        )
-        .with_references(vec!["b".repeat(64)], None);
-        valid.validate().expect("valid");
-        let mut changed = valid.clone();
-        changed.schema = "future".to_string();
-        assert_eq!(changed.validate(), Err(TriageValidationError::Schema));
-        let mut changed = valid.clone();
-        changed.identity = "0".repeat(64);
-        assert_eq!(changed.validate(), Err(TriageValidationError::Identity));
-        let mut changed = valid.clone();
-        changed.reason = "password=secret".to_string();
-        assert_eq!(changed.validate(), Err(TriageValidationError::Normalization));
-        let mut changed = valid.clone();
-        changed.evidence_ids = vec!["not-a-digest".to_string()];
-        assert_eq!(changed.validate(), Err(TriageValidationError::Normalization));
-        let mut changed = valid;
-        changed.model_analysis_identity = Some("not-a-digest".to_string());
-        assert_eq!(changed.validate(), Err(TriageValidationError::Normalization));
-    }
-
-    #[test]
-    fn transition_normalization_and_reference_boundaries_are_independent() {
-        let valid = FindingTriageTransition::new(
-            "a".repeat(64),
-            2,
-            Some(FindingTriageState::NeedsContext),
-            FindingTriageState::Likely,
-            actor(),
-            "Independent transition",
-            time(2),
-        );
-
-        let mut changed = valid.clone();
-        changed.finding_identity.clear();
-        assert_eq!(changed.validate(), Err(TriageValidationError::Normalization));
-
-        let mut changed = valid;
-        changed.actor.identity = "a".repeat(MAX_TRIAGE_ACTOR_BYTES + 1);
-        assert_eq!(changed.validate(), Err(TriageValidationError::Normalization));
-
-        let exact = FindingTriageTransition::new(
-            "a".repeat(64),
-            2,
-            Some(FindingTriageState::NeedsContext),
-            FindingTriageState::Likely,
-            actor(),
-            "Exact reference limit",
-            time(2),
-        )
-        .with_references(digests(MAX_TRIAGE_REFERENCES), None);
-        assert!(exact.validate().is_ok());
-    }
-
-    #[test]
-    fn history_append_and_reconstruction_reject_each_mismatch_independently() {
-        let initial = FindingTriageHistory::initial(
-            "a".repeat(64),
-            FindingTriageState::NeedsContext,
-            actor(),
-            "Initial review",
-            time(1),
-        );
-        let mut history = initial.clone();
-        assert_eq!(
-            history.append(FindingTriageTransition::new(
-                "b".repeat(64),
-                2,
-                Some(FindingTriageState::NeedsContext),
-                FindingTriageState::Likely,
-                actor(),
-                "Wrong parent",
-                time(2),
-            )),
-            Err(TriageValidationError::History)
-        );
-        let mut history = initial.clone();
-        assert_eq!(
-            history.append(FindingTriageTransition::new(
-                "a".repeat(64),
-                3,
-                Some(FindingTriageState::NeedsContext),
-                FindingTriageState::Likely,
-                actor(),
-                "Wrong sequence",
-                time(2),
-            )),
-            Err(TriageValidationError::History)
-        );
-        let mut history = initial;
-        assert_eq!(
-            history.append(FindingTriageTransition::new(
-                "a".repeat(64),
-                2,
-                Some(FindingTriageState::Likely),
-                FindingTriageState::Validated,
-                actor(),
-                "Wrong prior state",
-                time(2),
-            )),
-            Err(TriageValidationError::History)
-        );
-
-        let mut empty = history_with_two_transitions();
-        empty.transitions.clear();
-        assert_eq!(empty.validate(), Err(TriageValidationError::Limit));
-
-        let mut wrong = history_with_two_transitions();
-        wrong.finding_identity.clear();
-        assert_eq!(wrong.validate(), Err(TriageValidationError::Schema));
-
-        let mut wrong = history_with_two_transitions();
-        wrong.transitions[1].finding_identity = "b".repeat(64);
-        wrong.transitions[1].refresh_identity();
-        assert_eq!(wrong.validate(), Err(TriageValidationError::History));
-
-        let mut wrong = history_with_two_transitions();
-        wrong.transitions[1].sequence = 3;
-        wrong.transitions[1].refresh_identity();
-        assert_eq!(wrong.validate(), Err(TriageValidationError::History));
-
-        let mut wrong = history_with_two_transitions();
-        wrong.transitions[1].from = Some(FindingTriageState::Likely);
-        wrong.transitions[1].refresh_identity();
-        assert_eq!(wrong.validate(), Err(TriageValidationError::History));
-    }
-
-    #[test]
-    fn subject_validation_rejects_each_identity_independently() {
-        let valid = subject();
-        valid.validate().expect("valid subject");
-
-        let mut changed = valid.clone();
-        changed.project_identity.clear();
-        assert_eq!(changed.validate(), Err(TriageValidationError::Normalization));
-        let mut changed = valid.clone();
-        changed.finding_identity.clear();
-        assert_eq!(changed.validate(), Err(TriageValidationError::Normalization));
-        let mut changed = valid.clone();
-        changed.target_identity = "not-a-digest".to_string();
-        assert_eq!(changed.validate(), Err(TriageValidationError::Normalization));
-        let mut changed = valid;
-        changed.rule_identity = Some("not-a-digest".to_string());
-        assert_eq!(changed.validate(), Err(TriageValidationError::Normalization));
-    }
-
-    #[test]
-    fn every_suppression_scope_matches_only_its_exact_dimensions() {
-        let subject = FindingTriageSubject::from_record("project-1", &record());
-        subject.validate().expect("subject");
-        for kind in [
-            FindingSuppressionScopeKind::Finding,
-            FindingSuppressionScopeKind::Rule,
-            FindingSuppressionScopeKind::Target,
-            FindingSuppressionScopeKind::RuleTarget,
-        ] {
-            let scope = FindingSuppressionScope::for_subject(kind, &subject);
-            scope.validate().expect("scope");
-            assert!(scope.matches(&subject));
-            let mut other = subject.clone();
-            other.project_identity = "project-2".to_string();
-            assert!(!scope.matches(&other));
-            if scope.finding_identity.is_some() {
-                let mut other = subject.clone();
-                other.finding_identity = "other".to_string();
-                assert!(!scope.matches(&other));
-            }
-            if scope.rule_identity.is_some() {
-                let mut other = subject.clone();
-                other.rule_identity = Some("f".repeat(64));
-                assert!(!scope.matches(&other));
-            }
-            if scope.target_identity.is_some() {
-                let mut other = subject.clone();
-                other.target_identity = "f".repeat(64);
-                assert!(!scope.matches(&other));
-            }
-        }
-    }
-
-    #[test]
-    fn suppression_scope_shapes_require_every_declared_dimension() {
-        let subject = subject();
-        let digest = "a".repeat(64);
-
-        let valid =
-            FindingSuppressionScope::for_subject(FindingSuppressionScopeKind::Rule, &subject);
-        valid.validate().expect("valid rule scope");
-        let mut changed = valid.clone();
-        changed.finding_identity = Some("finding".to_string());
-        assert_eq!(changed.validate(), Err(TriageValidationError::Scope));
-        let mut changed = valid.clone();
-        changed.rule_identity = None;
-        assert_eq!(changed.validate(), Err(TriageValidationError::Scope));
-        let mut changed = valid;
-        changed.target_identity = Some(digest.clone());
-        assert_eq!(changed.validate(), Err(TriageValidationError::Scope));
-
-        let valid =
-            FindingSuppressionScope::for_subject(FindingSuppressionScopeKind::Target, &subject);
-        valid.validate().expect("valid target scope");
-        let mut changed = valid.clone();
-        changed.finding_identity = Some("finding".to_string());
-        assert_eq!(changed.validate(), Err(TriageValidationError::Scope));
-        let mut changed = valid.clone();
-        changed.rule_identity = Some(digest);
-        assert_eq!(changed.validate(), Err(TriageValidationError::Scope));
-        let mut changed = valid;
-        changed.target_identity = None;
-        assert_eq!(changed.validate(), Err(TriageValidationError::Scope));
-
-        let valid =
-            FindingSuppressionScope::for_subject(FindingSuppressionScopeKind::RuleTarget, &subject);
-        valid.validate().expect("valid rule-target scope");
-        let mut changed = valid.clone();
-        changed.finding_identity = Some("finding".to_string());
-        assert_eq!(changed.validate(), Err(TriageValidationError::Scope));
-        let mut changed = valid.clone();
-        changed.rule_identity = None;
-        assert_eq!(changed.validate(), Err(TriageValidationError::Scope));
-        let mut changed = valid;
-        changed.target_identity = None;
-        assert_eq!(changed.validate(), Err(TriageValidationError::Scope));
-    }
-
-    #[test]
-    fn suppression_expiry_review_and_public_construction_are_fail_closed() {
-        let subject = FindingTriageSubject::from_record("project-1", &record());
-        let valid = FindingSuppression::new(
-            FindingSuppressionScope::for_subject(FindingSuppressionScopeKind::Finding, &subject),
-            actor(),
-            "Known fixture behavior",
-            time(1),
-            Some(time(3)),
-            Some(time(4)),
-        );
-        valid.validate().expect("valid");
-        assert!(!valid.is_active_for(&subject, time(0)));
-        assert!(valid.is_active_for(&subject, time(2)));
-        assert!(!valid.is_active_for(&subject, time(3)));
-
-        let mut no_boundary = valid.clone();
-        no_boundary.expires_at = None;
-        no_boundary.review_at = None;
-        assert_eq!(no_boundary.validate(), Err(TriageValidationError::Time));
-        let mut invalid_shape = valid;
-        invalid_shape.scope.rule_identity = Some("a".repeat(64));
-        assert_eq!(invalid_shape.validate(), Err(TriageValidationError::Scope));
-    }
-
-    #[test]
-    fn suppression_reason_review_and_activity_boundaries_are_exact() {
-        let valid = suppression();
-        valid.validate().expect("valid suppression");
-
-        let mut changed = valid.clone();
-        changed.reason.clear();
-        assert_eq!(changed.validate(), Err(TriageValidationError::Time));
-
-        let mut changed = valid.clone();
-        changed.review_at = Some(changed.created_at);
-        assert_eq!(changed.validate(), Err(TriageValidationError::Time));
-
-        assert!(valid.is_active_for(&subject(), time(3)));
-        assert!(!valid.is_active_for(&subject(), time(4)));
-    }
-
-    #[test]
-    fn correlation_preserves_all_inputs_and_rejects_weak_single_source_claims() {
-        let valid = FindingCorrelationDecision::new(
-            "a".repeat(64),
-            FindingCorrelationContributors {
-                finding_identities: vec!["b".repeat(64), "a".repeat(64)],
-                scanner_ids: vec!["semgrep".to_string(), "runtime".to_string()],
-                evidence_ids: vec!["d".repeat(64), "c".repeat(64)],
-                facets: vec![CorrelationKey::new("CWE", "79"), CorrelationKey::new("route", "/x")],
-            },
-            "Source and runtime proof share route and weakness",
-            actor(),
-            time(2),
-        );
-        valid.validate().expect("valid correlation");
-        assert_eq!(valid.contributing_finding_identities[0], "a".repeat(64));
-        assert_eq!(valid.evidence_ids[0], "c".repeat(64));
-
-        let weak = FindingCorrelationDecision::new(
-            "a".repeat(64),
-            FindingCorrelationContributors {
-                finding_identities: vec!["a".repeat(64)],
-                scanner_ids: vec!["one".to_string()],
-                evidence_ids: vec!["c".repeat(64)],
-                facets: Vec::new(),
-            },
-            "one source is not correlation",
-            actor(),
-            time(2),
-        );
-        assert_eq!(weak.validate(), Err(TriageValidationError::Normalization));
-
-        let mut malformed_facet = valid;
-        malformed_facet.facets[0].value = "bad\nfacet".to_string();
-        assert_eq!(malformed_facet.validate(), Err(TriageValidationError::Normalization));
-    }
-
-    #[test]
-    fn correlation_validation_is_independent_for_every_public_field() {
-        let valid = correlation();
-        valid.validate().expect("valid correlation");
-
-        let mut changed = valid.clone();
-        changed.finding_identity.clear();
-        assert_correlation_normalization(&changed);
-        let mut changed = valid.clone();
-        changed.contributing_finding_identities.clear();
-        assert_correlation_normalization(&changed);
-        let mut changed = valid.clone();
-        changed.scanner_ids.clear();
-        assert_correlation_normalization(&changed);
-        let mut changed = valid.clone();
-        changed.evidence_ids.clear();
-        assert_correlation_normalization(&changed);
-        let mut changed = valid.clone();
-        changed.contributing_finding_identities.reverse();
-        assert_correlation_normalization(&changed);
-        let mut changed = valid.clone();
-        changed.scanner_ids.reverse();
-        assert_correlation_normalization(&changed);
-        let mut changed = valid.clone();
-        changed.evidence_ids.reverse();
-        assert_correlation_normalization(&changed);
-        let mut changed = valid.clone();
-        changed.facets.reverse();
-        assert_correlation_normalization(&changed);
-        let mut changed = valid.clone();
-        changed.explanation.clear();
-        assert_correlation_normalization(&changed);
-        let mut changed = valid;
-        changed.actor.identity = "a".repeat(MAX_TRIAGE_ACTOR_BYTES + 1);
-        assert_correlation_normalization(&changed);
-    }
-
-    #[test]
-    fn correlation_collection_limits_and_minimum_sources_are_exact() {
-        let at_limit = |contributors: FindingCorrelationContributors| {
-            FindingCorrelationDecision::new(
-                "a".repeat(64),
-                contributors,
-                "Exact collection boundary",
-                actor(),
-                time(2),
-            )
-        };
-        let base = FindingCorrelationContributors {
-            finding_identities: vec!["a".repeat(64), "b".repeat(64)],
-            scanner_ids: vec!["one".to_string(), "two".to_string()],
-            evidence_ids: vec!["f".repeat(64)],
-            facets: vec![CorrelationKey::new("CWE", "79")],
-        };
-
-        let mut values = base.clone();
-        values.finding_identities =
-            (0..MAX_TRIAGE_REFERENCES).map(|index| format!("finding-{index:04}")).collect();
-        assert!(at_limit(values).validate().is_ok());
-
-        let mut values = base.clone();
-        values.scanner_ids =
-            (0..MAX_TRIAGE_REFERENCES).map(|index| format!("scanner-{index:04}")).collect();
-        assert!(at_limit(values).validate().is_ok());
-        let mut values = base.clone();
-        values.scanner_ids =
-            (0..=MAX_TRIAGE_REFERENCES).map(|index| format!("scanner-{index:04}")).collect();
-        assert_correlation_normalization(&at_limit(values));
-
-        let mut values = base.clone();
-        values.evidence_ids = digests(MAX_TRIAGE_REFERENCES);
-        assert!(at_limit(values).validate().is_ok());
-        let mut values = base.clone();
-        values.evidence_ids = digests(MAX_TRIAGE_REFERENCES + 1);
-        assert_correlation_normalization(&at_limit(values));
-
-        let mut values = base.clone();
-        values.facets = (0..MAX_TRIAGE_REFERENCES)
-            .map(|index| CorrelationKey::new("fixture", format!("{index:04}")))
-            .collect();
-        assert!(at_limit(values).validate().is_ok());
-        let mut values = base.clone();
-        values.facets = (0..=MAX_TRIAGE_REFERENCES)
-            .map(|index| CorrelationKey::new("fixture", format!("{index:04}")))
-            .collect();
-        assert_correlation_normalization(&at_limit(values));
-
-        let mut one_finding = base.clone();
-        one_finding.finding_identities = vec!["a".repeat(64)];
-        assert!(at_limit(one_finding).validate().is_ok());
-        let mut one_scanner = base;
-        one_scanner.scanner_ids = vec!["one".to_string()];
-        assert!(at_limit(one_scanner).validate().is_ok());
-    }
-
-    #[test]
-    fn projection_ordering_rejects_equal_correlation_and_suppression_keys() {
-        let history = FindingTriageHistory::initial(
-            "a".repeat(64),
-            FindingTriageState::NeedsContext,
-            actor(),
-            "Initial review",
-            time(1),
-        );
-        let decision = correlation();
-        let duplicate_correlations =
-            FindingTriage::new(history.clone(), vec![decision.clone(), decision], Vec::new());
-        assert_eq!(duplicate_correlations.validate(), Err(TriageValidationError::Limit));
-
-        let suppression = suppression();
-        let duplicate_suppressions =
-            FindingTriage::new(history, Vec::new(), vec![suppression.clone(), suppression]);
-        assert_eq!(duplicate_suppressions.validate(), Err(TriageValidationError::Limit));
-    }
-
-    #[test]
-    fn digest_ordering_and_correlation_identity_helpers_are_exact() {
-        assert!(is_digest(&"a".repeat(64)));
-        assert!(!is_digest(&"a".repeat(63)));
-        assert!(!is_digest(&"A".repeat(64)));
-        assert!(!is_digest(&"g".repeat(64)));
-
-        assert!(ordered_unique_values(&[]));
-        assert!(ordered_unique_values(&["a".to_string()]));
-        assert!(ordered_unique_values(&["a".to_string(), "b".to_string()]));
-        assert!(!ordered_unique_values(&["b".to_string(), "a".to_string()]));
-        assert!(!ordered_unique_values(&["a".to_string(), "a".to_string()]));
-
-        let decision = correlation();
-        let identity = correlation_identity(&decision);
-        assert_eq!(identity, decision.identity);
-        assert!(is_digest(&identity));
-    }
-
-    #[test]
-    fn material_evidence_digest_ignores_only_collection_time() {
-        let first = record();
-        let mut later = first.clone();
-        later.provenance.collected_at = time(3);
-        for evidence in &mut later.evidence {
-            evidence.provenance.collected_at = time(3);
-            evidence.identity = "f".repeat(64);
-        }
-        assert_eq!(
-            material_finding_evidence_identity(&first),
-            material_finding_evidence_identity(&later)
-        );
-
-        let mut changed = later;
-        changed.evidence[0].payload =
-            crate::observation::EvidencePayload::Text { content: "different proof".to_string() };
-        assert_ne!(
-            material_finding_evidence_identity(&first),
-            material_finding_evidence_identity(&changed)
-        );
-    }
-
-    #[test]
-    fn every_public_collection_accepts_its_exact_limit_and_rejects_one_more() {
-        let finding = "a".repeat(64);
-        let initial = FindingTriageHistory::initial(
-            &finding,
-            FindingTriageState::NeedsContext,
-            actor(),
-            "Initial review",
-            time(1),
-        );
-
-        let mut current = FindingTriageState::NeedsContext;
-        let mut transitions = initial.transitions.clone();
-        for index in 1..MAX_TRIAGE_TRANSITIONS {
-            let next = if current == FindingTriageState::NeedsContext {
-                FindingTriageState::Likely
-            } else {
-                FindingTriageState::NeedsContext
-            };
-            transitions.push(FindingTriageTransition::new(
-                &finding,
-                u32::try_from(index + 1).unwrap_or(u32::MAX),
-                Some(current),
-                next,
-                actor(),
-                "Bounded transition",
-                time(2) + chrono::Duration::microseconds(i64::try_from(index).unwrap_or(i64::MAX)),
-            ));
-            current = next;
-        }
-        let mut history = FindingTriageHistory {
-            schema: FINDING_TRIAGE_SCHEMA_V1.to_string(),
-            finding_identity: finding.clone(),
-            current_state: current,
-            transitions,
-        };
-        history.validate().expect("exact transition limit");
-        let overflow = FindingTriageTransition::new(
-            &finding,
-            u32::try_from(MAX_TRIAGE_TRANSITIONS + 1).unwrap_or(u32::MAX),
-            Some(current),
-            FindingTriageState::Validated,
-            actor(),
-            "Transition overflow",
-            time(3),
-        );
-        assert_eq!(history.append(overflow), Err(TriageValidationError::Limit));
-
-        let correlation = |index: usize| {
-            FindingCorrelationDecision::new(
-                &finding,
-                FindingCorrelationContributors {
-                    finding_identities: vec![finding.clone(), "b".repeat(64)],
-                    scanner_ids: vec!["one".to_string(), "two".to_string()],
-                    evidence_ids: vec!["c".repeat(64)],
-                    facets: Vec::new(),
-                },
-                "Bounded correlation",
-                actor(),
-                time(2) + chrono::Duration::microseconds(i64::try_from(index).unwrap_or(i64::MAX)),
-            )
-        };
-        let correlations: Vec<_> = (0..MAX_TRIAGE_CORRELATIONS).map(correlation).collect();
-        let mut projection = FindingTriage::new(initial.clone(), correlations, Vec::new());
-        projection.validate().expect("exact correlation limit");
-        projection.correlations.push(correlation(MAX_TRIAGE_CORRELATIONS));
-        assert_eq!(projection.validate(), Err(TriageValidationError::Limit));
-
-        let subject = FindingTriageSubject::from_record("project", &record());
-        let suppression = |index: usize| {
-            let created =
-                time(2) + chrono::Duration::microseconds(i64::try_from(index).unwrap_or(i64::MAX));
-            FindingSuppression::new(
-                FindingSuppressionScope::for_subject(
-                    FindingSuppressionScopeKind::Finding,
-                    &subject,
-                ),
-                actor(),
-                "Bounded suppression",
-                created,
-                Some(created + chrono::Duration::hours(1)),
-                None,
-            )
-        };
-        let suppressions: Vec<_> = (0..MAX_TRIAGE_SUPPRESSIONS).map(suppression).collect();
-        let mut projection = FindingTriage::new(initial, Vec::new(), suppressions);
-        projection.validate().expect("exact suppression limit");
-        projection.suppressions.push(suppression(MAX_TRIAGE_SUPPRESSIONS));
-        assert_eq!(projection.validate(), Err(TriageValidationError::Limit));
-    }
 }

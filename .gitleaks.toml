@@ -15,6 +15,5 @@ paths = [
   '''^\.git/''',
   '''^target/''',
   '''^apps/scorchkit-console/target/''',
-  '''^mutants\.out/''',
   '''^reports/''',
 ]

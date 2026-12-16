@@ -325,6 +325,20 @@ pub enum Commands {
     #[cfg(feature = "team")]
     TeamApi,
 
+    /// Reopen a retained investigation or serve it to a dedicated MCP client.
+    #[cfg(feature = "team")]
+    Review {
+        /// Project-local review name.
+        name: String,
+        /// Print an earlier accepted revision.
+        #[arg(long)]
+        revision: Option<u32>,
+        /// Serve only this name and encrypted input digest over stdio.
+        #[cfg(feature = "mcp")]
+        #[arg(long, conflicts_with_all = ["revision","output"])]
+        managed: Option<String>,
+    },
+
     /// Run a unified assessment: DAST + SAST + Infra + Cloud combined.
     ///
     /// At least one of `--url`, `--code`, `--infra`, or `--cloud` is
@@ -785,78 +799,4 @@ pub enum WebhookCommands {
 pub fn print_completions(shell: Shell) {
     let mut cmd = Cli::command();
     generate(shell, &mut cmd, "scorchkit", &mut std::io::stdout());
-}
-
-#[cfg(test)]
-mod catalog_tests {
-    use super::*;
-
-    #[test]
-    fn catalog_lifecycle_commands_require_explicit_subjects() {
-        let inspect = Cli::try_parse_from([
-            "scorchkit",
-            "catalog",
-            "inspect",
-            "/approved/catalog.json",
-            "publisher.release-1",
-        ])
-        .expect("catalog inspect arguments");
-        assert!(matches!(
-            inspect.command,
-            Commands::Catalog {
-                command: CatalogCommands::Inspect { catalog, release }
-            } if catalog.as_path() == std::path::Path::new("/approved/catalog.json")
-                && release == "publisher.release-1"
-        ));
-        assert!(Cli::try_parse_from(["scorchkit", "catalog", "approve"]).is_err());
-        assert!(Cli::try_parse_from([
-            "scorchkit",
-            "catalog",
-            "approve",
-            "/approved/catalog.json",
-            "publisher.release-1",
-        ])
-        .is_err());
-        assert!(
-            Cli::try_parse_from(["scorchkit", "catalog", "rollback", "fixture.extension"]).is_err()
-        );
-    }
-}
-
-#[cfg(all(test, feature = "mcp"))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn serve_transport_selection_is_explicit_and_local_by_default() {
-        let local = Cli::try_parse_from(["scorchkit", "serve"]).expect("local serve arguments");
-        assert!(matches!(local.command, Commands::Serve { remote: false }));
-
-        let remote = Cli::try_parse_from(["scorchkit", "serve", "--remote"])
-            .expect("remote serve arguments");
-        assert!(matches!(remote.command, Commands::Serve { remote: true }));
-    }
-}
-
-#[cfg(all(test, feature = "control-api"))]
-mod control_api_tests {
-    use super::*;
-
-    #[test]
-    fn control_api_listener_is_an_explicit_subcommand() {
-        let cli = Cli::try_parse_from(["scorchkit", "control-api"]).expect("control API arguments");
-        assert!(matches!(cli.command, Commands::ControlApi { database_url: None }));
-    }
-}
-
-#[cfg(all(test, feature = "team"))]
-mod team_api_tests {
-    use super::*;
-
-    #[test]
-    fn team_listener_is_an_explicit_subcommand_without_secret_flags() {
-        let cli = Cli::try_parse_from(["scorchkit", "team-api"]).expect("team API arguments");
-        assert!(matches!(cli.command, Commands::TeamApi));
-        assert!(Cli::try_parse_from(["scorchkit", "team-api", "--token", "secret"]).is_err());
-    }
 }

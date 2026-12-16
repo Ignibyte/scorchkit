@@ -66,7 +66,10 @@ The envelope contains `schema_version`, `key_id`, `payload_sha256`, `payload_bas
 `signature_base64`. ScorchKit verifies Ed25519 over the exact decoded payload bytes prefixed by
 `scorchkit.extension-catalog-signature/v1\0`; it never reserializes JSON for verification. The
 configured key ID must bind the signed publisher ID. Payload validation also requires a nonzero
-monotonic sequence and a current half-open validity interval.
+monotonic sequence and a current half-open validity interval. The catalog becomes valid at
+`valid_from` and expires at `valid_until`. Both decisions use the full timestamp precision,
+including a recorded leap second. Numeric offsets in signed dates require a colon between
+the hours and minutes.
 
 Every signed release binds all of these identities:
 

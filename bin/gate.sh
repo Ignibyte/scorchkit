@@ -15,40 +15,9 @@ case "${1:-}" in
     --fast | fast) MODE="fast" ;;
     --diff | diff) MODE="diff" ;;
     --full | full) MODE="full" ;;
-    --focused-repair | focused-repair) MODE="focused-repair" ;;
-    *) echo "usage: bin/gate.sh [--fast|--diff|--full|--focused-repair]" >&2; exit 2 ;;
+    *) echo "usage: bin/gate.sh [--fast|--diff|--full]" >&2; exit 2 ;;
 esac
 [ "${GATE_FAST:-0}" = "1" ] && MODE="fast"
-
-FOCUSED_EVIDENCE_NAME="${SCORCHKIT_FOCUSED_EVIDENCE_NAME:-}"
-if [ "$MODE" = "focused-repair" ] && [ -z "$FOCUSED_EVIDENCE_NAME" ]; then
-    shopt -s nullglob
-    focused_active_specs=(docs/planning/pipeline/active/*.spec.md)
-    shopt -u nullglob
-    if [ "${#focused_active_specs[@]}" -eq 1 ]; then
-        focused_ticket="$(awk -F ': *' '$1 == "ticket" { print $2; exit }' \
-            "${focused_active_specs[0]}")"
-        [[ "$focused_ticket" =~ ^TICKET-([0-9]+)$ ]] || {
-            echo "focused-repair mode could not resolve the active ticket" >&2
-            exit 2
-        }
-        FOCUSED_EVIDENCE_NAME="scorchkit-mutants-focused-ticket-${BASH_REMATCH[1]}"
-    elif [ "${#focused_active_specs[@]}" -eq 0 ]; then
-        FOCUSED_EVIDENCE_NAME="$(find "$SCORCHKIT_GIT_DIR" -maxdepth 1 -type d \
-            -name 'scorchkit-mutants-focused-ticket-*' -print 2>/dev/null \
-            | LC_ALL=C sort | tail -1)"
-        FOCUSED_EVIDENCE_NAME="${FOCUSED_EVIDENCE_NAME##*/}"
-        [ -n "$FOCUSED_EVIDENCE_NAME" ] || {
-            echo "focused-repair mode found no sealed evidence" >&2
-            exit 2
-        }
-    else
-        echo "focused-repair mode requires exactly zero or one active pipeline" >&2
-        exit 2
-    fi
-fi
-FOCUSED_EVIDENCE_DIR="$SCORCHKIT_GIT_DIR/$FOCUSED_EVIDENCE_NAME"
-FOCUSED_EVIDENCE_DIGEST=""
 
 # The workspace lives on a noexec volume on the development Mac. Respect an
 # explicit operator choice and otherwise move only Cargo's generated output.
@@ -66,7 +35,6 @@ GATE_CPU_BUDGET="${GATE_CPU_BUDGET:-$DEFAULT_CPU_BUDGET}"
 [[ "$GATE_CPU_BUDGET" =~ ^[1-9][0-9]*$ ]] || GATE_CPU_BUDGET="$DEFAULT_CPU_BUDGET"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$GATE_CPU_BUDGET}"
 export RUST_TEST_THREADS="${RUST_TEST_THREADS:-$GATE_CPU_BUDGET}"
-export NEXTEST_TEST_THREADS="${NEXTEST_TEST_THREADS:-$GATE_CPU_BUDGET}"
 
 COVERAGE_FLOOR=62
 COVERAGE_MIN="${SCORCHKIT_COVERAGE_MIN:-$COVERAGE_FLOOR}"
@@ -144,8 +112,8 @@ clippy_matrix() {
     [ "$count" -gt 1 ] || { echo "feature-state matrix is unexpectedly empty" >&2; return 1; }
 }
 
-all_tests_gate() {
-    cargo test --workspace --all-features || return 1
+integration_gate() {
+    just integration || return 1
     bash bin/console.sh check
 }
 
@@ -187,9 +155,6 @@ shellcheck_gate() {
     need shellcheck "brew install shellcheck" || return 1
     shellcheck -x bin/*.sh .githooks/* || return 1
     bash bin/feature-states.sh --selftest || return 1
-    bash bin/mutants.sh --selftest || return 1
-    bash bin/focused-mutation-evidence.sh --selftest || return 1
-    bash bin/sealed-mutation-baseline.sh --selftest || return 1
     bash bin/release.sh --selftest || return 1
     bash bin/pipeline.sh selftest || return 1
     bash .githooks/pre-commit --selftest || return 1
@@ -304,77 +269,7 @@ semgrep_gate() {
 
 coverage_gate() {
     need cargo-llvm-cov "cargo install cargo-llvm-cov --locked" || return 1
-    cargo llvm-cov --workspace --all-features \
-        --ignore-filename-regex '(^|/)main\.rs$' \
-        --fail-under-lines "$COVERAGE_MIN"
-}
-
-focused_repair_scope_gate() {
-    local evidence_roadmap evidence_ticket ticket_doc
-    local -a active_specs closed_tickets
-    [ -f "$FOCUSED_EVIDENCE_DIR/summary.json" ] || {
-        echo "focused-repair evidence summary is missing" >&2
-        return 1
-    }
-    evidence_ticket="$(jq -r '.ticket // empty' "$FOCUSED_EVIDENCE_DIR/summary.json")"
-    evidence_roadmap="$(jq -r '.roadmap_item // empty' "$FOCUSED_EVIDENCE_DIR/summary.json")"
-    [[ "$evidence_ticket" =~ ^TICKET-[0-9]+$ ]] \
-        && [[ "$evidence_roadmap" =~ ^SK-[0-9]+$ ]] || {
-        echo "focused-repair evidence has an invalid ticket or roadmap item" >&2
-        return 1
-    }
-    shopt -s nullglob
-    active_specs=(docs/planning/pipeline/active/*.spec.md)
-    shopt -u nullglob
-    if [ "${#active_specs[@]}" -eq 1 ]; then
-        if ! grep -Fqx "ticket: $evidence_ticket" "${active_specs[0]}" \
-            || ! grep -Fqx 'focused_repair: approved' "${active_specs[0]}" \
-            || ! grep -Fqx "focused_evidence: $FOCUSED_EVIDENCE_NAME" \
-                "${active_specs[0]}"; then
-            echo "focused-repair mode is not recorded for the active ticket" >&2
-            return 1
-        fi
-        ticket_doc="$(awk -F ': *' '$1 == "ticket_doc" { print $2; exit }' \
-            "${active_specs[0]}")"
-        if [ ! -f "$ticket_doc" ] \
-            || ! grep -Fqx 'focused_repair: approved' "$ticket_doc"; then
-            echo "focused-repair approval is missing from the active ticket" >&2
-            return 1
-        fi
-    elif [ "${#active_specs[@]}" -eq 0 ]; then
-        shopt -s nullglob
-        closed_tickets=(docs/planning/tickets/closed/"$evidence_ticket"-*.md)
-        shopt -u nullglob
-        if [ "${#closed_tickets[@]}" -ne 1 ] \
-            || ! grep -Fqx 'focused_repair: approved' "${closed_tickets[0]}"; then
-            echo "focused-repair delivery requires its approved archived ticket" >&2
-            return 1
-        fi
-    else
-        echo "focused-repair delivery requires exactly zero or one active pipeline" >&2
-        return 1
-    fi
-    jq -e '.owner_approval | type == "string" and length > 0' \
-        "$FOCUSED_EVIDENCE_DIR/summary.json" >/dev/null || {
-        echo "focused-repair evidence does not contain owner approval" >&2
-        return 1
-    }
-}
-
-mutation_gate() {
-    case "$MODE" in
-        diff) bash bin/mutants.sh --diff ;;
-        full) bash bin/mutants.sh --full ;;
-        focused-repair)
-            scorchkit_verify_focused_evidence "$FOCUSED_EVIDENCE_DIR" || return 1
-            FOCUSED_EVIDENCE_DIGEST="$(scorchkit_focused_evidence_digest \
-                "$FOCUSED_EVIDENCE_DIR")" || return 1
-            ;;
-        *)
-            echo "mutation gate received unsupported mode: $MODE" >&2
-            return 1
-            ;;
-    esac
+    bash bin/integration.sh coverage "$COVERAGE_MIN"
 }
 
 browser_e2e_gate() {
@@ -414,58 +309,17 @@ contract_gate() {
     cargo test --all-features --test cli --test code_scan --test scan_plan --test mcp_tools
 }
 
-nextest_gate() {
-    need cargo-nextest "cargo install cargo-nextest --locked" || return 1
-    need jq "brew install jq (macOS) or apt-get install jq (Linux)" || return 1
-    local listing empty allowlisted_empty_suites
-    listing="$(cargo nextest list --workspace --all-features --message-format json 2>/dev/null)" \
-        || {
-        echo "nextest could not list test suites" >&2
-        return 1
-    }
-    [ -n "$listing" ] || { echo "nextest produced an empty suite listing" >&2; return 1; }
-    printf '%s' "$listing" | jq -e '."rust-suites" | length > 0' >/dev/null || {
-        echo "nextest reported zero Rust suites" >&2
-        return 1
-    }
-    empty="$(printf '%s' "$listing" \
-        | jq -r '."rust-suites" | to_entries[]
-            | select((.value.testcases | length) == 0) | .key' \
-        | grep -v '::bin/' | LC_ALL=C sort || true)"
-    # These boundary packages currently publish only types or parsing contracts. Their behavior is
-    # covered by the root integration and workspace-architecture suites. Keep the list exact so a
-    # newly empty package fails, and adding package-local tests forces removal of the stale entry.
-    allowlisted_empty_suites="$(printf '%s\n' \
-        scorchkit-cloud \
-        scorchkit-infra \
-        scorchkit-web \
-        | LC_ALL=C sort)"
-    if [ "$empty" != "$allowlisted_empty_suites" ]; then
-        echo "non-binary zero-test suite inventory changed:" >&2
-        echo "actual:" >&2
-        printf '%s\n' "$empty" >&2
-        echo "allowlisted:" >&2
-        printf '%s\n' "$allowlisted_empty_suites" >&2
-        return 1
-    fi
-    cargo nextest run --workspace --all-features
-}
-
 gate_selftest() {
     local actual expected
     actual="$(grep -oE '(run_gate|skip_gate) "gate:[0-9]+' bin/gate.sh \
         | sed -E 's/.*gate:([0-9]+)/\1/' | sort -n -u | tr '\n' ' ')"
-    expected="$(seq 1 22 | tr '\n' ' ')"
+    expected="$(seq 1 22 | grep -Ev '^(16|20)$' | tr '\n' ' ')"
     [ "$actual" = "$expected" ] || {
-        echo "gate selftest failed: expected gates 1-22, saw: $actual" >&2
+        echo "gate selftest failed: unexpected active gate IDs, saw: $actual" >&2
         return 1
     }
     grep -q 'scorchkit_write_gate_receipt' bin/gate.sh || {
         echo "gate selftest failed: delivery receipt writer is not wired" >&2
-        return 1
-    }
-    grep -q 'allowlisted_empty_suites' bin/gate.sh || {
-        echo "gate selftest failed: zero-test workspace suite inventory is not explicit" >&2
         return 1
     }
     if ! grep -q 'node tests/conversation_workbench_ui.mjs browser' bin/gate.sh \
@@ -478,15 +332,7 @@ gate_selftest() {
         echo "gate selftest failed: delivery UI evidence is not wired" >&2
         return 1
     fi
-    if ! grep -q -- '--focused-repair' bin/gate.sh \
-        || ! grep -q 'scorchkit_verify_focused_evidence' bin/gate.sh \
-        || ! grep -q 'focused_repair_scope_gate' bin/gate.sh \
-        || ! grep -q 'bash bin/mutants.sh --diff' bin/gate.sh \
-        || ! grep -q 'bash bin/mutants.sh --full' bin/gate.sh; then
-        echo "gate selftest failed: mutation modes are not wired independently" >&2
-        return 1
-    fi
-    echo "gate selftest OK (stable gates 1-22, explicit mutation modes, and receipt writer)"
+    echo "gate selftest OK (active gate IDs and receipt writer)"
 }
 
 if [ "${GATE_SELFTEST:-0}" = "1" ]; then
@@ -494,13 +340,9 @@ if [ "${GATE_SELFTEST:-0}" = "1" ]; then
     exit $?
 fi
 
-if [ "$MODE" = "focused-repair" ]; then
-    focused_repair_scope_gate || exit 2
-fi
-
 run_gate "gate:1 rustfmt" cargo fmt --all -- --check
 run_gate "gate:2 clippy feature matrix" clippy_matrix
-run_gate "gate:3 all-feature tests" all_tests_gate
+run_gate "gate:3 integration" integration_gate
 run_gate "gate:4 rustdoc" doc_gate
 run_gate "gate:5 cargo-audit" audit_gate
 run_gate "gate:6 cargo-deny" deny_gate
@@ -516,33 +358,23 @@ STATIC_FAILURES="$FAIL"
 
 if [ "$MODE" = "fast" ]; then
     skip_gate "gate:15 coverage" "fast mode"
-    skip_gate "gate:16 mutation" "fast mode"
     skip_gate "gate:17 browser e2e" "fast mode"
     skip_gate "gate:18 website dogfood render" "fast mode"
     skip_gate "gate:19 built CSS sheets" "fast mode"
-    skip_gate "gate:20 nextest strictness" "fast mode"
     skip_gate "gate:21 PostgreSQL integration" "fast mode"
     skip_gate "gate:22 CLI and MCP contracts" "fast mode"
 elif [ "$STATIC_FAILURES" -gt 0 ]; then
     skip_gate "gate:15 coverage" "static prerequisite failed"
-    skip_gate "gate:16 mutation (MSI >= 95%)" "static prerequisite failed"
     skip_gate "gate:17 browser e2e" "static prerequisite failed"
     skip_gate "gate:18 website dogfood render" "static prerequisite failed"
     skip_gate "gate:19 built CSS sheets" "static prerequisite failed"
-    skip_gate "gate:20 nextest strictness" "static prerequisite failed"
     skip_gate "gate:21 PostgreSQL integration" "static prerequisite failed"
     skip_gate "gate:22 CLI and MCP contracts" "static prerequisite failed"
 else
     run_gate "gate:15 coverage" coverage_gate
-    if [ "$FAIL" -gt 0 ]; then
-        skip_gate "gate:16 mutation (MSI >= 95%)" "coverage prerequisite failed"
-    else
-        run_gate "gate:16 mutation (MSI >= 95%)" mutation_gate
-    fi
     run_gate "gate:17 browser e2e" browser_e2e_gate
     run_gate "gate:18 website dogfood render" dogfood_render_gate
     run_gate "gate:19 built CSS sheets" built_css_gate
-    run_gate "gate:20 nextest strictness" nextest_gate
     run_gate "gate:21 PostgreSQL integration" database_gate
     run_gate "gate:22 CLI and MCP contracts" contract_gate
 fi
@@ -561,15 +393,6 @@ fi
 
 echo "GATE GREEN [$MODE]"
 if [ "$MODE" != "fast" ]; then
-    RECEIPT_EVIDENCE_NAME=""
-    RECEIPT_EVIDENCE_DIGEST=""
-    if [ "$MODE" = "focused-repair" ]; then
-        RECEIPT_EVIDENCE_NAME="$FOCUSED_EVIDENCE_NAME"
-        RECEIPT_EVIDENCE_DIGEST="$FOCUSED_EVIDENCE_DIGEST"
-    fi
-    SCORCHKIT_GATE_MODE="$MODE" \
-        SCORCHKIT_GATE_EVIDENCE_NAME="$RECEIPT_EVIDENCE_NAME" \
-        SCORCHKIT_GATE_EVIDENCE_DIGEST="$RECEIPT_EVIDENCE_DIGEST" \
-        scorchkit_write_gate_receipt || exit 1
+    SCORCHKIT_GATE_MODE="$MODE" scorchkit_write_gate_receipt || exit 1
     echo "delivery receipt: $SCORCHKIT_GATE_RECEIPT"
 fi

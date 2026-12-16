@@ -267,3 +267,7 @@ async fn pinned_zap_verifies_browser_authentication_on_loopback() {
     assert!(account_with_session_calls > 0);
     assert!(logged_out_calls <= 32);
 }
+
+#[cfg(unix)]
+#[path = "application_dast_zap/stored_reports.rs"]
+mod stored_reports;

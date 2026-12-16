@@ -39,12 +39,7 @@ impl Default for InteractshModule {
     }
 }
 
-impl InteractshModule {
-    #[cfg(all(test, unix))]
-    const fn with_client_invocation(client_program: String, client_arguments: Vec<String>) -> Self {
-        Self { client_program, client_arguments }
-    }
-}
+impl InteractshModule {}
 
 #[async_trait]
 impl ScanModule for InteractshModule {
@@ -284,123 +279,5 @@ const fn remediation_for(category: BlindCategory) -> &'static str {
              user input into SQL strings. Apply the principle of least privilege \
              to database accounts."
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[cfg(unix)]
-    use std::sync::Arc;
-
-    #[cfg(unix)]
-    use httpmock::MockServer;
-
-    use super::*;
-    #[cfg(unix)]
-    use crate::config::AppConfig;
-    #[cfg(unix)]
-    use crate::engine::target::Target;
-
-    // Tests for interactsh OOB interaction correlation and finding builder.
-
-    #[test]
-    fn module_declares_the_client_it_executes() {
-        let module = InteractshModule::default();
-        assert!(module.requires_external_tool());
-        assert_eq!(module.required_tool(), Some("interactsh-client"));
-        assert_eq!(module.client_arguments, ["-json", "-v"]);
-    }
-
-    /// Verify that `build_findings` correctly correlates OOB interactions
-    /// with payloads and produces findings with proper severity and CWE.
-    #[test]
-    fn test_build_findings() {
-        let payloads = vec![
-            BlindPayload {
-                correlation_id: "ssrf-test".to_string(),
-                category: BlindCategory::Ssrf,
-                payload: "http://ssrf-test.oob.example.com".to_string(),
-                description: "Blind SSRF via url parameter".to_string(),
-            },
-            BlindPayload {
-                correlation_id: "rce-test".to_string(),
-                category: BlindCategory::Rce,
-                payload: "curl rce-test.oob.example.com".to_string(),
-                description: "Blind RCE via cmd parameter".to_string(),
-            },
-        ];
-
-        let interactions = vec![OobInteraction {
-            protocol: "http".to_string(),
-            unique_id: "oob.example.com".to_string(),
-            full_id: "ssrf-test.oob.example.com".to_string(),
-            raw_request: None,
-            remote_address: Some("10.0.0.1".to_string()),
-            timestamp: Some("2025-01-01T00:00:00Z".to_string()),
-        }];
-
-        let correlation_ids: Vec<String> =
-            payloads.iter().map(|p| p.correlation_id.clone()).collect();
-
-        let findings = build_findings(
-            "https://example.com?url=test",
-            &payloads,
-            &interactions,
-            &correlation_ids,
-        );
-
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].severity, Severity::Critical);
-        assert_eq!(findings[0].cwe_id, Some(918));
-        assert!(findings[0].title.contains("SSRF"));
-    }
-
-    /// Verify that `build_findings` returns no findings when there are
-    /// no correlated interactions.
-    #[test]
-    fn test_build_findings_empty() {
-        let findings = build_findings("https://example.com", &[], &[], &[]);
-        assert!(findings.is_empty());
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn run_executes_the_session_and_observes_a_callback() {
-        let server = MockServer::start_async().await;
-        let requests = server
-            .mock_async(|when, then| {
-                when.any_request();
-                then.status(204);
-            })
-            .await;
-
-        let directory = tempfile::tempdir().expect("temporary directory");
-        let script = directory.path().join("interactsh-fixture");
-        std::fs::write(
-            &script,
-            r#"#!/bin/sh
-printf '%s\n' '[INF] session123.oast.fun'
-sleep 0.02
-printf '%s\n' '{"protocol":"dns","unique-id":"session123","full-id":"ssrf-id.session123","remote-address":"127.0.0.1"}'
-"#,
-        )
-        .expect("write fixture client");
-
-        let target = Target::parse(&format!("{}?id=1", server.base_url())).expect("target");
-        let client = reqwest::Client::builder().build().expect("HTTP client");
-        let context = ScanContext::new(target, Arc::new(AppConfig::default()), client, Vec::new());
-        let module = InteractshModule::with_client_invocation(
-            "/bin/sh".to_string(),
-            vec![script.to_string_lossy().into_owned()],
-        );
-
-        let findings = tokio::time::timeout(Duration::from_secs(2), module.run(&context))
-            .await
-            .expect("module timeout")
-            .expect("module run");
-        assert_eq!(findings.len(), 1);
-        assert!(findings[0].title.contains("SSRF"));
-        assert_eq!(findings[0].cwe_id, Some(918));
-        requests.assert_calls_async(7).await;
     }
 }

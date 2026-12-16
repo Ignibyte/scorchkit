@@ -70,7 +70,7 @@ pub async fn create_schedule(
     .bind(target_url)
     .bind(profile)
     .bind(cron_expression)
-    .bind(next_run)
+    .bind(super::postgres_timestamp(next_run)?)
     .bind(engagement_snapshot)
     .fetch_one(pool)
     .await
@@ -203,8 +203,8 @@ async fn advance_claimed_schedule(
                  WHERE id = $1",
             )
             .bind(schedule.id)
-            .bind(claimed_at)
-            .bind(next_run)
+            .bind(super::postgres_timestamp(*claimed_at)?)
+            .bind(super::postgres_timestamp(next_run)?)
             .execute(&mut **transaction)
             .await
             .map_err(|error| {
@@ -218,7 +218,7 @@ async fn advance_claimed_schedule(
                  WHERE id = $1",
             )
             .bind(schedule.id)
-            .bind(claimed_at)
+            .bind(super::postgres_timestamp(*claimed_at)?)
             .execute(&mut **transaction)
             .await
             .map_err(|error| {
@@ -245,7 +245,7 @@ pub async fn mark_schedule_run(pool: &PgPool, schedule: &ScanSchedule) -> Result
         Some(next_run) => {
             sqlx::query("UPDATE scan_schedules SET last_run = now(), next_run = $2 WHERE id = $1")
                 .bind(schedule.id)
-                .bind(next_run)
+                .bind(super::postgres_timestamp(next_run)?)
                 .execute(pool)
                 .await
                 .map_err(|e| ScorchError::Database(format!("mark schedule run: {e}")))?;

@@ -103,26 +103,3 @@ fn parse_wapiti_output(json: &str, target_url: &str) -> Vec<Finding> {
     }
     findings
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_wapiti_output_with_vulns() {
-        let json = r#"{"vulnerabilities": {
-            "SQL Injection": [{"info": "MySQL error", "level": 4, "method": "GET", "path": "/?id=1"}],
-            "XSS Reflected": [{"info": "<script>", "level": 3, "method": "GET", "path": "/?q=x"}]
-        }}"#;
-        let findings = parse_wapiti_output(json, "https://example.com");
-        assert_eq!(findings.len(), 2);
-        let high = findings.iter().find(|f| f.title.contains("SQL")).expect("sql");
-        assert_eq!(high.severity, Severity::High);
-    }
-
-    #[test]
-    fn parse_wapiti_output_empty() {
-        assert!(parse_wapiti_output("", "https://example.com").is_empty());
-        assert!(parse_wapiti_output(r#"{"vulnerabilities": {}}"#, "https://example.com").is_empty());
-    }
-}

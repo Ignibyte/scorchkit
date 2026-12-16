@@ -44,6 +44,12 @@ Production provenance records:
 - every input evidence SHA-256 digest;
 - trusted completion time and model-reported confidence.
 
+Rust callers pass `scorchkit::UtcTimestamp` to `ModelAnalysisProvenance::from_validated_response`
+and `AgentAnalysisRecord::new`. Callers that hold a chrono UTC value can convert it with
+`UtcTimestamp::from_unix_parts(value.timestamp(), value.timestamp_subsec_nanos())`. This
+preserves fractional leap seconds. Existing v1 JSON timestamps and analysis identifiers remain
+readable.
+
 The record is appended under `FindingRecordV2.agent_analysis`. Finding identity and scanner
 evidence do not include this layer. PostgreSQL reads independently validate every stored analysis
 child against its raw canonical document and duplicated schema, identity, parent, and timestamp

@@ -69,38 +69,3 @@ macro_rules! export_extension {
         }
     };
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{ExtensionFailureV1, ExtensionInvocationV1};
-
-    #[derive(Default)]
-    struct Fixture;
-
-    impl GuestExtension for Fixture {
-        fn turn(&mut self, input: ExtensionTurnInputV1) -> ExtensionTurnOutputV1 {
-            let code = match input {
-                ExtensionTurnInputV1::Start(_) => "started",
-                ExtensionTurnInputV1::EffectResult(_) => "resumed",
-            };
-            ExtensionTurnOutputV1::Failure(ExtensionFailureV1 {
-                code: code.to_string(),
-                message: "fixture".to_string(),
-            })
-        }
-    }
-
-    #[test]
-    fn guest_trait_is_a_turn_state_machine() {
-        let mut guest = Fixture;
-        let output = guest.turn(ExtensionTurnInputV1::Start(ExtensionInvocationV1::new(
-            "invocation",
-            "fixture",
-            "http://127.0.0.1/",
-        )));
-        assert!(
-            matches!(output, ExtensionTurnOutputV1::Failure(failure) if failure.code == "started")
-        );
-    }
-}

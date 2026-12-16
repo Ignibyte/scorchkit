@@ -151,8 +151,8 @@ program, arguments, timeout, output limit, and exit policy.
 The two shipped examples are executable compatibility checks:
 
 ```bash
-cargo test --manifest-path examples/custom_scanner/Cargo.toml
-cargo test --manifest-path examples/custom_code_scanner/Cargo.toml
+cargo check --manifest-path examples/custom_scanner/Cargo.toml
+cargo check --manifest-path examples/custom_code_scanner/Cargo.toml
 ```
 
 For an in-tree module, add it to the appropriate registry, update the module documentation, and add

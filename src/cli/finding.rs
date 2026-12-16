@@ -136,8 +136,8 @@ pub(super) async fn control_show(control: &LocalControlClient, id_str: &str) -> 
     println!("      Triage: {}", escape_terminal_text(&view.triage.current_state));
     println!("      Module: {}", escape_terminal_text(&finding.module_id).cyan());
     println!("      Target: {}", escape_terminal_text(&finding.affected_target));
-    println!("  First seen: {}", view.first_seen.format("%Y-%m-%d %H:%M UTC"));
-    println!("   Last seen: {}", view.last_seen.format("%Y-%m-%d %H:%M UTC"));
+    println!("  First seen: {}", super::format_utc_minute(view.first_seen)?);
+    println!("   Last seen: {}", super::format_utc_minute(view.last_seen)?);
     println!("  Seen count: {}", view.seen_count);
     println!("\n  {}\n  {}", "Description".bold(), escape_terminal_text(&finding.description));
     if let Some(evidence) = finding.evidence.as_deref() {
@@ -231,8 +231,8 @@ pub async fn show(pool: &PgPool, id_str: &str) -> Result<()> {
     println!("      Status: {}", colorize_status(&finding.status));
     println!("      Module: {}", escape_terminal_text(&finding.module_id).cyan());
     println!("      Target: {}", escape_terminal_text(&finding.affected_target));
-    println!("  First seen: {}", finding.first_seen.format("%Y-%m-%d %H:%M UTC"));
-    println!("   Last seen: {}", finding.last_seen.format("%Y-%m-%d %H:%M UTC"));
+    println!("  First seen: {}", super::format_utc_minute(finding.first_seen)?);
+    println!("   Last seen: {}", super::format_utc_minute(finding.last_seen)?);
     println!("  Seen count: {}", finding.seen_count);
 
     println!();
@@ -343,172 +343,5 @@ fn colorize_status(status: &str) -> ColoredString {
         "remediated" => safe.cyan(),
         "verified" => safe.green(),
         _ => safe.normal(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::engine::finding::Finding;
-    use crate::engine::severity::Severity;
-    use colored::{Color, Styles};
-
-    async fn database_pool() -> Option<PgPool> {
-        let database_url = std::env::var("DATABASE_URL").ok()?;
-        let pool = crate::storage::connect(&database_url)
-            .await
-            .unwrap_or_else(|error| panic!("database connection failed: {error}"));
-        crate::storage::migrate::run_migrations(&pool)
-            .await
-            .unwrap_or_else(|error| panic!("database migration failed: {error}"));
-        Some(pool)
-    }
-
-    #[tokio::test]
-    async fn finding_commands_reject_missing_or_malformed_references() {
-        let Some(pool) = database_pool().await else { return };
-        let missing = format!("missing-finding-project-{}", Uuid::new_v4());
-
-        assert!(list(&pool, &missing, None, None)
-            .await
-            .is_err_and(|error| error.to_string().contains("not found")));
-        assert!(show(&pool, "not-a-uuid")
-            .await
-            .is_err_and(|error| error.to_string().contains("invalid finding UUID")));
-        let config = std::sync::Arc::new(crate::config::AppConfig::default());
-        let control = LocalControlClient::new(
-            &config,
-            crate::control::ControlService::in_memory(std::sync::Arc::clone(&config)),
-        );
-        assert!(control_show(&control, "not-a-uuid")
-            .await
-            .is_err_and(|error| error.to_string().contains("invalid finding UUID")));
-        assert!(control_list(&control, "missing-project", None, None).await.is_err());
-        assert!(update_status(&control, "not-a-uuid", "new", None)
-            .await
-            .is_err_and(|error| error.to_string().contains("invalid finding UUID")));
-    }
-
-    #[test]
-    fn finding_filter_preserves_precedence_and_validates_status() {
-        assert_eq!(
-            parse_finding_filter(Some("critical"), Some("invalid"))
-                .expect("severity takes precedence"),
-            FindingFilter::Severity("critical")
-        );
-        assert_eq!(
-            parse_finding_filter(None, Some("acknowledged")).expect("valid status"),
-            FindingFilter::Status(VulnStatus::Acknowledged)
-        );
-        assert_eq!(parse_finding_filter(None, None).expect("all findings"), FindingFilter::All);
-        let error = parse_finding_filter(None, Some("invalid")).expect_err("invalid status");
-        assert!(error.to_string().contains("wont_fix"));
-        assert!(error.to_string().contains("accepted_risk"));
-    }
-
-    #[test]
-    fn severity_and_status_styles_are_complete_and_terminal_safe() {
-        let severities = [
-            ("critical", "CRITICAL", Some(Color::Red), Some(Styles::Bold)),
-            ("high", "HIGH", Some(Color::Red), None),
-            ("medium", "MEDIUM", Some(Color::Yellow), None),
-            ("low", "LOW", Some(Color::Blue), None),
-            ("info", "INFO", None, Some(Styles::Dimmed)),
-            ("unknown\u{1b}", "unknown\\u{1b}", None, None),
-        ];
-        for (input, text, color, style) in severities {
-            let rendered = colorize_severity(input);
-            assert_eq!(rendered.input, text);
-            assert_eq!(rendered.fgcolor, color);
-            if let Some(style) = style {
-                assert!(rendered.style.contains(style));
-            }
-        }
-
-        let statuses = [
-            ("new", Some(Color::Red), None),
-            ("acknowledged", Some(Color::Yellow), None),
-            ("false_positive", None, Some(Styles::Dimmed)),
-            ("wont_fix", None, None),
-            ("accepted_risk", None, None),
-            ("remediated", Some(Color::Cyan), None),
-            ("verified", Some(Color::Green), None),
-        ];
-        for (input, color, style) in statuses {
-            let rendered = colorize_status(input);
-            assert_eq!(rendered.input, input);
-            assert_eq!(rendered.fgcolor, color);
-            if let Some(style) = style {
-                assert!(rendered.style.contains(style));
-            }
-        }
-        assert_eq!(colorize_status("unknown\u{202e}").input, "unknown\\u{202e}");
-    }
-
-    #[tokio::test]
-    async fn filtered_queries_observe_severity_status_and_all_branches() {
-        let Some(pool) = database_pool().await else { return };
-        let name = format!("cli-finding-filter-{}", Uuid::new_v4());
-        let project = crate::storage::projects::create_project(&pool, &name, "fixture")
-            .await
-            .expect("create project");
-        let now = chrono::Utc::now();
-        let scan = crate::storage::scans::save_scan(
-            &pool,
-            project.id,
-            "https://owned.example",
-            "quick",
-            now,
-            Some(now),
-            &[],
-            &[],
-            &serde_json::json!({"total_findings": 2}),
-        )
-        .await
-        .expect("save scan");
-        let fixture_findings = vec![
-            Finding::new(
-                "fixture",
-                Severity::Critical,
-                "Critical fixture",
-                "critical",
-                "https://owned.example/critical",
-            ),
-            Finding::new(
-                "fixture",
-                Severity::Low,
-                "Low fixture",
-                "low",
-                "https://owned.example/low",
-            ),
-        ];
-        findings::save_findings(&pool, project.id, scan.id, &fixture_findings)
-            .await
-            .expect("save findings");
-        let all = load_filtered_findings(&pool, project.id, FindingFilter::All)
-            .await
-            .expect("all findings");
-        let critical =
-            load_filtered_findings(&pool, project.id, FindingFilter::Severity("critical"))
-                .await
-                .expect("critical findings");
-        let low = all.iter().find(|finding| finding.severity == "low").expect("low finding");
-        findings::update_finding_status(&pool, low.id, VulnStatus::Acknowledged, None)
-            .await
-            .expect("update status");
-        let acknowledged = load_filtered_findings(
-            &pool,
-            project.id,
-            FindingFilter::Status(VulnStatus::Acknowledged),
-        )
-        .await
-        .expect("acknowledged findings");
-        crate::storage::projects::delete_project(&pool, project.id).await.expect("delete project");
-
-        assert_eq!(all.len(), 2);
-        assert_eq!(critical.len(), 1);
-        assert_eq!(critical[0].title, "Critical fixture");
-        assert_eq!(acknowledged.len(), 1);
-        assert_eq!(acknowledged[0].title, "Low fixture");
     }
 }

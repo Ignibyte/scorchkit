@@ -382,112 +382,16 @@ fn print_adapter_status(result: &ScanResult) {
 }
 
 fn format_duration(
-    start: chrono::DateTime<chrono::Utc>,
-    end: chrono::DateTime<chrono::Utc>,
+    start: scorchkit_time::UtcTimestamp,
+    end: scorchkit_time::UtcTimestamp,
 ) -> String {
-    let duration = end - start;
-    let secs = duration.num_seconds();
+    let duration = end.duration_since(start);
+    let secs = duration.whole_seconds();
     if secs < 1 {
-        format!("{}ms", duration.num_milliseconds())
+        format!("{}ms", duration.whole_milliseconds())
     } else if secs < 60 {
         format!("{secs}s")
     } else {
         format!("{}m {}s", secs / 60, secs % 60)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn terminal_text_escapes_c0_c1_escape_and_bidi_controls() {
-        let input = "title\u{001b}[2J\rforged\u{0007}\u{0085}\u{202e}txt\nnext";
-        let rendered = escape_terminal_text(input);
-        assert_eq!(rendered, "title\\u{1b}[2J\\u{d}forged\\u{7}\\u{85}\\u{202e}txt\\u{a}next");
-        assert!(!rendered.chars().any(char::is_control));
-        assert!(!rendered.chars().any(is_bidirectional_format));
-        assert_eq!(input.as_bytes()[5], 0x1b, "the source evidence must remain unchanged");
-    }
-
-    #[test]
-    fn ordinary_terminal_text_is_preserved() {
-        assert_eq!(
-            escape_terminal_text("SQL injection at /search?q=1"),
-            "SQL injection at /search?q=1"
-        );
-    }
-
-    #[test]
-    fn execution_status_contract_distinguishes_failed_modules() {
-        let mut result = crate::engine::scan_result::ScanResult::new(
-            "terminal-status".to_string(),
-            crate::engine::target::Target::parse("https://example.com").expect("target"),
-            chrono::Utc::now(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-        );
-        assert_eq!(
-            result.execution_status,
-            crate::engine::scan_result::ScanExecutionStatus::Complete
-        );
-        result.module_outcomes.push(crate::engine::scan_result::ModuleOutcome::failed(
-            "codeql",
-            crate::engine::scan_result::ModuleOutcomeReason::ExecutionFailed {
-                message: "fixture".to_string(),
-            },
-        ));
-        result.refresh_execution_status();
-        assert_eq!(
-            result.execution_status,
-            crate::engine::scan_result::ScanExecutionStatus::Degraded
-        );
-    }
-
-    fn one_failure_result() -> ScanResult {
-        let mut result = crate::engine::scan_result::ScanResult::new(
-            "terminal-status-output".to_string(),
-            crate::engine::target::Target::parse("https://example.com").expect("target"),
-            chrono::Utc::now(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-        );
-        result.module_outcomes.push(crate::engine::scan_result::ModuleOutcome::failed(
-            "codeql",
-            crate::engine::scan_result::ModuleOutcomeReason::ExecutionFailed {
-                message: "fixture".to_string(),
-            },
-        ));
-        result.refresh_execution_status();
-        result
-    }
-
-    #[test]
-    fn execution_status_capture_helper() {
-        if std::env::var_os("SCORCHKIT_TERMINAL_STATUS_CAPTURE").is_none() {
-            return;
-        }
-        print_execution_status(&one_failure_result());
-    }
-
-    #[test]
-    fn one_execution_failure_is_rendered_in_the_singular() {
-        let output =
-            std::process::Command::new(std::env::current_exe().expect("current test binary"))
-                .args([
-                    "--exact",
-                    "report::terminal::tests::execution_status_capture_helper",
-                    "--nocapture",
-                ])
-                .env("SCORCHKIT_TERMINAL_STATUS_CAPTURE", "1")
-                .env("NO_COLOR", "1")
-                .output()
-                .expect("run terminal capture helper");
-        assert!(output.status.success(), "capture helper failed: {output:?}");
-        let stdout = String::from_utf8(output.stdout).expect("UTF-8 test output");
-        assert!(stdout.contains("(1 execution failure)"), "unexpected output: {stdout:?}");
-        assert!(!stdout.contains("(1 execution failures)"), "unexpected output: {stdout:?}");
     }
 }

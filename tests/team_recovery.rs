@@ -9,7 +9,6 @@ use std::path::Path;
 use std::process::Command;
 
 use base64::Engine as _;
-use chrono::{DateTime, Utc};
 use scorchkit::control_contract::{TeamRecoveryObjectV1, TEAM_OBJECT_SCHEMA_V1};
 use scorchkit::engine::observation::sha256_hex;
 use scorchkit::team::{create_recovery_manifest, verify_recovery_manifest, RecoveryInput};
@@ -31,7 +30,7 @@ fn envelope(cell_id: &str, object_id: &str, key_id: &str) -> Result<Vec<u8>, ser
     }))
 }
 
-fn input() -> Result<RecoveryInput, serde_json::Error> {
+fn input() -> Result<RecoveryInput, Box<dyn Error>> {
     let object_id = "b".repeat(64);
     let ciphertext = envelope("alpha", &object_id, "primary")?;
     Ok(RecoveryInput {
@@ -40,7 +39,7 @@ fn input() -> Result<RecoveryInput, serde_json::Error> {
         project_id: Uuid::from_u128(1),
         engagement_id: Uuid::from_u128(2),
         database_identity_sha256: "a".repeat(64),
-        migration_versions: (1..=14).collect(),
+        migration_versions: (1..=15).collect(),
         database_snapshot: b"postgres custom snapshot".to_vec(),
         objects: vec![(
             TeamRecoveryObjectV1 {
@@ -51,7 +50,7 @@ fn input() -> Result<RecoveryInput, serde_json::Error> {
             },
             ciphertext,
         )],
-        created_at: DateTime::<Utc>::UNIX_EPOCH + chrono::Duration::seconds(1_700_000_000),
+        created_at: "2016-12-31T23:59:60.123456789Z".parse()?,
     })
 }
 
@@ -59,6 +58,9 @@ fn input() -> Result<RecoveryInput, serde_json::Error> {
 fn recovery_rejects_same_destination_and_every_changed_input_class() {
     let input = input().expect("input envelope");
     let manifest = create_recovery_manifest(&input).expect("manifest");
+    let document = serde_json::to_value(&manifest).expect("serialize backup");
+    assert_eq!(document["createdAt"], "2016-12-31T23:59:60.123456789Z");
+    let manifest = serde_json::from_value(document).expect("reopen manifest");
     verify_recovery_manifest(&manifest, &input, &"c".repeat(64)).expect("exact backup");
     assert!(verify_recovery_manifest(&manifest, &input, &"a".repeat(64)).is_err());
 
@@ -72,7 +74,7 @@ fn recovery_rejects_same_destination_and_every_changed_input_class() {
     migrations.migration_versions.pop();
     assert!(verify_recovery_manifest(&manifest, &migrations, &"c".repeat(64)).is_err());
     let mut timestamp = input.clone();
-    timestamp.created_at += chrono::Duration::seconds(1);
+    timestamp.created_at = "2016-12-31T23:59:60.123456788Z".parse().expect("changed leap second");
     assert!(verify_recovery_manifest(&manifest, &timestamp, &"c".repeat(64)).is_err());
     let mut identity = input;
     identity.project_id = Uuid::from_u128(3);
@@ -238,7 +240,7 @@ async fn exercise_restore(
             },
             ciphertext,
         )],
-        created_at: Utc::now(),
+        created_at: time::OffsetDateTime::now_utc().try_into()?,
     };
     let manifest = create_recovery_manifest(&input)?;
     let destination = scorchkit::storage::connect(&destination_url).await?;

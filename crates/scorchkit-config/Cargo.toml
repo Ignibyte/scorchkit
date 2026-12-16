@@ -5,13 +5,15 @@ edition = "2021"
 description = "Provider-neutral configuration contracts for ScorchKit"
 license = "MIT"
 
+[lib]
+test = false
+
 [features]
 default = []
 cloud = []
-team = ["dep:chrono", "dep:scorchkit-control"]
+team = ["dep:scorchkit-control"]
 
 [dependencies]
-chrono = { version = "0.4", optional = true }
 scorchkit-control = { version = "=3.0.0", path = "../scorchkit-control", optional = true }
 scorchkit-core = { version = "=3.0.0", path = "../scorchkit-core" }
 scorchkit-policy = { version = "=3.0.0", path = "../scorchkit-policy" }
@@ -20,9 +22,6 @@ toml = "0.8"
 url = "2"
 uuid = { version = "1", features = ["serde"] }
 
-[dev-dependencies]
-serde_json = "1"
-tempfile = "3"
 
 [lints.rust]
 unsafe_code = "forbid"

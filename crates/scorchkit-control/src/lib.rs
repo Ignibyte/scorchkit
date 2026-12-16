@@ -10,6 +10,7 @@ pub mod event;
 pub mod resource;
 pub mod schema;
 pub mod team;
+pub use scorchkit_time::UtcTimestamp as ControlTimestampV1;
 
 pub use configuration::{
     resolve_configuration, ConfigDecision, ConfigDecisionOutcome, ConfigLayerName, ConfigPatchV1,

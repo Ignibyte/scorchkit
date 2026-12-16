@@ -70,8 +70,6 @@ fn provider_neutral_protocol_source_has_no_host_handle_vocabulary(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let source = std::fs::read_to_string(root.join("crates/scorchkit-extension/src/protocol.rs"))?;
-    let production =
-        source.split_once("#[cfg(test)]").map_or(source.as_str(), |(production, _)| production);
     for forbidden in [
         "PgPool",
         "sqlx",
@@ -82,7 +80,7 @@ fn provider_neutral_protocol_source_has_no_host_handle_vocabulary(
         "std::fs",
     ] {
         assert!(
-            !production.contains(forbidden),
+            !source.contains(forbidden),
             "protocol exposed forbidden host vocabulary {forbidden}"
         );
     }

@@ -105,5 +105,9 @@ transition in a child table inside the same identity-locked transaction. MCP and
 same path schema, state, shared facets, member and evidence references, gaps, transition history,
 and focused selection.
 
+`VerificationAttempt.observed_at` and `AttackPathTransition.observed_at` use
+`scorchkit::UtcTimestamp`. Their v1 digest input retains the explicit `+00:00` UTC offset.
+The JSON representation retains its `Z` suffix.
+
 The existing title/module attack-chain engines remain compatibility-only. Their output is labeled
 legacy and unverified and cannot promote canonical path state.

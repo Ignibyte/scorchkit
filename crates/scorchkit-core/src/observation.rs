@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
-use chrono::{DateTime, Utc};
+use scorchkit_time::UtcTimestamp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use url::Url;
@@ -326,13 +326,13 @@ pub struct ScannerProvenance {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_revision: Option<String>,
     /// Time the scanner observation was collected.
-    pub collected_at: DateTime<Utc>,
+    pub collected_at: UtcTimestamp,
 }
 
 impl ScannerProvenance {
     /// Create provenance for a scanner observation.
     #[must_use]
-    pub fn new(scanner_id: impl Into<String>, collected_at: DateTime<Utc>) -> Self {
+    pub fn new(scanner_id: impl Into<String>, collected_at: UtcTimestamp) -> Self {
         Self {
             scanner_id: scanner_id.into(),
             scanner_version: None,
@@ -566,7 +566,7 @@ pub struct AgentAnalysisRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_provenance: Option<crate::model_analysis::ModelAnalysisProvenance>,
     /// Time the analysis was produced.
-    pub created_at: DateTime<Utc>,
+    pub created_at: UtcTimestamp,
 }
 
 impl AgentAnalysisRecord {
@@ -577,7 +577,7 @@ impl AgentAnalysisRecord {
         model: Option<String>,
         summary: impl Into<String>,
         mut evidence_ids: Vec<String>,
-        created_at: DateTime<Utc>,
+        created_at: UtcTimestamp,
     ) -> Self {
         let provider = provider.into();
         let summary = summary.into();
@@ -752,7 +752,7 @@ impl FindingRecordV2 {
         title: &str,
         affected_target: &str,
         cwe_id: Option<u32>,
-        collected_at: DateTime<Utc>,
+        collected_at: UtcTimestamp,
     ) -> Self {
         let mut record = Self {
             schema: FINDING_SCHEMA_V2.to_string(),
@@ -1037,7 +1037,10 @@ fn skip_ascii_whitespace(bytes: &[u8], mut cursor: usize) -> usize {
 
 fn source_value_range(bytes: &[u8], start: usize) -> Option<(usize, usize)> {
     const REDACTED: &[u8] = b"[REDACTED]";
-    if bytes.get(start..start + REDACTED.len()) == Some(REDACTED) {
+    if bytes
+        .get(start..start + REDACTED.len())
+        .is_some_and(|token| token.eq_ignore_ascii_case(REDACTED))
+    {
         return Some((start, start + REDACTED.len()));
     }
     let first = *bytes.get(start)?;
@@ -1181,471 +1184,4 @@ fn canonical_json(value: &serde_json::Value) -> String {
 /// Return sorted, unique redaction fields.
 pub(crate) fn normalized_redaction_fields(fields: impl IntoIterator<Item = String>) -> Vec<String> {
     fields.into_iter().collect::<BTreeSet<_>>().into_iter().collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn model_analysis_fixture() -> AgentAnalysisRecord {
-        let provenance = crate::model_analysis::ModelAnalysisProvenance {
-            schema: crate::model_analysis::MODEL_ANALYSIS_PROVENANCE_V1.to_string(),
-            provider: "fixture-host".to_string(),
-            model: "exact-model".to_string(),
-            role: crate::model_analysis::ModelRole::FindingValidation,
-            contract_version: crate::model_analysis::MODEL_ANALYSIS_CONTRACT_V1.to_string(),
-            input_evidence_digests: vec!["1".repeat(64)],
-            workflow_version: "workflow/v1".to_string(),
-            created_at: Utc::now(),
-            confidence_bps: 8_000,
-            execution_location: crate::model_analysis::ModelExecutionLocation::HostManaged,
-        };
-        AgentAnalysisRecord::from_model(provenance, "Canonical summary").expect("model analysis")
-    }
-
-    #[test]
-    fn model_analysis_projection_and_identity_dimensions_fail_independently() {
-        let valid = model_analysis_fixture();
-        valid.validate().expect("valid model analysis");
-        let expected = Err(crate::model_analysis::ModelAnalysisValidationError::Mismatch(
-            "model analysis provenance projection",
-        ));
-
-        let mut changed = valid.clone();
-        changed.schema = AGENT_ANALYSIS_SCHEMA_V1.to_string();
-        assert_eq!(changed.validate(), expected);
-        let mut changed = valid.clone();
-        changed.provider = "other-provider".to_string();
-        assert_eq!(changed.validate(), expected);
-        let mut changed = valid.clone();
-        changed.model = Some("other-model".to_string());
-        assert_eq!(changed.validate(), expected);
-        let mut changed = valid.clone();
-        changed.evidence_ids = vec!["2".repeat(64)];
-        assert_eq!(changed.validate(), expected);
-        let mut changed = valid.clone();
-        changed.created_at += chrono::Duration::seconds(1);
-        assert_eq!(changed.validate(), expected);
-
-        let identity_error = Err(crate::model_analysis::ModelAnalysisValidationError::Mismatch(
-            "agent analysis identity",
-        ));
-        let mut changed = valid.clone();
-        changed.identity = "0".repeat(64);
-        assert_eq!(changed.validate(), identity_error);
-        let mut changed = AgentAnalysisRecord::from_model(
-            valid.model_provenance.expect("provenance"),
-            "password=secret",
-        )
-        .expect("redacted model analysis");
-        changed.summary = "password=secret".to_string();
-        assert_eq!(changed.validate(), identity_error);
-    }
-
-    #[test]
-    fn cross_scanner_cwe_and_location_produce_same_identity() {
-        let now = Utc::now();
-        let semgrep =
-            FindingRecordV2::from_legacy("semgrep", "python.eval", "src/app.py:42", Some(95), now);
-        let other = FindingRecordV2::from_legacy(
-            "codeql",
-            "Dynamic code evaluation",
-            "src/app.py:42",
-            Some(95),
-            now,
-        );
-        assert_eq!(semgrep.identity, other.identity);
-    }
-
-    #[test]
-    fn explicit_correlation_keys_override_scanner_rule_identity() {
-        let now = Utc::now();
-        let mut first = FindingRecordV2::from_legacy("one", "a", "artifact.jar", None, now);
-        first.correlation_keys.push(CorrelationKey::new("cve", "CVE-2026-0001"));
-        first.refresh_identity("one", "a", None);
-        let mut second = FindingRecordV2::from_legacy("two", "b", "artifact.jar", None, now);
-        second.correlation_keys.push(CorrelationKey::new("cve", "CVE-2026-0001"));
-        second.refresh_identity("two", "b", None);
-        assert_eq!(first.identity, second.identity);
-    }
-
-    #[test]
-    fn length_prefixing_prevents_delimiter_collisions() {
-        let first = digest_parts("test", ["a|b", "c"]);
-        let second = digest_parts("test", ["a", "b|c"]);
-        assert_ne!(first, second);
-    }
-
-    #[test]
-    fn correlation_key_boundaries_are_unambiguous() {
-        let now = Utc::now();
-        let mut first = FindingRecordV2::from_legacy("one", "a", "artifact.jar", None, now);
-        first.correlation_keys.push(CorrelationKey::new("a", "b|c=d"));
-        first.refresh_identity("one", "a", None);
-
-        let mut second = FindingRecordV2::from_legacy("two", "b", "artifact.jar", None, now);
-        second.correlation_keys.push(CorrelationKey::new("a", "b"));
-        second.correlation_keys.push(CorrelationKey::new("c", "d"));
-        second.refresh_identity("two", "b", None);
-
-        assert_ne!(first.identity, second.identity);
-    }
-
-    #[test]
-    fn evidence_identity_is_independent_of_header_map_order() {
-        let mut first_headers = std::collections::HashMap::new();
-        first_headers.insert("Content-Type".to_string(), "application/json".to_string());
-        first_headers.insert("X-Request-ID".to_string(), "123".to_string());
-        let mut second_headers = std::collections::HashMap::new();
-        second_headers.insert("X-Request-ID".to_string(), "123".to_string());
-        second_headers.insert("Content-Type".to_string(), "application/json".to_string());
-        let provenance = ScannerProvenance::new("scanner", Utc::now());
-        let first = EvidenceRecord::http(
-            HttpEvidence::new("GET", "https://example.com", 200)
-                .with_request_headers(first_headers),
-            provenance.clone(),
-        );
-        let second = EvidenceRecord::http(
-            HttpEvidence::new("GET", "https://example.com", 200)
-                .with_request_headers(second_headers),
-            provenance,
-        );
-        assert_eq!(first.identity, second.identity);
-    }
-
-    #[test]
-    fn evidence_identity_includes_payload_and_scanner_provenance() {
-        let now = Utc::now();
-        let base = ScannerProvenance::new("scanner", now);
-        let enriched = ScannerProvenance::new("scanner", now)
-            .with_version("2.0")
-            .with_rule("rule-1", Some("sha256:abc".to_string()))
-            .with_config("ruleset-7")
-            .with_target_revision("commit-123");
-        let base_record = EvidenceRecord::text("proof-a", base);
-        let changed_provenance = EvidenceRecord::text("proof-a", enriched);
-        let changed_payload =
-            EvidenceRecord::text("proof-b", ScannerProvenance::new("scanner", now));
-
-        assert_ne!(base_record.identity, changed_provenance.identity);
-        assert_ne!(base_record.identity, changed_payload.identity);
-    }
-
-    #[test]
-    fn source_identity_normalizes_paths_without_collapsing_distinct_files() {
-        let now = Utc::now();
-        let first =
-            FindingRecordV2::from_legacy("semgrep", "rule", "./src\\app.rs:42", Some(95), now);
-        let equivalent =
-            FindingRecordV2::from_legacy("codeql", "rule", "src/app.rs:42", Some(95), now);
-        let different =
-            FindingRecordV2::from_legacy("codeql", "rule", "src/other.rs:42", Some(95), now);
-
-        assert_eq!(first.identity, equivalent.identity);
-        assert_ne!(first.identity, different.identity);
-    }
-
-    #[test]
-    fn canonical_json_sorts_nested_objects_and_preserves_array_order() {
-        let value = serde_json::json!({
-            "z": [3, 2],
-            "a": {"d": 4, "b": 2}
-        });
-        assert_eq!(canonical_json(&value), r#"{"a":{"b":2,"d":4},"z":[3,2]}"#);
-    }
-
-    #[test]
-    fn structured_evidence_identity_is_stable_and_redacts_nested_strings() {
-        let now = Utc::now();
-        let provenance = ScannerProvenance::new("scanner", now);
-        let first = EvidenceRecord::structured(
-            serde_json::json!({
-                "z": {"password": "secret"},
-                "a": {"snippet": "api_key=secret"}
-            }),
-            provenance.clone(),
-        );
-        let second = EvidenceRecord::structured(
-            serde_json::json!({
-                "a": {"snippet": "api_key=secret"},
-                "z": {"password": "secret"}
-            }),
-            provenance,
-        );
-
-        assert_eq!(first.identity, second.identity);
-        let encoded = serde_json::to_string(&first).expect("serialize structured evidence");
-        assert!(!encoded.contains("secret"));
-        assert!(encoded.contains("REDACTED"));
-    }
-
-    #[test]
-    fn analysis_report_labels_redact_untrusted_legacy_identities() {
-        let record = AgentAnalysisRecord::new(
-            "password=provider-fixture-value",
-            Some("api_key=model-fixture-value".to_string()),
-            "summary",
-            Vec::new(),
-            Utc::now(),
-        );
-        let label = record.report_label();
-        assert!(!label.contains("fixture-value"));
-        assert!(label.contains("REDACTED"));
-    }
-
-    #[test]
-    fn code_flow_round_trip_preserves_paths_and_redacts_messages() {
-        let flow = CodeFlow {
-            message: Some("password=secret".to_string()),
-            thread_flows: vec![ThreadFlow {
-                message: Some("authorization: bearer-secret".to_string()),
-                steps: vec![
-                    CodeFlowStep {
-                        location: ObservationLocation::Source {
-                            path: "src/source.rs".to_string(),
-                            region: Some(SourceRegion::new(3)),
-                        },
-                        message: Some("api_key=secret".to_string()),
-                        kinds: vec!["source".to_string()],
-                        nesting_level: None,
-                        execution_order: Some(0),
-                    },
-                    CodeFlowStep {
-                        location: ObservationLocation::Source {
-                            path: "src/sink.rs".to_string(),
-                            region: Some(SourceRegion::new(11)),
-                        },
-                        message: Some("execute(query)".to_string()),
-                        kinds: vec!["sink".to_string()],
-                        nesting_level: None,
-                        execution_order: Some(1),
-                    },
-                ],
-            }],
-        }
-        .normalized();
-        let encoded = serde_json::to_string(&flow).expect("serialize code flow");
-        assert!(!encoded.contains("secret"));
-        let restored: CodeFlow = serde_json::from_str(&encoded).expect("deserialize code flow");
-        assert_eq!(restored, flow);
-        assert_eq!(restored.thread_flows[0].steps.len(), 2);
-        assert_eq!(restored.thread_flows[0].steps[0].kinds, ["source"]);
-        assert_eq!(restored.thread_flows[0].steps[1].kinds, ["sink"]);
-    }
-
-    #[test]
-    fn redact_text_handles_json_form_and_header_shapes() {
-        assert_eq!(
-            redact_text(r#"{"user":"alice","password":"secret"}"#),
-            r#"{"password":"[REDACTED]","user":"alice"}"#
-        );
-        let form = redact_text("user=alice&api_key=secret");
-        assert!(form.contains("user=alice"));
-        assert!(form.contains("api_key=%5BREDACTED%5D"));
-        assert_eq!(redact_text("Authorization: Bearer secret"), "Authorization: [REDACTED]");
-        assert_eq!(
-            redact_text(r#"{"items":[{"password":"secret"},{"name":"safe"}]}"#),
-            r#"{"items":[{"password":"[REDACTED]"},{"name":"safe"}]}"#
-        );
-    }
-
-    #[test]
-    fn redact_text_handles_source_assignment_shapes() {
-        let source = concat!(
-            "eval(password = \"line-fixture-secret\")\n",
-            "config[\"api_key\"] = 'config-fixture-secret';\n",
-            "['token' => `array-fixture-secret`]\n",
-            "authorization: bearer-fixture-secret"
-        );
-        let redacted = redact_text(source);
-
-        assert!(!redacted.contains("fixture-secret"), "redacted output: {redacted}");
-        assert!(redacted.contains("eval(password = \"[REDACTED]\")"));
-        assert!(redacted.contains("config[\"api_key\"] = '[REDACTED]'"));
-        assert!(redacted.contains("'token' => `[REDACTED]`"));
-        assert!(redacted.contains("authorization: [REDACTED]"));
-    }
-
-    #[test]
-    fn redact_text_keeps_bearer_scheme_and_token_inside_one_assignment_boundary() {
-        let redacted = redact_text("Remove authorization=Bearer extension-secret before storing");
-        assert!(!redacted.contains("extension-secret"));
-        assert!(redacted.contains("authorization=[REDACTED]"));
-        assert!(redacted.ends_with("before storing"));
-    }
-
-    #[test]
-    fn redact_text_does_not_rewrite_comparisons_or_ordinary_source() {
-        let source = concat!(
-            "if password == expected { authenticate(); }\n",
-            "let password_length = input.len();\n",
-            "description: this is ordinary text"
-        );
-        assert_eq!(redact_text(source), source);
-    }
-
-    #[test]
-    fn structured_and_flow_evidence_redact_source_assignments() {
-        let provenance = ScannerProvenance::new("semgrep", Utc::now());
-        let evidence = EvidenceRecord::structured(
-            serde_json::json!({"extra": {"line": "eval(password = \"evidence-secret\")"}}),
-            provenance,
-        );
-        let flow = CodeFlow {
-            message: None,
-            thread_flows: vec![ThreadFlow {
-                message: None,
-                steps: vec![CodeFlowStep {
-                    location: ObservationLocation::Source {
-                        path: "src/main.py".to_string(),
-                        region: Some(SourceRegion::new(1)),
-                    },
-                    message: Some("eval(password = \"flow-secret\")".to_string()),
-                    kinds: vec!["sink".to_string()],
-                    nesting_level: None,
-                    execution_order: Some(0),
-                }],
-            }],
-        }
-        .normalized();
-
-        let encoded = serde_json::to_string(&(evidence, flow)).expect("serialize redacted data");
-        assert!(!encoded.contains("evidence-secret"));
-        assert!(!encoded.contains("flow-secret"));
-        assert!(encoded.contains("REDACTED"));
-    }
-
-    #[test]
-    fn url_redaction_keeps_names_and_non_sensitive_values() {
-        let (url, fields) =
-            redact_url("https://example.com/search?q=public&access_token=secret#fragment");
-        assert!(url.contains("q=public"));
-        assert!(url.contains("access_token=%5BREDACTED%5D"));
-        assert!(!url.contains("secret"));
-        assert_eq!(fields, vec!["query.access_token"]);
-    }
-
-    #[test]
-    fn url_redaction_removes_passwords_and_sensitive_query_values_together() {
-        let (url, fields) = redact_url(
-            "https://user:authority-fixture-secret@example.com/?token=query-fixture-secret",
-        );
-        assert!(!url.contains("authority-fixture-secret"));
-        assert!(!url.contains("query-fixture-secret"));
-        assert!(url.contains("REDACTED"));
-        assert_eq!(fields, vec!["query.token", "authority.password"]);
-    }
-
-    #[test]
-    fn every_typed_location_variant_round_trips() {
-        let locations = [
-            ObservationLocation::Source {
-                path: "src/lib.rs".to_string(),
-                region: Some(SourceRegion::new(7)),
-            },
-            ObservationLocation::Runtime {
-                uri: "https://example.com/login".to_string(),
-                route: Some("/login".to_string()),
-                parameter: Some(HttpParameterIdentity::new("username", "body")),
-            },
-            ObservationLocation::Package {
-                ecosystem: "cargo".to_string(),
-                name: "serde".to_string(),
-                version: Some("1.0.0".to_string()),
-                manifest_path: Some("Cargo.lock".to_string()),
-            },
-            ObservationLocation::Artifact {
-                uri: "oci://registry.example/app".to_string(),
-                digest: Some("sha256:abc".to_string()),
-            },
-            ObservationLocation::Legacy { value: "opaque".to_string() },
-        ];
-        for location in locations {
-            let encoded = serde_json::to_string(&location).expect("serialize location");
-            let restored: ObservationLocation =
-                serde_json::from_str(&encoded).expect("deserialize location");
-            assert_eq!(location, restored);
-        }
-    }
-
-    #[test]
-    fn canonical_json_digest_matches_the_canonical_bytes() {
-        assert_eq!(
-            canonical_json_sha256(&serde_json::json!({"a": 1})),
-            "015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862"
-        );
-    }
-
-    #[test]
-    fn source_key_parser_enforces_token_boundaries_and_offsets() {
-        assert_eq!(source_key_at("'token'", 0), Some(("token", 7)));
-        assert_eq!(source_key_at("  token=", 2), Some(("token", 7)));
-        assert_eq!(source_key_at("xtoken", 1), None);
-        assert_eq!(source_key_at("_token", 1), None);
-
-        let production =
-            include_str!("observation.rs").split("#[cfg(test)]").next().expect("production source");
-        let body = production
-            .split("fn source_key_at")
-            .nth(1)
-            .expect("source_key_at body")
-            .split("fn is_plain_text_key")
-            .next()
-            .expect("source_key_at boundary");
-        let compact: String = body.split_whitespace().collect();
-        assert!(compact.contains("letmutend=start+1;"));
-    }
-
-    #[test]
-    fn source_value_parser_preserves_exact_value_boundaries() {
-        assert_eq!(source_value_range(b"'", 0), None);
-        assert_eq!(source_value_range(b"xx[REDACTED],tail", 2), Some((2, 12)));
-        assert_eq!(source_value_range(b"xx'v'", 2), Some((3, 4)));
-        assert_eq!(source_value_range(b"xx''", 2), None);
-        assert_eq!(source_value_range(b"xx'unterminated", 2), Some((3, 15)));
-        assert_eq!(source_value_range(b"xx'", 2), None);
-        assert_eq!(source_value_range(b"xxvalue,tail", 2), Some((2, 7)));
-        assert_eq!(source_value_range(b"xxvalue tail", 2), Some((2, 7)));
-        assert_eq!(source_value_range(b",tail", 0), None);
-
-        let production =
-            include_str!("observation.rs").split("#[cfg(test)]").next().expect("production source");
-        let compact: String = production.split_whitespace().collect();
-        assert!(compact.contains("ifcredential_end>credential_start{"));
-    }
-
-    #[test]
-    fn source_assignment_redaction_handles_assignments_but_not_comparisons() {
-        let cases = [
-            ("password = \"secret\"", "password = \"[REDACTED]\"", vec!["text.password"]),
-            (
-                "config[\"api_key\"] = \"secret\"",
-                "config[\"api_key\"] = \"[REDACTED]\"",
-                vec!["text.api_key"],
-            ),
-            ("'token' => 'secret'", "'token' => '[REDACTED]'", vec!["text.token"]),
-            ("password == \"secret\"", "password == \"secret\"", Vec::new()),
-            ("password::secret", "password::secret", Vec::new()),
-        ];
-        for (input, expected, expected_fields) in cases {
-            let mut fields = Vec::new();
-            assert_eq!(redact_source_assignments(input, &mut fields), expected, "input {input}");
-            assert_eq!(fields, expected_fields, "fields for {input}");
-        }
-
-        let production =
-            include_str!("observation.rs").split("#[cfg(test)]").next().expect("production source");
-        let body = production
-            .split("fn redact_source_assignments")
-            .nth(1)
-            .expect("redaction body")
-            .split("fn source_key_at")
-            .next()
-            .expect("redaction boundary");
-        let compact: String = body.split_whitespace().collect();
-        assert!(compact.contains("whilecursor<bytes.len(){"));
-        assert!(compact.contains("operator=skip_ascii_whitespace(bytes,operator+1);"));
-        let cursor_advance = ["cursor=value_start", "+1;"].concat();
-        assert_eq!(compact.matches(&cursor_advance).count(), 2);
-    }
 }

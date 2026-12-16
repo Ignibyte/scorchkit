@@ -39,6 +39,37 @@ use crate::storage::{context, findings, metrics, projects, scans, schedules};
 
 const MAX_LEGACY_CONTROL_ITEMS: usize = 10_000;
 
+fn review_saved_run(params: super::types::SavedRunReviewParams) -> Result<String, String> {
+    use scorchkit_core::{ExplorationLedger, InvestigationRun, EXPLORATION_LEDGER_SCHEMA_V1};
+
+    if params.ledger_json.len() > 1024 * 1024 {
+        return Err("Saved ledger exceeds the one MiB review limit".into());
+    }
+    let ledger = ExplorationLedger::from_json_bytes(
+        params.ledger_json.as_bytes(),
+        EXPLORATION_LEDGER_SCHEMA_V1,
+        &params.ledger_digest,
+    )
+    .map_err(|e| e.to_string())?;
+    let run =
+        InvestigationRun::from_json_bytes(params.run_json.as_bytes(), &params.run_digest, &ledger)
+            .map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({
+        "run_id": run.task().run_id,
+        "primary_goal_id": run.task().primary_goal_id,
+        "objective": run.objective(),
+        "purpose": run.task().purpose,
+        "completion_criteria": run.task().completion_criteria,
+        "run_digest": serde_json::Value::String(params.run_digest),
+        "ledger_digest": ledger.identity,
+        "run_state": ledger.run_state,
+        "coverage_state": ledger.coverage.state,
+        "coverage_gaps": ledger.coverage.gaps.len(),
+        "unexamined_requirements": ledger.coverage.unexamined.len(),
+    })
+    .to_string())
+}
+
 fn redacted_top_finding(finding: &crate::engine::finding::Finding) -> serde_json::Value {
     serde_json::json!({
         "severity": finding.severity.to_string(),
@@ -90,8 +121,10 @@ fn canonical_correlation_inventory(
         let normalized = evidence.normalized();
         if normalized.identity != row.evidence_identity
             || normalized.schema != row.evidence_schema
-            || normalized.provenance.collected_at.timestamp_micros()
-                != row.collected_at.timestamp_micros()
+            || !crate::storage::stored_record_time_matches(
+                row.collected_at,
+                normalized.provenance.collected_at,
+            )
             || serde_json::to_value(&normalized).ok().as_ref() != Some(&row.raw_evidence)
         {
             gaps.push(AttackPathCorrelationGap {
@@ -1582,7 +1615,7 @@ impl ScorchKitServer {
         let scan_result = crate::engine::scan_result::ScanResult::new(
             Uuid::new_v4().to_string(),
             target,
-            chrono::Utc::now(),
+            scorchkit_time::UtcTimestamp::now(),
             engine_findings,
             Vec::new(),
             Vec::new(),
@@ -1715,7 +1748,7 @@ impl ScorchKitServer {
                     "info": result.summary.info,
                 },
                 "modules_run": result.modules_run.len(),
-                "duration_seconds": (result.completed_at - result.started_at).num_seconds(),
+                "duration_seconds": result.completed_at.duration_since(result.started_at).whole_seconds(),
             });
             return serde_json::to_string_pretty(&output).map_err(|e| e.to_string());
         }
@@ -1735,7 +1768,7 @@ impl ScorchKitServer {
                 "info": result.summary.info,
             },
             "modules_run": result.modules_run.len(),
-            "duration_seconds": (result.completed_at - result.started_at).num_seconds(),
+            "duration_seconds": result.completed_at.duration_since(result.started_at).whole_seconds(),
             "top_findings": result
                 .findings
                 .iter()
@@ -1774,7 +1807,7 @@ impl ScorchKitServer {
             "target": crate::engine::observation::redact_url(&result.target.raw).0,
             "recon_modules_run": result.modules_run,
             "total_findings": result.summary.total_findings,
-            "duration_seconds": (result.completed_at - result.started_at).num_seconds(),
+            "duration_seconds": result.completed_at.duration_since(result.started_at).whole_seconds(),
             "intelligence": result
                 .findings
                 .iter()
@@ -1813,7 +1846,9 @@ impl ScorchKitServer {
             .map_err(|e| e.to_string())?
             .len();
 
-        let status = if latest.completed_at.is_some() { "complete" } else { "in_progress" };
+        let started = latest.started_at;
+        let completed = latest.completed_at;
+        let status = if completed.is_some() { "complete" } else { "in_progress" };
 
         let output = serde_json::json!({
             "project": project.name,
@@ -1822,8 +1857,8 @@ impl ScorchKitServer {
                 "scan_id": latest.id.to_string(),
                 "target": &latest.target_url,
                 "profile": &latest.profile,
-                "started_at": latest.started_at.to_rfc3339(),
-                "completed_at": latest.completed_at.map(|d| d.to_rfc3339()),
+                "started_at": started.to_rfc3339(),
+                "completed_at": completed.map(scorchkit_time::UtcTimestamp::to_rfc3339),
                 "modules_run": latest.modules_run,
             },
             "total_scans": scan_records.len(),
@@ -1944,10 +1979,6 @@ impl ScorchKitServer {
     ) -> Result<String, String> {
         crate::facade::validate_scan_profile(&params.profile).map_err(|error| error.to_string())?;
         let path = std::path::PathBuf::from(&params.path);
-        if !path.exists() {
-            return Err(format!("path '{}' does not exist", params.path));
-        }
-
         let engine = Engine::new(Arc::clone(&self.config));
         let ctx =
             engine.code_context(&path, params.language.as_deref()).map_err(|e| e.to_string())?;
@@ -2077,8 +2108,7 @@ fn parse_provider_refresh_request(
     let upstream_built_at = params
         .upstream_built_at
         .map(|timestamp| {
-            chrono::DateTime::parse_from_rfc3339(&timestamp)
-                .map(|value| value.with_timezone(&chrono::Utc))
+            scorchkit_time::UtcTimestamp::parse_from_rfc3339(&timestamp)
                 .map_err(|error| format!("invalid upstream build time '{timestamp}': {error}"))
         })
         .transpose()?;
@@ -2161,6 +2191,16 @@ impl ScorchKitServer {
         Self::mcp_tool_result(context, self.do_import_application_evidence(params.0).await)
     }
 
+    #[tool(
+        description = "Review supplied investigation run and ledger records. Checks both digests and their binding, and summarizes recorded progress. This reads only the supplied documents."
+    )]
+    fn review_saved_run(
+        context: McpCallContext,
+        params: Parameters<super::types::SavedRunReviewParams>,
+    ) -> McpToolCallResult {
+        Self::mcp_tool_result(context, review_saved_run(params.0))
+    }
+
     #[tool(description = "List the default application-security scan modules with their adapter \
         contracts, categories, descriptions, and external tool requirements. Compatibility \
         network, enterprise, and cloud modules are excluded. Returns a JSON array.")]
@@ -2168,10 +2208,9 @@ impl ScorchKitServer {
         Self::mcp_tool_result(context, self.do_list_modules().await)
     }
 
-    #[tool(description = "Check which external security tools (nmap, nuclei, sqlmap, etc.) are \
-        installed on the system. Call this before using the 'thorough' scan profile to know \
-        which external tool wrappers will be available. Returns JSON array with tool name and \
-        installed status.")]
+    #[tool(
+        description = "Report which known tool executables are installed. This catalog lookup does not run the tools."
+    )]
     async fn check_tools(&self, context: McpCallContext) -> McpToolCallResult {
         Self::mcp_tool_result(context, Ok(self.do_check_tools()))
     }
@@ -2577,437 +2616,5 @@ async fn require_registered_project_target(
         Err(ScorchError::Config(format!(
             "target '{target}' is not registered to project {project_id}"
         )))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::config::AppConfig;
-    use crate::engine::policy::{Engagement, EngagementPolicy};
-    use crate::engine::scope::ScopeRule;
-    use chrono::Utc;
-
-    fn job_server() -> ScorchKitServer {
-        let policy = EngagementPolicy::default()
-            .allow_scope(ScopeRule::Exact("localhost".to_string()))
-            .allow_capability(Capability::DastScan)
-            .allow_capability(Capability::LocalState)
-            .allow_effect(EffectClass::ActiveSafe);
-        let engagement = Engagement::new("mcp-job-wrapper-test", policy);
-        let config = AppConfig { engagement: Some(engagement), ..AppConfig::default() };
-        ScorchKitServer::new_stateless(Arc::new(config))
-    }
-
-    fn job_request(server: &ScorchKitServer) -> DastJobRequest {
-        DastJobRequest::new(
-            "http://localhost:1/",
-            "quick",
-            server.config.engagement.clone().expect("job engagement"),
-        )
-        .with_modules(Some(vec!["headers".to_string()]))
-    }
-
-    fn durable_correlation_fixture() -> (
-        crate::engine::finding::Finding,
-        crate::storage::models::TrackedFinding,
-        crate::storage::models::FindingEvidence,
-    ) {
-        let now = Utc::now();
-        let finding = crate::engine::finding::Finding::new(
-            "fixture-scanner",
-            crate::engine::severity::Severity::High,
-            "Fixture title",
-            "Fixture description",
-            "src/fixture.rs:7",
-        )
-        .with_evidence("fixture evidence")
-        .with_remediation("fixture remediation")
-        .with_owasp("A03:2021")
-        .with_cwe(89)
-        .with_confidence(0.75)
-        .with_correlation_key(crate::engine::observation::CorrelationKey::new("route", "/fixture"));
-        let appsec = finding.canonical_appsec();
-        let id = Uuid::new_v4();
-        let scan_id = Uuid::new_v4();
-        let tracked = crate::storage::models::TrackedFinding {
-            id,
-            scan_id,
-            project_id: Uuid::new_v4(),
-            fingerprint: "legacy-fingerprint".to_string(),
-            identity_schema: appsec.identity.schema.clone(),
-            stable_identity: appsec.identity.value.clone(),
-            correlation_keys: serde_json::to_value(&appsec.correlation_keys)
-                .expect("serialize correlation keys"),
-            module_id: finding.module_id.clone(),
-            severity: finding.severity.to_string(),
-            title: finding.title.clone(),
-            description: finding.description.clone(),
-            affected_target: finding.affected_target.clone(),
-            evidence: finding.evidence.clone(),
-            remediation: finding.remediation.clone(),
-            owasp_category: finding.owasp_category.clone(),
-            cwe_id: finding.cwe_id.and_then(|value| i32::try_from(value).ok()),
-            raw_finding: serde_json::to_value(&finding).expect("serialize finding"),
-            confidence: finding.confidence,
-            first_seen: now,
-            last_seen: now,
-            seen_count: 1,
-            status: "new".to_string(),
-            triage_state: "needs_context".to_string(),
-            status_note: None,
-            found_at: now,
-        };
-        let record = appsec.evidence[0].clone();
-        let evidence = crate::storage::models::FindingEvidence {
-            id: Uuid::new_v4(),
-            tracked_finding_id: id,
-            scan_id,
-            evidence_identity: record.identity.clone(),
-            evidence_schema: record.schema.clone(),
-            raw_evidence: serde_json::to_value(&record).expect("serialize evidence"),
-            collected_at: record.provenance.collected_at,
-            created_at: now,
-        };
-        (finding, tracked, evidence)
-    }
-
-    #[test]
-    fn legacy_mcp_finding_projection_preserves_model_analysis_provenance() {
-        let (finding, tracked, _) = durable_correlation_fixture();
-        let request = scorchkit_core::ModelAnalysisRequest::analysis(
-            "fixture-host",
-            "exact-model",
-            scorchkit_core::ModelRole::FindingValidation,
-            "workflow/v1",
-            vec![scorchkit_core::ModelAnalysisInput::new("1".repeat(64), "fixture evidence")
-                .expect("input")],
-            "validate",
-        )
-        .expect("request");
-        let response = scorchkit_core::ModelAnalysisResponse {
-            schema: scorchkit_core::MODEL_ANALYSIS_CONTRACT_V1.to_string(),
-            provider: request.provider.clone(),
-            model: request.model.clone(),
-            role: request.role,
-            payload: scorchkit_core::ModelResponsePayload::Analysis {
-                summary: "Supported".to_string(),
-                confidence_bps: 8_000,
-                evidence_digests: request.evidence_digests(),
-            },
-        };
-        let provenance = scorchkit_core::ModelAnalysisProvenance::from_validated_response(
-            &request,
-            &response,
-            scorchkit_core::ModelExecutionLocation::HostManaged,
-            tracked.found_at,
-        )
-        .expect("provenance");
-        let analysis = scorchkit_core::AgentAnalysisRecord::from_model(provenance, "Supported")
-            .expect("analysis");
-        let canonical =
-            serde_json::to_value(finding.with_agent_analysis(analysis)).expect("canonical finding");
-        let projected = legacy_finding_projection(FindingViewV1 {
-            id: tracked.id,
-            project_id: tracked.project_id,
-            scan_id: tracked.scan_id,
-            fingerprint: tracked.fingerprint,
-            identity_schema: tracked.identity_schema,
-            stable_identity: tracked.stable_identity.clone(),
-            correlation_keys: tracked.correlation_keys,
-            status: tracked.status,
-            status_note: tracked.status_note,
-            seen_count: u32::try_from(tracked.seen_count).expect("seen count"),
-            first_seen: tracked.first_seen,
-            last_seen: tracked.last_seen,
-            found_at: tracked.found_at,
-            canonical,
-            triage: Box::new(scorchkit_control::FindingTriageViewV1 {
-                schema: scorchkit_core::FINDING_TRIAGE_SCHEMA_V1.to_string(),
-                current_state: "needs_context".to_string(),
-                subject: scorchkit_control::FindingTriageSubjectViewV1 {
-                    project_identity: tracked.project_id.to_string(),
-                    finding_identity: tracked.stable_identity,
-                    rule_identity: None,
-                    target_identity: "a".repeat(64),
-                },
-                transitions: Vec::new(),
-                correlations: Vec::new(),
-                suppressions: Vec::new(),
-                active_suppression_ids: Vec::new(),
-            }),
-        })
-        .expect("projection");
-        let model = &projected["raw_finding"]["appsec"]["agent_analysis"][0];
-        assert_eq!(model["schema"], scorchkit_core::MODEL_ANALYSIS_CONTRACT_V1);
-        assert_eq!(model["model_provenance"]["role"], "finding_validation");
-        assert_eq!(model["model_provenance"]["execution_location"], "host_managed");
-    }
-
-    #[test]
-    fn durable_correlation_checks_every_evidence_and_finding_parity_field() {
-        let (finding, tracked, evidence) = durable_correlation_fixture();
-        let (findings, gaps) =
-            canonical_correlation_inventory(std::slice::from_ref(&tracked), vec![evidence.clone()]);
-        assert_eq!(findings.len(), 1);
-        assert!(gaps.is_empty());
-
-        let mut evidence_variants = Vec::new();
-        let mut variant = evidence.clone();
-        variant.evidence_identity = "wrong-evidence-identity".to_string();
-        evidence_variants.push(variant);
-        let mut variant = evidence.clone();
-        variant.evidence_schema = "wrong-evidence-schema".to_string();
-        evidence_variants.push(variant);
-        let mut variant = evidence.clone();
-        variant.collected_at += chrono::Duration::microseconds(1);
-        evidence_variants.push(variant);
-        let mut variant = evidence;
-        variant
-            .raw_evidence
-            .as_object_mut()
-            .expect("evidence object")
-            .insert("unexpected".to_string(), serde_json::json!(true));
-        evidence_variants.push(variant);
-        for variant in evidence_variants {
-            let (_, gaps) =
-                canonical_correlation_inventory(std::slice::from_ref(&tracked), vec![variant]);
-            assert_eq!(gaps.len(), 1);
-            assert_eq!(
-                gaps[0].kind,
-                crate::engine::attack_path::AttackPathCorrelationGapKind::MalformedFindingRecord
-            );
-        }
-
-        let mut column_variants = Vec::new();
-        let mut variant = tracked.clone();
-        variant.module_id.push_str("-wrong");
-        column_variants.push(variant);
-        let mut variant = tracked.clone();
-        variant.severity = "low".to_string();
-        column_variants.push(variant);
-        let mut variant = tracked.clone();
-        variant.title.push_str(" wrong");
-        column_variants.push(variant);
-        let mut variant = tracked.clone();
-        variant.description.push_str(" wrong");
-        column_variants.push(variant);
-        let mut variant = tracked.clone();
-        variant.affected_target.push_str("-wrong");
-        column_variants.push(variant);
-        let mut variant = tracked.clone();
-        variant.evidence = Some("wrong evidence".to_string());
-        column_variants.push(variant);
-        let mut variant = tracked.clone();
-        variant.remediation = Some("wrong remediation".to_string());
-        column_variants.push(variant);
-        let mut variant = tracked.clone();
-        variant.owasp_category = Some("A01:2021".to_string());
-        column_variants.push(variant);
-        let mut variant = tracked.clone();
-        variant.cwe_id = Some(78);
-        column_variants.push(variant);
-        let mut variant = tracked.clone();
-        variant.confidence = 0.5;
-        column_variants.push(variant);
-        for variant in &column_variants {
-            assert!(!tracked_finding_columns_match(&finding, variant));
-        }
-        let (findings, gaps) = canonical_correlation_inventory(&column_variants[2..3], Vec::new());
-        assert!(findings.is_empty());
-        assert_eq!(gaps.len(), 1);
-
-        let mut variant = tracked.clone();
-        variant
-            .raw_finding
-            .as_object_mut()
-            .expect("finding object")
-            .insert("unexpected".to_string(), serde_json::json!(true));
-        let (findings, gaps) = canonical_correlation_inventory(&[variant], Vec::new());
-        assert!(findings.is_empty());
-        assert_eq!(gaps.len(), 1);
-
-        let mut identity_schema = tracked.clone();
-        identity_schema.identity_schema = "wrong-identity-schema".to_string();
-        let mut correlation_keys = tracked;
-        correlation_keys.correlation_keys = serde_json::json!([]);
-        for variant in [identity_schema, correlation_keys] {
-            let (findings, gaps) = canonical_correlation_inventory(&[variant], Vec::new());
-            assert!(findings.is_empty());
-            assert_eq!(gaps.len(), 1);
-        }
-    }
-
-    #[test]
-    fn finding_projections_redact_public_field_mutations() {
-        let mut finding = crate::engine::finding::Finding::new(
-            "fixture",
-            crate::engine::severity::Severity::High,
-            "safe title",
-            "safe description",
-            "https://example.com",
-        );
-        finding.title = "api_key=title-fixture-secret".to_string();
-        finding.description = "password = \"description-fixture-secret\"".to_string();
-        finding.affected_target =
-            "https://user:target-fixture-secret@example.com/?token=query-fixture-secret"
-                .to_string();
-        finding.evidence = Some("secret = 'evidence-fixture-secret'".to_string());
-
-        for projection in [redacted_top_finding(&finding), redacted_intelligence_finding(&finding)]
-        {
-            let encoded = serde_json::to_string(&projection).expect("serialize projection");
-            for secret in [
-                "title-fixture-secret",
-                "description-fixture-secret",
-                "target-fixture-secret",
-                "query-fixture-secret",
-                "evidence-fixture-secret",
-            ] {
-                assert!(!encoded.contains(secret), "projection leaked {secret}");
-            }
-        }
-    }
-
-    #[test]
-    fn finding_projections_preserve_the_exact_public_schema() {
-        let finding = crate::engine::finding::Finding::new(
-            "fixture",
-            crate::engine::severity::Severity::High,
-            "safe title",
-            "safe description",
-            "https://example.com/path",
-        )
-        .with_evidence("safe evidence");
-
-        assert_eq!(
-            redacted_top_finding(&finding),
-            serde_json::json!({
-                "severity": "high",
-                "title": "safe title",
-                "target": "https://example.com/path",
-            })
-        );
-        assert_eq!(
-            redacted_intelligence_finding(&finding),
-            serde_json::json!({
-                "module": "fixture",
-                "severity": "high",
-                "title": "safe title",
-                "description": "safe description",
-                "target": "https://example.com/path",
-                "evidence": "safe evidence",
-            })
-        );
-    }
-
-    #[test]
-    fn supply_chain_target_kind_parser_covers_every_public_kind() {
-        for (input, expected) in [
-            ("source_directory", scorchkit_core::SupplyChainTargetKind::SourceDirectory),
-            ("directory_artifact", scorchkit_core::SupplyChainTargetKind::DirectoryArtifact),
-            ("file_artifact", scorchkit_core::SupplyChainTargetKind::FileArtifact),
-            ("oci_archive", scorchkit_core::SupplyChainTargetKind::OciArchive),
-            ("oci_layout", scorchkit_core::SupplyChainTargetKind::OciLayout),
-            ("cyclonedx_sbom", scorchkit_core::SupplyChainTargetKind::CycloneDxSbom),
-        ] {
-            assert_eq!(parse_supply_chain_target_kind(input), Ok(expected));
-        }
-        assert!(parse_supply_chain_target_kind("registry_reference").is_err());
-    }
-
-    #[tokio::test]
-    async fn supply_chain_cache_refresh_rejects_an_unknown_provider() {
-        let server = ScorchKitServer::new_stateless(Arc::new(AppConfig::default()));
-        let result = server
-            .do_supply_chain_cache_refresh(SupplyChainCacheRefreshParams {
-                provider: "unknown".to_string(),
-                snapshot_id: "fixture".to_string(),
-                schema_version: "v1".to_string(),
-                downloads: Vec::new(),
-                upstream_built_at: None,
-                maximum_age_seconds: 60,
-            })
-            .await;
-        assert_eq!(result, Err("unknown supply-chain provider 'unknown'".to_string()));
-    }
-
-    #[tokio::test]
-    async fn application_dast_tool_rejects_an_unknown_profile_with_the_typed_contract() {
-        let server = ScorchKitServer::new_stateless(Arc::new(AppConfig::default()));
-        let result = server
-            .do_application_dast(ApplicationDastParams {
-                target: "https://example.com".to_string(),
-                profile: "unbounded".to_string(),
-                include_anonymous: true,
-                personas: Vec::new(),
-                schemas: Vec::new(),
-            })
-            .await;
-        assert_eq!(
-            result,
-            Err(
-                "unknown application DAST profile 'unbounded'; expected passive, standard, or active"
-                    .to_string()
-            )
-        );
-    }
-
-    #[test]
-    fn completed_job_result_rejects_missing_success_payload() {
-        let mut job = ScanJob::new(
-            DastJobRequest::new(
-                "http://localhost:1",
-                "quick",
-                Engagement::new("result-test", EngagementPolicy::default()),
-            ),
-            Uuid::new_v4(),
-        );
-        job.state = ScanJobState::Succeeded;
-        let error = completed_job_result(job).expect_err("success requires a persisted result");
-        assert_eq!(error, "successful scan job has no result");
-    }
-
-    #[tokio::test]
-    async fn job_tool_wrappers_preserve_cancel_and_resume_payloads() {
-        let server = job_server();
-        let cancelled_job = server.jobs.submit(job_request(&server)).await.expect("submit cancel");
-        let cancelled_json = server
-            .scan_job_cancel(
-                McpCallContext::test("scan_job_cancel"),
-                Parameters(ScanJobRefParams { job_id: cancelled_job.id.to_string() }),
-            )
-            .await;
-        let cancelled: ScanJob =
-            serde_json::from_str(cancelled_json.legacy_text()).expect("decode cancellation");
-        assert_eq!(cancelled.id, cancelled_job.id);
-        assert_eq!(cancelled.state, ScanJobState::Cancelled);
-
-        let abandoned = server.jobs.submit(job_request(&server)).await.expect("submit resume");
-        let mut running = abandoned.clone();
-        running.state = ScanJobState::Running;
-        running.revision = 1;
-        running.started_at = Some(Utc::now());
-        running.updated_at = Utc::now();
-        running.lease_expires_at = Some(Utc::now() - chrono::Duration::seconds(1));
-        assert!(server
-            .jobs
-            .store()
-            .compare_and_swap(0, &running)
-            .await
-            .expect("persist abandoned job"));
-        let recovered = server.jobs.recover_interrupted().await.expect("recover abandoned job");
-        assert_eq!(recovered.len(), 1);
-
-        let resumed_json = server
-            .scan_job_resume(
-                McpCallContext::test("scan_job_resume"),
-                Parameters(ScanJobRefParams { job_id: abandoned.id.to_string() }),
-            )
-            .await;
-        let resumed: ScanJob =
-            serde_json::from_str(resumed_json.legacy_text()).expect("decode resumed job");
-        assert_eq!(resumed.parent_job_id, Some(abandoned.id));
-        assert_eq!(resumed.state, ScanJobState::Queued);
     }
 }

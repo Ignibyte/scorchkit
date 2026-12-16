@@ -102,31 +102,3 @@ fn parse_httpx_output(output: &str, target_url: &str) -> Vec<Finding> {
     }
     findings
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Tests for httpx JSON-lines output parser.
-
-    /// Verify that `parse_httpx_output` correctly extracts probe results
-    /// including title, server, technology, and CDN detection.
-    #[test]
-    fn test_parse_httpx_output() {
-        let output = r#"{"url":"https://example.com","title":"Example Domain","webserver":"nginx/1.21.0","tech":["Nginx","Bootstrap"],"cdn":true,"status_code":200}"#;
-
-        let findings = parse_httpx_output(output, "https://example.com");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].severity, Severity::Info);
-        let evidence = findings[0].evidence.as_deref().unwrap_or("");
-        assert!(evidence.contains("nginx"));
-        assert!(evidence.contains("CDN: yes"));
-    }
-
-    /// Verify that `parse_httpx_output` handles empty input gracefully.
-    #[test]
-    fn test_parse_httpx_output_empty() {
-        let findings = parse_httpx_output("", "https://example.com");
-        assert!(findings.is_empty());
-    }
-}

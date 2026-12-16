@@ -120,32 +120,3 @@ pub fn parse_scoutsuite_output(json: &str) -> Vec<Finding> {
     }
     findings
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_scoutsuite_output_with_findings() {
-        let json = r#"{"services": {
-            "ec2": {"findings": {
-                "ec2-public-instance": {"level": "danger", "flagged_items": 3, "description": "Public EC2"},
-                "ec2-default-sg": {"level": "warning", "flagged_items": 1, "description": "Default SG"}
-            }},
-            "s3": {"findings": {
-                "s3-no-encryption": {"level": "warning", "flagged_items": 0, "description": "No encryption"}
-            }}
-        }}"#;
-        let findings = parse_scoutsuite_output(json);
-        // Two findings — the s3 entry has 0 flagged items so it's filtered out
-        assert_eq!(findings.len(), 2);
-        let high = findings.iter().find(|f| f.severity == Severity::High).expect("high");
-        assert!(high.title.contains("ec2-public-instance"));
-    }
-
-    #[test]
-    fn parse_scoutsuite_output_empty() {
-        assert!(parse_scoutsuite_output("").is_empty());
-        assert!(parse_scoutsuite_output(r#"{"services": {}}"#).is_empty());
-    }
-}

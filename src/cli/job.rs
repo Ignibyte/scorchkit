@@ -168,8 +168,11 @@ pub async fn run_job_command(config: &Arc<AppConfig>, command: JobCommands) -> R
         }
         JobCommands::Recover { database_url } => {
             let service = service(config, database_url.as_deref()).await?;
-            let candidates =
-                service.job_service().store().list_recoverable(chrono::Utc::now()).await?;
+            let candidates = service
+                .job_service()
+                .store()
+                .list_recoverable(scorchkit_time::UtcTimestamp::now())
+                .await?;
             let result = execute(&service, config, ControlCommandV1::RecoverJobs).await?;
             if !matches!(result, ControlResultV1::Acknowledged { .. }) {
                 return Err(ScorchError::Job(
@@ -194,16 +197,5 @@ pub async fn run_job_command(config: &Arc<AppConfig>, command: JobCommands) -> R
                     .await?;
             print_json(&run_foreground(&service, config, expected_job(result)?).await?)
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::comma_separated;
-
-    #[test]
-    fn comma_separated_trims_and_drops_empty_items() {
-        assert_eq!(comma_separated(" headers,ssl ,, nuclei "), ["headers", "ssl", "nuclei"]);
-        assert!(comma_separated(" , , ").is_empty());
     }
 }

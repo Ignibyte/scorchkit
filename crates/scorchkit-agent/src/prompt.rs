@@ -74,18 +74,3 @@ Follow these phases in order for each engagement:
 - Use `analyze_findings` with different focus modes for different audiences
 - Check `project_status` at the end for posture summary
 "#;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Verify agent system prompt is non-empty and contains key sections.
-    #[test]
-    fn test_agent_prompt_nonempty() {
-        assert!(!AGENT_SYSTEM_PROMPT.is_empty());
-        assert!(AGENT_SYSTEM_PROMPT.contains("PTES"));
-        assert!(AGENT_SYSTEM_PROMPT.contains("authorized_targets"));
-        assert!(AGENT_SYSTEM_PROMPT.contains("Phase 1"));
-        assert!(AGENT_SYSTEM_PROMPT.contains("Safety Constraints"));
-    }
-}

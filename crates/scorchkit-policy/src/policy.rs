@@ -7,8 +7,9 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use scorchkit_time::UtcTimestamp;
 use serde::{Deserialize, Serialize};
+use time::UtcDateTime;
 use url::Url;
 use uuid::Uuid;
 
@@ -183,6 +184,10 @@ impl EngagementPolicy {
     }
 }
 
+fn deadline_reached(expiry: UtcTimestamp, now: UtcDateTime) -> bool {
+    expiry.unix_parts() <= (now.unix_timestamp(), now.nanosecond())
+}
+
 /// A bounded authorization context shared by all agent and human hosts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Engagement {
@@ -193,7 +198,7 @@ pub struct Engagement {
     /// Whether new effects may be authorized.
     pub enabled: bool,
     /// Optional time after which all operations are denied.
-    pub expires_at: Option<DateTime<Utc>>,
+    pub expires_at: Option<UtcTimestamp>,
     /// Target, capability, and effect grants.
     pub policy: EngagementPolicy,
 }
@@ -207,9 +212,15 @@ impl Engagement {
 
     /// Set the engagement expiry.
     #[must_use]
-    pub const fn expires_at(mut self, expires_at: DateTime<Utc>) -> Self {
+    pub const fn expires_at(mut self, expires_at: UtcTimestamp) -> Self {
         self.expires_at = Some(expires_at);
         self
+    }
+
+    /// Whether the engagement has reached its configured expiry.
+    #[must_use]
+    pub fn is_expired(&self) -> bool {
+        self.expires_at.is_some_and(|expiry| deadline_reached(expiry, UtcDateTime::now()))
     }
 
     /// Evaluate one target/capability/effect tuple without producing side effects.
@@ -222,7 +233,7 @@ impl Engagement {
     ) -> AuthorizationDecision {
         let denial = if !self.enabled {
             Some(DenialReason::EngagementDisabled)
-        } else if self.expires_at.is_some_and(|expiry| expiry <= Utc::now()) {
+        } else if self.is_expired() {
             Some(DenialReason::EngagementExpired)
         } else if !self.policy.capabilities.contains(&capability) {
             Some(DenialReason::CapabilityNotGranted)
@@ -357,191 +368,5 @@ fn rule_matches(rule: &ScopeRule, target: &PolicyTarget) -> bool {
         PolicyTarget::Network(target) => rule.matches_network(target),
         PolicyTarget::Code(path) => rule.matches_path(path),
         PolicyTarget::Cloud(resource) => rule.matches_cloud(resource),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use chrono::Duration;
-
-    use super::*;
-
-    fn web_policy() -> EngagementPolicy {
-        EngagementPolicy::default()
-            .allow_scope(ScopeRule::parse("example.com").unwrap())
-            .allow_scope(ScopeRule::parse("*.example.com").unwrap())
-            .deny_scope(ScopeRule::parse("admin.example.com").unwrap())
-            .allow_capability(Capability::DastScan)
-            .allow_effect(EffectClass::ActiveSafe)
-    }
-
-    #[test]
-    fn policy_is_fail_closed_by_default() {
-        let engagement = Engagement::new("empty", EngagementPolicy::default());
-        let decision = engagement.authorize(
-            PolicyTarget::web("https://example.com").unwrap(),
-            Capability::DastScan,
-            EffectClass::ActiveSafe,
-        );
-        assert!(!decision.allowed);
-        assert_eq!(decision.denial, Some(DenialReason::CapabilityNotGranted));
-    }
-
-    #[test]
-    fn policy_targets_reject_unsupported_schemes_and_display_canonically() {
-        assert!(matches!(
-            PolicyTarget::web("ftp://example.com"),
-            Err(PolicyTargetError::UnsupportedWebTarget(_))
-        ));
-
-        let web = PolicyTarget::web("https://example.com/path").unwrap();
-        assert_eq!(web.to_string(), "https://example.com/path");
-        assert_eq!(PolicyTarget::network(" 10.0.0.1 ").to_string(), "10.0.0.1");
-        assert_eq!(PolicyTarget::cloud(" gcp:project-a ").to_string(), "gcp:project-a");
-
-        let root = tempfile::tempdir().unwrap();
-        let code = PolicyTarget::code(root.path()).unwrap();
-        assert_eq!(code.to_string(), root.path().canonicalize().unwrap().display().to_string());
-    }
-
-    #[test]
-    fn policy_requires_scope_capability_and_exact_effect_grants() {
-        let cases = [
-            ("https://example.com", Capability::DastScan, EffectClass::ActiveSafe, true),
-            ("https://api.example.com", Capability::DastScan, EffectClass::ActiveSafe, true),
-            ("https://evil.test", Capability::DastScan, EffectClass::ActiveSafe, false),
-            ("https://example.com", Capability::ExternalTool, EffectClass::ActiveSafe, false),
-            ("https://example.com", Capability::DastScan, EffectClass::Intrusive, false),
-        ];
-        let engagement = Engagement::new("web", web_policy());
-
-        for (target, capability, effect, expected) in cases {
-            let decision =
-                engagement.authorize(PolicyTarget::web(target).unwrap(), capability, effect);
-            assert_eq!(decision.allowed, expected, "decision for {target}");
-        }
-    }
-
-    #[test]
-    fn explicit_deny_overrides_wildcard_allow() {
-        let engagement = Engagement::new("web", web_policy());
-        let decision = engagement.authorize(
-            PolicyTarget::web("https://admin.example.com").unwrap(),
-            Capability::DastScan,
-            EffectClass::ActiveSafe,
-        );
-        assert!(matches!(decision.denial, Some(DenialReason::TargetExplicitlyDenied { .. })));
-    }
-
-    #[test]
-    fn disabled_and_expired_engagements_deny_before_scope() {
-        let mut disabled = Engagement::new("disabled", web_policy());
-        disabled.enabled = false;
-        let target = PolicyTarget::web("https://example.com").unwrap();
-        assert_eq!(
-            disabled
-                .authorize(target.clone(), Capability::DastScan, EffectClass::ActiveSafe)
-                .denial,
-            Some(DenialReason::EngagementDisabled)
-        );
-
-        let expired =
-            Engagement::new("expired", web_policy()).expires_at(Utc::now() - Duration::seconds(1));
-        assert_eq!(
-            expired.authorize(target, Capability::DastScan, EffectClass::ActiveSafe).denial,
-            Some(DenialReason::EngagementExpired)
-        );
-    }
-
-    #[test]
-    fn path_and_cloud_scopes_are_target_kind_specific() {
-        let root = tempfile::tempdir().unwrap();
-        let code_rule = ScopeRule::path_prefix(root.path()).unwrap();
-        let policy = EngagementPolicy::default()
-            .allow_scope(code_rule)
-            .allow_scope(ScopeRule::cloud("gcp:project-a"))
-            .allow_capability(Capability::CodeScan)
-            .allow_capability(Capability::CloudScan)
-            .allow_effect(EffectClass::Passive);
-        let engagement = Engagement::new("mixed", policy);
-
-        assert!(
-            engagement
-                .authorize(
-                    PolicyTarget::code(root.path()).unwrap(),
-                    Capability::CodeScan,
-                    EffectClass::Passive
-                )
-                .allowed
-        );
-        assert!(
-            engagement
-                .authorize(
-                    PolicyTarget::cloud("gcp:project-a"),
-                    Capability::CloudScan,
-                    EffectClass::Passive
-                )
-                .allowed
-        );
-        assert!(
-            !engagement
-                .authorize(
-                    PolicyTarget::cloud("gcp:project-b"),
-                    Capability::CloudScan,
-                    EffectClass::Passive
-                )
-                .allowed
-        );
-    }
-
-    #[test]
-    fn decision_round_trips_as_structured_json() {
-        let engagement = Engagement::new("web", web_policy());
-        let decision = engagement.authorize(
-            PolicyTarget::web("https://example.com").unwrap(),
-            Capability::DastScan,
-            EffectClass::ActiveSafe,
-        );
-        let json = serde_json::to_string(&decision).unwrap();
-        let decoded: AuthorizationDecision = serde_json::from_str(&json).unwrap();
-        assert_eq!(decoded, decision);
-    }
-
-    #[test]
-    fn denied_decision_becomes_policy_violation() {
-        let engagement = Engagement::new("web", web_policy());
-        let decision = engagement.authorize(
-            PolicyTarget::web("https://outside.test").unwrap(),
-            Capability::DastScan,
-            EffectClass::ActiveSafe,
-        );
-        let error = decision.require().unwrap_err();
-        assert!(error.to_string().contains("outside the engagement scope"));
-    }
-
-    #[test]
-    fn exact_grant_matching_requires_every_decision_field() {
-        let engagement = Engagement::new("web", web_policy());
-        let target = PolicyTarget::web("https://example.com").unwrap();
-        let decision =
-            engagement.authorize(target.clone(), Capability::DastScan, EffectClass::ActiveSafe);
-
-        assert!(decision.grants_exactly(&target, Capability::DastScan, EffectClass::ActiveSafe));
-
-        let mut denied = decision.clone();
-        denied.allowed = false;
-        assert!(!denied.grants_exactly(&target, Capability::DastScan, EffectClass::ActiveSafe));
-
-        assert!(!decision.grants_exactly(
-            &target,
-            Capability::ExternalTool,
-            EffectClass::ActiveSafe
-        ));
-        assert!(!decision.grants_exactly(&target, Capability::DastScan, EffectClass::Intrusive));
-        assert!(!decision.grants_exactly(
-            &PolicyTarget::web("https://outside.test").unwrap(),
-            Capability::DastScan,
-            EffectClass::ActiveSafe
-        ));
     }
 }

@@ -211,8 +211,8 @@ async fn verify_forward_upgrade(
         || triage.try_get::<String, _>("to_state")? != "validated"
         || triage.try_get::<String, _>("actor_kind")? != "system"
         || triage.try_get::<String, _>("actor_identity")? != "migration/v1"
-        || triage.try_get::<chrono::DateTime<chrono::Utc>, _>("observed_at")?.timestamp_micros()
-            != transition.observed_at.timestamp_micros()
+        || triage.try_get::<time::OffsetDateTime, _>("observed_at")?.unix_timestamp_nanos()
+            != i128::from(transition.observed_at.unix_microseconds()) * 1_000
         || transition.finding_identity != migrated_identity
         || serde_json::to_value(&transition)? != raw_transition
     {
@@ -235,8 +235,8 @@ async fn verify_forward_upgrade(
     )
     .fetch_one(&pool)
     .await?;
-    if migration_state.try_get::<i64, _>("migration_count")? != 14
-        || migration_state.try_get::<Option<i64>, _>("latest_version")? != Some(14)
+    if migration_state.try_get::<i64, _>("migration_count")? != 15
+        || migration_state.try_get::<Option<i64>, _>("latest_version")? != Some(15)
     {
         return Err(other_error("current migration ledger is incomplete").into());
     }

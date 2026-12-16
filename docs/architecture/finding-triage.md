@@ -47,6 +47,12 @@ and time columns. Public reads validate all duplicates, canonical serialization,
 ownership, ordering, collection ceilings, and referenced evidence. Any missing, malformed, or
 divergent child fails the complete finding projection.
 
+Rust callers supply `scorchkit::UtcTimestamp` to triage history, transition, suppression and
+correlation constructors and storage writers. The v1 identifiers retain the original Unix
+microsecond encoding. The JSON record keeps fractional leap seconds and all nine fractional
+digits. ScorchKit evaluates expiry and review deadlines from those full timestamps. A retry must
+match the canonical record even when its identifier and indexed PostgreSQL time match.
+
 Finding writes remain serialized by the existing identity lock. Rediscovery of a fixed stable
 identity appends `regressed`. If proof changes materially behind another disposition, the ingest
 transaction appends `needs_context`. Evidence collection timestamps alone do not count as material

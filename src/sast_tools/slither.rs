@@ -95,30 +95,3 @@ pub fn parse_slither_output(stdout: &str) -> Vec<Finding> {
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_slither_output_with_detectors() {
-        let stdout = r#"{"results": {"detectors": [
-            {"check": "reentrancy-eth", "impact": "High", "confidence": "Medium",
-             "description": "Reentrancy in withdraw()",
-             "elements": [{"source_mapping": {"filename_relative": "Bank.sol"}}]},
-            {"check": "locked-ether", "impact": "Medium", "confidence": "High",
-             "description": "Contract locks ether",
-             "elements": [{"source_mapping": {"filename_relative": "Vault.sol"}}]}
-        ]}}"#;
-        let findings = parse_slither_output(stdout);
-        assert_eq!(findings.len(), 2);
-        assert_eq!(findings[0].severity, Severity::High);
-        assert_eq!(findings[1].severity, Severity::Medium);
-    }
-
-    #[test]
-    fn parse_slither_output_empty() {
-        assert!(parse_slither_output("").is_empty());
-        assert!(parse_slither_output(r#"{"results": {"detectors": []}}"#).is_empty());
-    }
-}

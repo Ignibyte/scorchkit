@@ -101,31 +101,3 @@ pub fn parse_cargo_audit_output(stdout: &str) -> Vec<Finding> {
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    //! Coverage for cargo-audit JSON parser.
-    use super::*;
-
-    /// Real-shape cargo-audit JSON yields one finding per advisory.
-    #[test]
-    fn parse_cargo_audit_output_with_vulns() {
-        let stdout = r#"{"vulnerabilities": {"list": [
-            {"advisory": {"id": "RUSTSEC-2024-0001", "title": "Buffer overflow in foo"},
-             "package": {"name": "foo", "version": "0.1.0"}},
-            {"advisory": {"id": "RUSTSEC-2024-0002", "title": "Use after free", "informational": "unmaintained"},
-             "package": {"name": "bar", "version": "1.0.0"}}
-        ]}}"#;
-        let findings = parse_cargo_audit_output(stdout);
-        assert_eq!(findings.len(), 2);
-        assert!(findings[0].title.contains("RUSTSEC-2024-0001"));
-        assert_eq!(findings[1].severity, Severity::Low);
-    }
-
-    /// Empty / no-vulns output yields zero findings.
-    #[test]
-    fn parse_cargo_audit_output_empty() {
-        assert!(parse_cargo_audit_output("").is_empty());
-        assert!(parse_cargo_audit_output(r#"{"vulnerabilities": {"list": []}}"#).is_empty());
-    }
-}

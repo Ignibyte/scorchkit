@@ -23,6 +23,11 @@ compact audit event for that exact revision atomically with the job update. Stal
 neither the job nor its audit trail. Both stores independently reject illegal state changes,
 mutable request or identity fields, malformed queued attempts, and forged successor lineage.
 
+The Rust API uses `scorchkit_time::UtcTimestamp` for job and audit dates, ownership lease
+deadlines, and the cutoff passed to `JobStore` recovery queries. Stored JSON and control
+events retain the original nanosecond precision and any recorded leap second. PostgreSQL
+checks the indexed lease deadline at microsecond precision and includes the cutoff itself.
+
 ## Authorization and effects
 
 Submission and execution both reconstruct a policy-sealed DAST context through `Engine`. Resume
@@ -91,6 +96,12 @@ bounded `webhook run-due` worker suitable for operator or scheduler invocation, 
 runs recovery and due delivery every five seconds. A CLI scan never waits for outbound delivery.
 Stateless MCP refuses webhook-enabled configuration because process memory cannot satisfy the
 durability contract.
+
+Webhook delivery and audit dates use `scorchkit_time::UtcTimestamp` in the Rust API,
+including the clock passed to the store's due and recovery queries. Saved JSON retains v1
+nanoseconds and recorded leap seconds. PostgreSQL selects queued deliveries and expired
+leases using its existing microsecond indexes. A deadline equal to the indexed cutoff
+is eligible.
 
 ## Evidence
 

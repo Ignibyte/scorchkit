@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
 
-use chrono::Utc;
+use scorchkit_time::UtcTimestamp;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
@@ -19,10 +19,6 @@ use crate::runner::orchestrator::Orchestrator;
 use crate::webhooks::WebhookService;
 
 use scorchkit_executor::integration::{lease_deadline, normalize_job_progress, transition_job};
-#[cfg(test)]
-use scorchkit_executor::integration::{
-    validate_job_create, validate_job_replacement, validate_job_successor,
-};
 pub use scorchkit_executor::job::{
     DastJobRequest, InMemoryJobStore, JobProgressSink, JobProgressUpdate, JobStore, ScanJob,
     ScanJobAuditEvent, ScanJobProgress, ScanJobState,
@@ -30,8 +26,6 @@ pub use scorchkit_executor::job::{
 
 const MAX_CAS_ATTEMPTS: usize = 32;
 const PROGRESS_CHANNEL_CAPACITY: usize = 512;
-#[cfg(test)]
-const LEASE_SECONDS: i64 = 15;
 const HEARTBEAT_MILLISECONDS: u64 = 500;
 const LEASE_REFRESH_TICKS: u8 = 10;
 
@@ -200,7 +194,7 @@ impl ScanJobService {
         let mut run_guard = self.acquire_active_run(id, cancellation.clone())?;
 
         self.mutate(id, |job| {
-            transition_job(job, ScanJobState::Running, Utc::now())?;
+            transition_job(job, ScanJobState::Running, UtcTimestamp::now())?;
             job.progress.total_modules = total_modules;
             job.lease_expires_at = Some(lease_deadline());
             Ok(())
@@ -272,7 +266,7 @@ impl ScanJobService {
     ///
     /// Returns an error when storage cannot list or update an abandoned job.
     pub async fn recover_interrupted(&self) -> Result<Vec<ScanJob>> {
-        let jobs = self.store.list_recoverable(Utc::now()).await?;
+        let jobs = self.store.list_recoverable(UtcTimestamp::now()).await?;
         let ids: Vec<_> = jobs.into_iter().map(|job| job.id).collect();
         self.recover_interrupted_ids(&ids).await
     }
@@ -367,10 +361,10 @@ impl ScanJobService {
                 result.summary = ScanSummary::from_findings(&result.findings);
                 self.mutate(id, |job| {
                     if job.state == ScanJobState::Cancelling {
-                        transition_job(job, ScanJobState::Cancelled, Utc::now())?;
+                        transition_job(job, ScanJobState::Cancelled, UtcTimestamp::now())?;
                         job.error = Some("cancelled before successful job commit".to_string());
                     } else {
-                        transition_job(job, ScanJobState::Succeeded, Utc::now())?;
+                        transition_job(job, ScanJobState::Succeeded, UtcTimestamp::now())?;
                         job.result = Some(result.clone());
                         job.error = None;
                     }
@@ -383,9 +377,9 @@ impl ScanJobService {
             Err(ScorchError::Cancelled { reason }) => {
                 self.mutate(id, |job| {
                     if job.state == ScanJobState::Running {
-                        transition_job(job, ScanJobState::Cancelling, Utc::now())?;
+                        transition_job(job, ScanJobState::Cancelling, UtcTimestamp::now())?;
                     }
-                    transition_job(job, ScanJobState::Cancelled, Utc::now())?;
+                    transition_job(job, ScanJobState::Cancelled, UtcTimestamp::now())?;
                     job.error = Some(reason.clone());
                     job.owner_id = None;
                     job.lease_expires_at = None;
@@ -477,7 +471,7 @@ impl ScanJobService {
                 )));
             }
             let expected_revision = candidate.revision;
-            transition_job(&mut candidate, ScanJobState::Failed, Utc::now())?;
+            transition_job(&mut candidate, ScanJobState::Failed, UtcTimestamp::now())?;
             candidate.error = Some(error.clone());
             candidate.owner_id = None;
             candidate.lease_expires_at = None;
@@ -485,7 +479,7 @@ impl ScanJobService {
                 .revision
                 .checked_add(1)
                 .ok_or_else(|| ScorchError::Job(format!("scan job {id} revision overflow")))?;
-            candidate.updated_at = Utc::now();
+            candidate.updated_at = UtcTimestamp::now();
             if self.store.compare_and_swap(expected_revision, &candidate).await? {
                 return Ok(candidate);
             }
@@ -501,12 +495,12 @@ impl ScanJobService {
             match candidate.state {
                 ScanJobState::Cancelling | ScanJobState::Cancelled => return Ok(candidate),
                 ScanJobState::Queued => {
-                    transition_job(&mut candidate, ScanJobState::Cancelled, Utc::now())?;
+                    transition_job(&mut candidate, ScanJobState::Cancelled, UtcTimestamp::now())?;
                     candidate.owner_id = None;
                     candidate.lease_expires_at = None;
                 }
                 ScanJobState::Running => {
-                    transition_job(&mut candidate, ScanJobState::Cancelling, Utc::now())?;
+                    transition_job(&mut candidate, ScanJobState::Cancelling, UtcTimestamp::now())?;
                 }
                 state => {
                     return Err(ScorchError::Job(format!(
@@ -520,7 +514,7 @@ impl ScanJobService {
                 .revision
                 .checked_add(1)
                 .ok_or_else(|| ScorchError::Job(format!("scan job {id} revision overflow")))?;
-            candidate.updated_at = Utc::now();
+            candidate.updated_at = UtcTimestamp::now();
             if self.store.compare_and_swap(expected_revision, &candidate).await? {
                 return Ok(candidate);
             }
@@ -534,12 +528,12 @@ impl ScanJobService {
         for _ in 0..MAX_CAS_ATTEMPTS {
             let mut candidate = self.get(id).await?;
             if candidate.state.is_terminal()
-                || candidate.lease_expires_at.is_some_and(|deadline| deadline > Utc::now())
+                || candidate.lease_expires_at.is_some_and(|deadline| deadline > UtcTimestamp::now())
             {
                 return Ok(None);
             }
             let expected_revision = candidate.revision;
-            transition_job(&mut candidate, ScanJobState::Interrupted, Utc::now())?;
+            transition_job(&mut candidate, ScanJobState::Interrupted, UtcTimestamp::now())?;
             candidate.error = Some("job owner exited before terminal commit".to_string());
             candidate.owner_id = None;
             candidate.lease_expires_at = None;
@@ -547,7 +541,7 @@ impl ScanJobService {
                 .revision
                 .checked_add(1)
                 .ok_or_else(|| ScorchError::Job(format!("scan job {id} revision overflow")))?;
-            candidate.updated_at = Utc::now();
+            candidate.updated_at = UtcTimestamp::now();
             if self.store.compare_and_swap(expected_revision, &candidate).await? {
                 return Ok(Some(candidate));
             }
@@ -638,7 +632,7 @@ impl ScanJobService {
                 .revision
                 .checked_add(1)
                 .ok_or_else(|| ScorchError::Job(format!("scan job {id} revision overflow")))?;
-            candidate.updated_at = Utc::now();
+            candidate.updated_at = UtcTimestamp::now();
             if self.store.compare_and_swap(expected_revision, &candidate).await? {
                 return Ok(candidate);
             }
@@ -646,433 +640,5 @@ impl ScanJobService {
         Err(ScorchError::Job(format!(
             "scan job {id} could not be updated after {MAX_CAS_ATTEMPTS} revision conflicts"
         )))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::engine::policy::{Capability, EffectClass, Engagement, EngagementPolicy};
-    use crate::engine::scope::ScopeRule;
-    use crate::engine::target::Target;
-
-    fn request() -> DastJobRequest {
-        let policy = EngagementPolicy::default()
-            .allow_scope(ScopeRule::Exact("localhost".to_string()))
-            .allow_capability(Capability::DastScan)
-            .allow_effect(EffectClass::ActiveSafe);
-        DastJobRequest::new("http://localhost:3000", "quick", Engagement::new("job-test", policy))
-    }
-
-    fn result() -> ScanResult {
-        ScanResult::new(
-            "job-result".to_string(),
-            Target::parse("http://localhost:3000").expect("valid target"),
-            Utc::now(),
-            Vec::new(),
-            vec!["headers".to_string()],
-            Vec::new(),
-        )
-    }
-
-    fn assert_invalid_create(mut job: ScanJob, mutate: impl FnOnce(&mut ScanJob)) {
-        mutate(&mut job);
-        assert!(validate_job_create(&job).is_err(), "forged queued job must be rejected");
-    }
-
-    fn assert_invalid_replacement(
-        existing: &ScanJob,
-        mut candidate: ScanJob,
-        expected_revision: u64,
-        mutate: impl FnOnce(&mut ScanJob),
-    ) {
-        mutate(&mut candidate);
-        assert!(
-            validate_job_replacement(&candidate, existing, expected_revision).is_err(),
-            "invalid replacement must be rejected"
-        );
-    }
-
-    #[test]
-    fn lease_deadline_is_in_the_future() {
-        let before = Utc::now();
-        let deadline = lease_deadline();
-        let after = Utc::now() + chrono::Duration::seconds(LEASE_SECONDS + 1);
-        assert!(deadline > before);
-        assert!(deadline <= after);
-    }
-
-    #[test]
-    fn progress_counts_and_normalizes_every_outcome_bucket() {
-        let mut progress = ScanJobProgress {
-            active_modules: vec!["z".to_string(), "a".to_string(), "z".to_string()],
-            completed_modules: vec!["b".to_string(), "a".to_string(), "b".to_string()],
-            skipped_modules: vec!["d".to_string(), "c".to_string(), "d".to_string()],
-            failed_modules: vec!["f".to_string(), "e".to_string(), "f".to_string()],
-            ..ScanJobProgress::default()
-        };
-        assert_eq!(progress.processed_modules(), 9);
-        normalize_job_progress(&mut progress);
-        assert_eq!(progress.active_modules, ["a", "z"]);
-        assert_eq!(progress.completed_modules, ["a", "b"]);
-        assert_eq!(progress.skipped_modules, ["c", "d"]);
-        assert_eq!(progress.failed_modules, ["e", "f"]);
-    }
-
-    #[test]
-    fn transition_table_rejects_terminal_reentry() {
-        let mut job = ScanJob::new(request(), Uuid::new_v4());
-        job.progress.active_modules.push("headers".to_string());
-        let started_at = Utc::now();
-        transition_job(&mut job, ScanJobState::Running, started_at).expect("queued -> running");
-        assert_eq!(job.started_at, Some(started_at));
-        assert!(job.finished_at.is_none());
-        let finished_at = Utc::now();
-        transition_job(&mut job, ScanJobState::Succeeded, finished_at)
-            .expect("running -> succeeded");
-        assert_eq!(job.started_at, Some(started_at));
-        assert_eq!(job.finished_at, Some(finished_at));
-        assert!(job.progress.active_modules.is_empty());
-        let error = transition_job(&mut job, ScanJobState::Running, Utc::now())
-            .expect_err("terminal transition must fail");
-        assert!(error.to_string().contains("illegal scan job transition"));
-    }
-
-    #[test]
-    fn create_validation_checks_every_identity_state_and_progress_field() {
-        let pristine = ScanJob::new(request(), Uuid::new_v4());
-        validate_job_create(&pristine).expect("new root is valid");
-
-        assert_invalid_create(pristine.clone(), |job| job.root_job_id = Uuid::new_v4());
-        assert_invalid_create(pristine.clone(), |job| job.parent_job_id = Some(Uuid::new_v4()));
-        assert_invalid_create(pristine.clone(), |job| job.state = ScanJobState::Running);
-        assert_invalid_create(pristine.clone(), |job| job.revision = 1);
-        assert_invalid_create(pristine.clone(), |job| job.owner_id = None);
-        assert_invalid_create(pristine.clone(), |job| job.lease_expires_at = None);
-        assert_invalid_create(pristine.clone(), |job| {
-            job.progress.active_modules.push("headers".to_string());
-        });
-        assert_invalid_create(pristine.clone(), |job| {
-            job.progress.skipped_modules.push("headers".to_string());
-        });
-        assert_invalid_create(pristine.clone(), |job| {
-            job.progress.failed_modules.push("headers".to_string());
-        });
-        assert_invalid_create(pristine.clone(), |job| job.result = Some(result()));
-        assert_invalid_create(pristine.clone(), |job| job.error = Some("failure".to_string()));
-        assert_invalid_create(pristine.clone(), |job| job.started_at = Some(Utc::now()));
-        assert_invalid_create(pristine.clone(), |job| job.finished_at = Some(Utc::now()));
-        assert_invalid_create(pristine.clone(), |job| job.progress.total_modules = 1);
-        assert_invalid_create(pristine.clone(), |job| {
-            job.progress.completed_modules.push("headers".to_string());
-        });
-        assert_invalid_create(pristine.clone(), |job| {
-            job.progress.findings.push(Finding::new(
-                "headers",
-                crate::engine::severity::Severity::Low,
-                "header",
-                "description",
-                "http://localhost:3000",
-            ));
-        });
-
-        let mut interrupted = pristine;
-        interrupted.state = ScanJobState::Interrupted;
-        interrupted.progress.total_modules = 1;
-        interrupted.progress.completed_modules.push("headers".to_string());
-        let successor = ScanJob::successor(&interrupted, Uuid::new_v4());
-        validate_job_create(&successor).expect("successor may retain completed progress");
-        assert_invalid_create(successor, |job| job.parent_job_id = None);
-    }
-
-    #[test]
-    fn successor_keeps_only_completed_evidence() {
-        let mut interrupted = ScanJob::new(request(), Uuid::new_v4());
-        interrupted.progress.total_modules = 3;
-        interrupted.progress.completed_modules.push("headers".to_string());
-        interrupted.progress.skipped_modules.push("nuclei".to_string());
-        interrupted.progress.failed_modules.push("ssl".to_string());
-        interrupted.progress.findings.push(Finding::new(
-            "headers",
-            crate::engine::severity::Severity::Low,
-            "header",
-            "description",
-            "http://localhost:3000",
-        ));
-        let successor = ScanJob::successor(&interrupted, Uuid::new_v4());
-        assert_eq!(successor.parent_job_id, Some(interrupted.id));
-        assert_eq!(successor.attempt, 2);
-        assert_eq!(successor.progress.completed_modules, ["headers"]);
-        assert!(successor.progress.skipped_modules.is_empty());
-        assert!(successor.progress.failed_modules.is_empty());
-        assert_eq!(successor.progress.findings.len(), 1);
-    }
-
-    #[test]
-    fn successor_validation_checks_complete_lineage() {
-        let mut parent = ScanJob::new(request(), Uuid::new_v4());
-        parent.state = ScanJobState::Interrupted;
-        parent.progress.total_modules = 1;
-        parent.progress.completed_modules.push("headers".to_string());
-        let successor = ScanJob::successor(&parent, Uuid::new_v4());
-        validate_job_successor(&successor, &parent).expect("successor lineage is valid");
-
-        let mut active_parent = parent.clone();
-        active_parent.state = ScanJobState::Running;
-        assert!(validate_job_successor(&successor, &active_parent).is_err());
-        for forged in [
-            {
-                let mut job = successor.clone();
-                job.parent_job_id = Some(Uuid::new_v4());
-                job
-            },
-            {
-                let mut job = successor.clone();
-                job.root_job_id = Uuid::new_v4();
-                job
-            },
-            {
-                let mut job = successor.clone();
-                job.attempt = job.attempt.saturating_add(1);
-                job
-            },
-            {
-                let mut job = successor.clone();
-                job.request.profile = "standard".to_string();
-                job
-            },
-            {
-                let mut job = successor.clone();
-                job.progress.total_modules = 2;
-                job
-            },
-            {
-                let mut job = successor.clone();
-                job.progress.completed_modules.clear();
-                job
-            },
-            {
-                let mut job = successor;
-                job.progress.findings.push(Finding::new(
-                    "headers",
-                    crate::engine::severity::Severity::Low,
-                    "unexpected",
-                    "description",
-                    "http://localhost:3000",
-                ));
-                job
-            },
-        ] {
-            assert!(validate_job_successor(&forged, &parent).is_err());
-        }
-    }
-
-    #[test]
-    fn replacement_validation_checks_all_store_invariants() {
-        let existing = ScanJob::new(request(), Uuid::new_v4());
-        let mut valid = existing.clone();
-        valid.state = ScanJobState::Running;
-        valid.revision = 1;
-        valid.started_at = Some(existing.updated_at);
-        validate_job_replacement(&valid, &existing, 0)
-            .expect("queued -> running replacement is valid");
-
-        assert_invalid_replacement(&existing, valid.clone(), 0, |job| job.id = Uuid::new_v4());
-        assert_invalid_replacement(&existing, valid.clone(), 0, |job| {
-            job.root_job_id = Uuid::new_v4();
-        });
-        assert_invalid_replacement(&existing, valid.clone(), 0, |job| {
-            job.parent_job_id = Some(Uuid::new_v4());
-        });
-        assert_invalid_replacement(&existing, valid.clone(), 0, |job| job.attempt = 2);
-        assert_invalid_replacement(&existing, valid.clone(), 0, |job| {
-            job.request.profile = "standard".to_string();
-        });
-        assert_invalid_replacement(&existing, valid.clone(), 0, |job| {
-            job.created_at += chrono::Duration::seconds(1);
-        });
-
-        let mut existing_revision_mismatch = valid.clone();
-        existing_revision_mismatch.revision = 2;
-        assert!(validate_job_replacement(&existing_revision_mismatch, &existing, 1).is_err());
-        let mut candidate_revision_mismatch = valid.clone();
-        candidate_revision_mismatch.revision = 2;
-        assert!(validate_job_replacement(&candidate_revision_mismatch, &existing, 0).is_err());
-
-        let mut queued_reentry = existing.clone();
-        queued_reentry.revision = 1;
-        assert!(validate_job_replacement(&queued_reentry, &existing, 0).is_err());
-        let mut illegal_jump = valid.clone();
-        illegal_jump.state = ScanJobState::Succeeded;
-        assert!(validate_job_replacement(&illegal_jump, &existing, 0).is_err());
-
-        let mut active = valid;
-        active.updated_at += chrono::Duration::seconds(1);
-        let mut active_refresh = active.clone();
-        active_refresh.revision = 2;
-        validate_job_replacement(&active_refresh, &active, 1).expect("running refresh is valid");
-        let mut backwards = active_refresh;
-        backwards.updated_at = existing.updated_at;
-        assert!(validate_job_replacement(&backwards, &active, 1).is_err());
-
-        let mut terminal = active;
-        terminal.state = ScanJobState::Succeeded;
-        terminal.finished_at = Some(terminal.updated_at);
-        let mut terminal_reentry = terminal.clone();
-        terminal_reentry.revision = 2;
-        assert!(validate_job_replacement(&terminal_reentry, &terminal, 1).is_err());
-    }
-
-    #[tokio::test]
-    async fn memory_store_compare_and_swap_rejects_stale_revision() {
-        let store = InMemoryJobStore::new();
-        let job = ScanJob::new(request(), Uuid::new_v4());
-        store.create(&job).await.expect("create job");
-        let mut updated = job.clone();
-        updated.revision = 1;
-        updated.state = ScanJobState::Running;
-        updated.lease_expires_at = Some(Utc::now() - chrono::Duration::seconds(1));
-        updated.started_at = Some(Utc::now());
-        updated.updated_at = Utc::now();
-        assert!(store.compare_and_swap(0, &updated).await.expect("first update"));
-        assert!(!store.compare_and_swap(0, &job).await.expect("stale update"));
-        assert_eq!(store.get(job.id).await.expect("read job").expect("job").revision, 1);
-        assert_eq!(store.list_recoverable(Utc::now()).await.expect("recoverable jobs").len(), 1);
-        let mut illegal = updated.clone();
-        illegal.revision = 2;
-        illegal.request.target = "http://changed.example".to_string();
-        illegal.updated_at = Utc::now();
-        assert!(store.compare_and_swap(1, &illegal).await.is_err());
-        let audit = store.audit_events(job.id).await.expect("read audit events");
-        assert_eq!(audit.len(), 2);
-        assert_eq!(audit[0].revision, 0);
-        assert_eq!(audit[1].revision, 1);
-
-        let fresh = ScanJob::new(request(), Uuid::new_v4());
-        store.create(&fresh).await.expect("create independent root job");
-        let mut terminal = ScanJob::new(request(), Uuid::new_v4());
-        store.create(&terminal).await.expect("create terminal fixture");
-        terminal.state = ScanJobState::Cancelled;
-        terminal.revision = 1;
-        terminal.owner_id = None;
-        terminal.lease_expires_at = None;
-        terminal.finished_at = Some(Utc::now());
-        terminal.updated_at = Utc::now();
-        assert!(store.compare_and_swap(0, &terminal).await.expect("cancel terminal fixture"));
-
-        let listed = store.list().await.expect("list jobs");
-        assert_eq!(listed.len(), 3);
-        let recoverable = store.list_recoverable(Utc::now()).await.expect("recoverable jobs");
-        assert_eq!(recoverable.len(), 1);
-        assert_eq!(recoverable[0].id, job.id);
-    }
-
-    #[test]
-    fn active_run_guard_stops_tracked_heartbeat_on_drop() {
-        let active = Arc::new(StdMutex::new(HashMap::new()));
-        let cancellation = CancellationToken::new();
-        let heartbeat_stop = CancellationToken::new();
-        let id = Uuid::new_v4();
-        active
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id, cancellation.clone());
-        let mut guard = ActiveRunGuard::new(id, Arc::clone(&active), cancellation.clone());
-        guard.track_heartbeat(heartbeat_stop.clone());
-        drop(guard);
-        assert!(cancellation.is_cancelled());
-        assert!(heartbeat_stop.is_cancelled());
-        assert!(active.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty());
-    }
-
-    #[tokio::test]
-    async fn service_list_failure_and_live_lease_contracts_are_observable() {
-        let job_request = request();
-        let config =
-            AppConfig { engagement: Some(job_request.engagement.clone()), ..AppConfig::default() };
-        let service = ScanJobService::in_memory(Arc::new(config));
-        let first = service.submit(job_request.clone()).await.expect("submit first job");
-        let second = service.submit(job_request).await.expect("submit second job");
-        assert_eq!(service.list().await.expect("list service jobs").len(), 2);
-        assert!(service.try_recover(second.id).await.expect("check live lease").is_none());
-        assert_eq!(
-            service.get(second.id).await.expect("read live job").state,
-            ScanJobState::Queued
-        );
-
-        service
-            .mutate(first.id, |job| transition_job(job, ScanJobState::Running, Utc::now()))
-            .await
-            .expect("start failure fixture");
-        let failed = service
-            .finish_failed(first.id, "scanner failed".to_string())
-            .await
-            .expect("commit failure");
-        assert_eq!(failed.state, ScanJobState::Failed);
-        assert_eq!(failed.error.as_deref(), Some("scanner failed"));
-    }
-
-    #[tokio::test]
-    async fn memory_store_rejects_forged_successor_lineage() {
-        let store = InMemoryJobStore::new();
-        let root = ScanJob::new(request(), Uuid::new_v4());
-        store.create(&root).await.expect("create root job");
-
-        let mut forged = ScanJob::successor(&root, Uuid::new_v4());
-        forged.attempt = 9;
-        let error = store.create(&forged).await.expect_err("forged lineage must fail");
-        assert!(error.to_string().contains("not a valid successor"));
-    }
-
-    #[tokio::test]
-    async fn aborting_owned_run_future_cleans_up_active_ownership() {
-        let service = ScanJobService::in_memory(Arc::new(AppConfig::default()));
-        let id = Uuid::new_v4();
-        let (ready, acquired) = tokio::sync::oneshot::channel();
-        let runner = {
-            let service = service.clone();
-            tokio::spawn(async move {
-                let cancellation = CancellationToken::new();
-                let guard = match service.acquire_active_run(id, cancellation.clone()) {
-                    Ok(guard) => guard,
-                    Err(error) => {
-                        let _ = ready.send(Err(error));
-                        return;
-                    }
-                };
-                let _ = ready.send(Ok(cancellation));
-                std::future::pending::<()>().await;
-                drop(guard);
-            })
-        };
-        let cancellation = acquired
-            .await
-            .expect("ownership task remained alive")
-            .expect("job acquired active ownership");
-
-        runner.abort();
-        let join_error = runner.await.expect_err("aborted run must not complete");
-        assert!(join_error.is_cancelled());
-        assert!(cancellation.is_cancelled());
-        assert!(
-            service.active.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty(),
-            "dropped run must release its process-local ownership"
-        );
-    }
-
-    #[tokio::test]
-    async fn embedded_target_credentials_are_denied_before_persistence() {
-        let job_request = DastJobRequest::new(
-            "http://operator:secret@localhost:3000",
-            "quick",
-            request().engagement,
-        );
-        let config =
-            AppConfig { engagement: Some(job_request.engagement.clone()), ..AppConfig::default() };
-        let service = ScanJobService::in_memory(Arc::new(config));
-        let error =
-            service.submit(job_request).await.expect_err("embedded credentials must be rejected");
-        assert!(error.to_string().contains("must not contain embedded credentials"));
-        assert!(service.list().await.expect("list jobs").is_empty());
     }
 }

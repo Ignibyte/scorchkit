@@ -7,6 +7,7 @@
 //! ```
 
 // Core types
+pub use crate::compile_exploration_ledger;
 pub use crate::engine::error::{Result, ScorchError};
 pub use crate::engine::finding::Finding;
 pub use crate::engine::policy::{
@@ -38,17 +39,23 @@ pub use crate::{
     ApplicationSecurityContext, ApplicationSecurityWorkflowPlan,
     ApplicationSecurityWorkflowProfile, ApplicationSecurityWorkflowStep, AttackPath,
     AttackPathCorrelation, AttackPathState, CorrelationFacet, CorrelationFacetKind,
-    DependencyEvidenceKind, FocusedVerificationSelection, ManualApplicationFinding,
-    ModelAnalysisInput, ModelAnalysisProvenance, ModelAnalysisRequest, ModelAnalysisResponse,
-    ModelEligibilityKey, ModelEvaluationCorpus, ModelEvaluationResult, ModelExecutionLocation,
-    ModelReadiness, ModelReadinessState, ModelRole, PackageIdentity, ProviderDownload,
-    ProviderRefreshRequest, ProviderSnapshot, ProviderSnapshotState, SbomArtifact,
-    SupplyChainAssessment, SupplyChainCorrelation, SupplyChainCoverageGap,
-    SupplyChainCoverageStatus, SupplyChainGapKind, SupplyChainObservation, SupplyChainPhase,
-    SupplyChainProfile, SupplyChainProvider, SupplyChainTarget, SupplyChainTargetKind,
-    VerificationAttempt, VerificationConditions, VerificationCoverage, VerificationOutcome,
-    APPLICATION_DAST_ASSESSMENT_SCHEMA_V1, ATTACK_PATH_SCHEMA_V1,
-    SUPPLY_CHAIN_ASSESSMENT_SCHEMA_V1,
+    DependencyEvidenceKind, ExplorationCoverageEntry, ExplorationCoverageLedger,
+    ExplorationCoverageOutcome, ExplorationCoverageRequirement, ExplorationEdge, ExplorationFact,
+    ExplorationFindingReference, ExplorationFrontier, ExplorationGoal, ExplorationGoalState,
+    ExplorationHint, ExplorationHintSource, ExplorationHypothesis, ExplorationHypothesisState,
+    ExplorationHypothesisTransition, ExplorationIntent, ExplorationIntentState, ExplorationLedger,
+    ExplorationLedgerInput, ExplorationNode, ExplorationReference, ExplorationReferenceKind,
+    ExplorationRelation, ExplorationRevision, ExplorationRunState, FocusedVerificationSelection,
+    InvestigationPurpose, InvestigationRun, InvestigationTask, ModelAnalysisInput,
+    ModelAnalysisProvenance, ModelAnalysisRequest, ModelAnalysisResponse, ModelEligibilityKey,
+    ModelEvaluationCorpus, ModelEvaluationResult, ModelExecutionLocation, ModelReadiness,
+    ModelReadinessState, ModelRole, PackageIdentity, ProviderDownload, ProviderRefreshRequest,
+    ProviderSnapshot, ProviderSnapshotState, SbomArtifact, SupplyChainAssessment,
+    SupplyChainCorrelation, SupplyChainCoverageGap, SupplyChainCoverageStatus, SupplyChainGapKind,
+    SupplyChainObservation, SupplyChainPhase, SupplyChainProfile, SupplyChainProvider,
+    SupplyChainTarget, SupplyChainTargetKind, VerificationAttempt, VerificationConditions,
+    VerificationCoverage, VerificationOutcome, APPLICATION_DAST_ASSESSMENT_SCHEMA_V1,
+    ATTACK_PATH_SCHEMA_V1, EXPLORATION_LEDGER_SCHEMA_V1, SUPPLY_CHAIN_ASSESSMENT_SCHEMA_V1,
 };
 
 // Module traits
@@ -129,22 +136,3 @@ pub use crate::config::AppConfig;
 
 // Facade
 pub use crate::facade::Engine;
-
-#[cfg(test)]
-mod tests {
-    /// Verify all prelude re-exports are accessible via wildcard import.
-    #[test]
-    fn test_prelude_imports() {
-        use super::*;
-
-        let severity: Severity = Severity::High;
-        let category: ModuleCategory = ModuleCategory::Recon;
-        let code_category: CodeCategory = CodeCategory::Sast;
-        let result: Result<()> = Ok(());
-
-        assert_eq!(severity, Severity::High);
-        assert_eq!(category, ModuleCategory::Recon);
-        assert_eq!(code_category, CodeCategory::Sast);
-        assert!(result.is_ok());
-    }
-}

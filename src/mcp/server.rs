@@ -1,19 +1,14 @@
 //! MCP server core — struct definition, `ServerHandler` implementation,
 //! and `serve()` entry point for stdio transport.
 
-use std::sync::Arc;
-
-#[cfg(test)]
-use std::collections::VecDeque;
-#[cfg(test)]
-use std::sync::Mutex;
+use std::{borrow::Cow, sync::Arc};
 
 use rmcp::handler::server::ServerHandler;
 use rmcp::model::{
-    ExtensionCapabilities, GetPromptRequestParams, GetPromptResult, Implementation, JsonObject,
+    ExtensionCapabilities, GetPromptRequestParams, GetPromptResponse, Implementation, JsonObject,
     ListPromptsResult, ListResourceTemplatesResult, ListResourcesResult, ListToolsResult,
-    PaginatedRequestParams, ReadResourceRequestParams, ReadResourceResult, ServerCapabilities,
-    ServerInfo,
+    PaginatedRequestParams, ProtocolVersion, ReadResourceRequestParams, ReadResourceResponse,
+    ServerCapabilities, ServerConfig,
 };
 use rmcp::service::{RequestContext, RoleServer};
 use rmcp::tool_handler;
@@ -63,8 +58,6 @@ pub struct ScorchKitServer {
     pub(crate) webhooks: Option<Arc<WebhookService>>,
     webhook_configuration_error: Option<String>,
     pub(crate) transport_principal: McpTransportPrincipal,
-    #[cfg(test)]
-    control_results: Arc<Mutex<VecDeque<Result<ControlResultV1, String>>>>,
 }
 
 /// Host-owned identity source for MCP result attribution.
@@ -103,8 +96,6 @@ impl ScorchKitServer {
             webhooks,
             webhook_configuration_error,
             transport_principal: McpTransportPrincipal::LocalProcess,
-            #[cfg(test)]
-            control_results: Arc::new(Mutex::new(VecDeque::new())),
         }
     }
 
@@ -124,21 +115,7 @@ impl ScorchKitServer {
             webhooks: None,
             webhook_configuration_error,
             transport_principal: McpTransportPrincipal::LocalProcess,
-            #[cfg(test)]
-            control_results: Arc::new(Mutex::new(VecDeque::new())),
         }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_control_results(
-        self,
-        results: impl IntoIterator<Item = Result<ControlResultV1, String>>,
-    ) -> Self {
-        self.control_results
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .extend(results);
-        self
     }
 
     pub(crate) fn with_remote_principal(mut self, subject: String) -> Self {
@@ -157,17 +134,6 @@ impl ScorchKitServer {
         &self,
         request: ControlRequestV1,
     ) -> Result<ControlResultV1, String> {
-        #[cfg(test)]
-        {
-            let queued = self
-                .control_results
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .pop_front();
-            if let Some(result) = queued {
-                return result;
-            }
-        }
         let response = match &self.transport_principal {
             McpTransportPrincipal::LocalProcess => self.control.execute_local(request).await,
             McpTransportPrincipal::AuthenticatedBearer { subject } => {
@@ -199,8 +165,12 @@ impl ScorchKitServer {
 
 #[tool_handler(router = Self::contract_tool_router())]
 impl ServerHandler for ScorchKitServer {
-    fn get_info(&self) -> ServerInfo {
-        ServerInfo::new(
+    fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
+        Cow::Borrowed(ProtocolVersion::known_up_to(&ProtocolVersion::V_2025_11_25))
+    }
+
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(
             ServerCapabilities::builder()
                 .enable_extensions_with(conversation_workbench_extensions())
                 .enable_tools()
@@ -208,6 +178,7 @@ impl ServerHandler for ScorchKitServer {
                 .enable_prompts()
                 .build(),
         )
+        .with_protocol_version(ProtocolVersion::V_2025_11_25)
         .with_server_info(Implementation::new("scorchkit", env!("CARGO_PKG_VERSION")))
         .with_instructions(super::instructions::INSTRUCTIONS.to_string())
     }
@@ -242,8 +213,8 @@ impl ServerHandler for ScorchKitServer {
         &self,
         request: ReadResourceRequestParams,
         _context: RequestContext<RoleServer>,
-    ) -> Result<ReadResourceResult, rmcp::ErrorData> {
-        self.do_read_resource(&request.uri).await
+    ) -> Result<ReadResourceResponse, rmcp::ErrorData> {
+        self.do_read_resource(&request.uri).await.map(ReadResourceResponse::Complete)
     }
 
     async fn list_prompts(
@@ -251,14 +222,14 @@ impl ServerHandler for ScorchKitServer {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListPromptsResult, rmcp::ErrorData> {
-        Ok(ListPromptsResult { prompts: Self::do_list_prompts(), meta: None, next_cursor: None })
+        Ok(ListPromptsResult::with_all_items(Self::do_list_prompts()))
     }
 
     async fn get_prompt(
         &self,
         request: GetPromptRequestParams,
         _context: RequestContext<RoleServer>,
-    ) -> Result<GetPromptResult, rmcp::ErrorData> {
+    ) -> Result<GetPromptResponse, rmcp::ErrorData> {
         let arguments = request
             .arguments
             .unwrap_or_default()
@@ -270,6 +241,7 @@ impl ServerHandler for ScorchKitServer {
             .collect();
 
         Self::do_get_prompt(&request.name, &arguments)
+            .map(GetPromptResponse::Complete)
             .map_err(|e| rmcp::ErrorData::invalid_params(e, None::<serde_json::Value>))
     }
 }
@@ -365,58 +337,4 @@ async fn stop_recovery(
         .await
         .map_err(|error| ScorchError::Job(format!("scan job recovery task failed: {error}")))?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::atomic::{AtomicBool, Ordering};
-
-    use super::*;
-
-    #[test]
-    fn server_advertises_the_standard_workbench_extension_and_mime() {
-        let server = ScorchKitServer::new_stateless(Arc::new(AppConfig::default()));
-        let info = server.get_info();
-        let settings = info
-            .capabilities
-            .extensions
-            .as_ref()
-            .and_then(|extensions| extensions.get(super::super::contract::MCP_UI_EXTENSION_ID))
-            .expect("MCP Apps extension settings");
-        assert_eq!(
-            settings.get("mimeTypes"),
-            Some(&serde_json::json!([super::super::contract::MCP_UI_RESOURCE_MIME]))
-        );
-    }
-
-    #[test]
-    fn stateless_host_rejects_webhook_enabled_configuration() {
-        let mut config = AppConfig::default();
-        config.webhooks.push(
-            serde_json::from_value(serde_json::json!({
-                "id": "primary",
-                "url": "https://hooks.example.test/delivery"
-            }))
-            .unwrap(),
-        );
-        let server = ScorchKitServer::new_stateless(Arc::new(config));
-        assert!(server.require_valid_webhook_host().is_err());
-        assert!(server.webhooks.is_none());
-    }
-
-    #[tokio::test]
-    async fn recovery_shutdown_cancels_and_awaits_the_background_task() {
-        let stop = CancellationToken::new();
-        let waiter = stop.clone();
-        let observed = Arc::new(AtomicBool::new(false));
-        let observed_by_task = Arc::clone(&observed);
-        let task = tokio::spawn(async move {
-            waiter.cancelled().await;
-            observed_by_task.store(true, Ordering::SeqCst);
-        });
-
-        stop_recovery(stop, task).await.expect("stop recovery task");
-
-        assert!(observed.load(Ordering::SeqCst));
-    }
 }

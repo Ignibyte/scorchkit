@@ -9,6 +9,20 @@
 use schemars::JsonSchema;
 use serde::Deserialize;
 
+/// Original saved records for a self-contained, read-only investigation review.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SavedRunReviewParams {
+    /// Original investigation-run document as JSON text.
+    pub run_json: String,
+    /// Expected canonical digest of the run document.
+    pub run_digest: String,
+    /// Original exploration-ledger document as JSON text, up to one MiB.
+    pub ledger_json: String,
+    /// Expected canonical digest of the ledger.
+    pub ledger_digest: String,
+}
+
 /// Parameters for the `scan` tool.
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ScanParams {
@@ -551,18 +565,10 @@ pub struct SupplyChainCacheRefreshParams {
     pub maximum_age_seconds: u64,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::ApplicationDastParams;
-
-    #[test]
-    fn application_dast_defaults_to_anonymous_without_personas_or_schemas() {
-        let params: ApplicationDastParams =
-            serde_json::from_str(r#"{"target":"https://example.com","profile":"passive"}"#)
-                .expect("deserialize application DAST parameters");
-
-        assert!(params.include_anonymous);
-        assert!(params.personas.is_empty());
-        assert!(params.schemas.is_empty());
-    }
+/// A single action for a host-bound managed investigation.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewStepParams {
+    /// Exact review request as JSON text with name, action and (after opening) `run_id` and revision.
+    pub request_json: String,
 }

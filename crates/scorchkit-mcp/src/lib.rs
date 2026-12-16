@@ -2,14 +2,30 @@
 
 pub mod contract;
 pub mod instructions;
+pub mod review_prompts;
 pub mod types;
 
 /// Narrow cross-package helpers used by the root MCP transport adapter.
 #[doc(hidden)]
 pub mod integration {
-    use rmcp::model::Meta;
+    use std::sync::Arc;
+
+    use rmcp::handler::server::common::schema_for_input;
+    use rmcp::model::{JsonObject, MetaObject};
 
     use crate::contract::{McpPrincipalContext, McpToolClass, McpToolContract, McpToolEnvelope};
+
+    /// Return the published v1 envelope schema.
+    ///
+    /// v1 describes the object a client can deserialize. The SDK's input schema
+    /// generator retains that contract, including optional nullable fields.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the envelope schema has a non-object root.
+    pub fn v1_output_schema() -> Result<Arc<JsonObject>, String> {
+        schema_for_input::<McpToolEnvelope>()
+    }
 
     /// Build a successful structured result envelope.
     #[must_use]
@@ -35,7 +51,7 @@ pub mod integration {
 
     /// Build the MCP metadata attached to one routed tool.
     #[must_use]
-    pub fn tool_contract_meta(contract: McpToolContract) -> Meta {
+    pub fn tool_contract_meta(contract: McpToolContract) -> MetaObject {
         contract.meta()
     }
 

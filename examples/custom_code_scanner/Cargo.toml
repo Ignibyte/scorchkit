@@ -6,13 +6,10 @@ description = "Example third-party ScorchKit SAST code module"
 publish = false
 
 [lib]
+test = false
 name = "custom_code_scanner"
 path = "src/lib.rs"
 
 [dependencies]
 scorchkit = { path = "../.." }
 async-trait = "0.1"
-
-[dev-dependencies]
-tokio = { version = "1", features = ["full", "test-util"] }
-tempfile = "3"

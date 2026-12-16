@@ -11,6 +11,7 @@ pub use policy::{
     PolicyTarget, PolicyTargetError, PolicyViolation,
 };
 pub use scope::ScopeRule;
+pub use scorchkit_time::UtcTimestamp;
 
 /// Narrow cross-package helpers used by the root composition layer.
 #[doc(hidden)]

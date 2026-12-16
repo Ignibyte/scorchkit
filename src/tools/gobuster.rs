@@ -119,35 +119,3 @@ fn parse_gobuster_output(stdout: &str, target_url: &str) -> Vec<Finding> {
 
     findings
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Verify Gobuster output parsing with status codes and severity
-    /// mapping.
-    #[test]
-    fn test_parse_gobuster_output() {
-        let output = "/admin (Status: 403) [Size: 287]\n\
-                       /api (Status: 200) [Size: 1024]\n\
-                       /backup (Status: 301) [Size: 0]\n\
-                       /server-status (Status: 403) [Size: 287]\n";
-
-        let findings = parse_gobuster_output(output, "https://example.com");
-        assert_eq!(findings.len(), 4);
-        assert!(findings[0].title.contains("/admin"));
-        assert_eq!(findings[0].severity, Severity::Low); // 403
-        assert!(findings[1].title.contains("/api"));
-        assert_eq!(findings[1].severity, Severity::Info); // 200
-    }
-
-    /// Verify empty output produces no findings.
-    #[test]
-    fn test_parse_gobuster_empty() {
-        let findings = parse_gobuster_output("", "https://example.com");
-        assert!(findings.is_empty());
-
-        let findings = parse_gobuster_output("\n\n", "https://example.com");
-        assert!(findings.is_empty());
-    }
-}

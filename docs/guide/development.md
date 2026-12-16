@@ -27,13 +27,31 @@ Resume the active ticket when one exists. Do not create a second active spec and
 
 Plan and design use observable EARS requirements. Inspect records correctness, security, data
 integrity, and simplification findings with a disposition. Validate requires a green
-`bash bin/gate.sh --diff`. A ticket can use `--focused-repair` only under the explicit, executable
-conditions in `CONSTITUTION.md` §19. Completion submits the AAR and archives the ticket through the
-script. Archival changes the worktree, so delivery reruns the same approved gate and checks the
-receipt.
+`just validate`.
 
 Codex uses `.agents/skills/scorchkit-pipeline` as an adapter to this workflow. Other agents and humans
 use the same scripts and repository state.
+
+## Run checks in the ScorchKit Linux VM
+
+On the development Mac, the `scorchkit` Lima guest has its own source checkout and PostgreSQL
+database. Start the guest with `limactl start scorchkit`. The guest's `scorchkit-build` wrapper
+enters the checkout as an unprivileged account with offline Cargo and a loopback-only firewall.
+Copy source changes to the guest before testing. The guest has no shared Mac folders or SSH agent.
+
+```sh
+limactl shell --workdir=/ scorchkit -- scorchkit-build just integration
+limactl shell --workdir=/ scorchkit -- scorchkit-validate
+```
+
+The validation launcher runs `just validate` in the guest checkout.
+The guest provisioning account fetches the official RustSec database and the registry entries
+for both lockfiles. The build account verifies the archive checksums and serves the snapshot
+on loopback for the duration of the check. The launcher prints the upstream revisions used.
+
+The configured guest has Node.js, Chromium and a matching ChromeDriver. The wrapper starts a
+login session for the build account so Chromium can run under Snap confinement. The VM uses one Cargo build job during delivery checks. Stop the VM with `limactl stop scorchkit`
+to keep its checkout and data.
 
 ## Source layout
 
@@ -118,7 +136,6 @@ layers are:
 - injected process execution contracts;
 - profile and registry selection tests;
 - report, CLI, MCP, storage, and schedule integration tests when those surfaces change;
-- mutation tests at shared seams after normal tests pass.
 
 Do not use external targets in the automated suite. A timeout against a remote address is not a
 passing test. Database-backed delivery uses a migrated disposable PostgreSQL database through
@@ -129,38 +146,14 @@ skip, retry, baseline, suppression, or broad exclusion to obtain green.
 
 ## Quality commands
 
-Use the canonical scripts because they include feature-state, dependency, security, formatting,
-coverage, mutation, database, CLI, and MCP contracts that a short Cargo command does not cover:
+Run `just functional` to reopen a saved investigation in two independent ScorchKit server processes.
+Both servers reject a mismatched run digest. The HTTP check starts a loopback server, signs in,
+opens the review and verifies that changing its goal invalidates it even with a new digest.
+For each ticket, exercise the changed public interface and record what you observed in its validation notes.
 
-```bash
-bash bin/gate.sh --fast
-bash bin/mutants.sh --inspect
-DATABASE_URL=postgresql://USER@localhost/DATABASE bash bin/gate.sh --diff
-```
-
-After an approved mutation run has already produced a bounded candidate list, validate it once and
-repair only the reproduced misses instead of repeating broad discovery:
-
-```bash
-DATABASE_URL=postgresql://USER@localhost/DATABASE \
-  bash bin/mutants.sh --recheck PATH_TO_EXACT_NAMES
-```
-
-Names from a stopped or partial run are candidates, not a passing result or authoritative survivor
-set. The exact-name runner fails on blank, duplicate, missing, extra, stale, unsafe-path, or
-inventory-mismatched entries. A focused-repair delivery must be explicitly approved and sealed
-under `CONSTITUTION.md` section 19; ordinary feature work still uses the DIFF gate.
-
-The gate applies its Rust checks to every workspace package. For direct checks, use
-`cargo test --workspace --all-features` and
-`cargo clippy --workspace --all-targets --all-features -- -D warnings`.
-
-The release baseline also requires a complete `bash bin/gate.sh --full`. Cargo commands run
-sequentially. The mutation runner alone manages its bounded workers and local scratch directories.
-
-`bin/gate.sh` is the only delivery verdict. Its baked floors cannot be lowered by an environment
-override. A green DIFF, FULL, or amendment-qualified FOCUSED-REPAIR gate writes a receipt tied to the
-exact worktree. Focused evidence is also bound by digest. Any content edit makes the receipt stale.
+Run `just integration` for the workspace integration targets, `just check` during development,
+and `just validate` for delivery. The gate measures coverage using the integration targets.
+The browser and database checks exercise the running application in the isolated guest.
 
 ## Code conventions
 

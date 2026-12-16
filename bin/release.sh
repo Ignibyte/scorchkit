@@ -312,7 +312,7 @@ build_target() {
     [ -f "$binary_a" ] && [ -f "$binary_b" ] || fail "expected release binary was not built"
     validate_binary_target "$binary_a" "$target"
     validate_binary_target "$binary_b" "$target"
-    cmp --silent "$binary_a" "$binary_b" \
+    cmp -s "$binary_a" "$binary_b" \
         || fail "double builds are not byte-identical for $target"
     [ "$(file_size "$binary_a")" -le "$budget" ] \
         || fail "binary exceeds the $budget-byte release ceiling: $asset"
@@ -628,15 +628,15 @@ verify_file_inventory() {
     work="$(make_release_temp)"
     actual="$work/actual"
     expected="$work/expected"
-    if find "$stage" -mindepth 1 -type l -print -quit | grep -q .; then
+    if find "$stage" -mindepth 1 -type l -print -quit | grep . >/dev/null; then
         remove_release_temp "$work"
         fail "release stage contains a symlink"
     fi
-    if find "$stage" -mindepth 1 ! -type f -print -quit | grep -q .; then
+    if find "$stage" -mindepth 1 ! -type f -print -quit | grep . >/dev/null; then
         remove_release_temp "$work"
         fail "release stage contains a non-file entry"
     fi
-    find "$stage" -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort > "$actual"
+    find "$stage" -mindepth 1 -maxdepth 1 -type f -exec basename {} \; | LC_ALL=C sort > "$actual"
     {
         signature_subject_names
     } | LC_ALL=C sort > "$expected"
@@ -654,7 +654,7 @@ verify_file_inventory() {
     fi | LC_ALL=C sort -o "$work/bundles"
     cat "$work/bundles" >> "$expected"
     LC_ALL=C sort -o "$expected" "$expected"
-    if ! cmp --silent "$actual" "$expected"; then
+    if ! cmp -s "$actual" "$expected"; then
         echo "actual release files:" >&2
         cat "$actual" >&2
         echo "expected release files:" >&2
@@ -829,7 +829,7 @@ verify_checksums() {
             fail "checksum document is malformed"
         }
     checksum_subject_names | LC_ALL=C sort > "$expected_names"
-    cmp --silent "$names" "$expected_names" || {
+    cmp -s "$names" "$expected_names" || {
         remove_release_temp "$work"
         fail "checksum subject inventory is not exact"
     }

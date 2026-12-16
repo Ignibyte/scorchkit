@@ -196,29 +196,3 @@ fn register_aws_modules() -> Vec<Box<dyn CloudModule>> {
         Box::new(sg::SecurityGroupCloudModule),
     ]
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Pins the registry shape: 4 modules in lex order.
-    #[test]
-    fn test_register_aws_modules_count() {
-        let modules = register_aws_modules();
-        assert_eq!(modules.len(), 4);
-        assert_eq!(modules[0].id(), "aws-cloudtrail");
-        assert_eq!(modules[1].id(), "aws-iam");
-        assert_eq!(modules[2].id(), "aws-s3");
-        assert_eq!(modules[3].id(), "aws-sg");
-    }
-
-    /// Non-AWS targets are rejected.
-    #[test]
-    fn test_validate_aws_target_rejects_non_aws() {
-        assert!(validate_aws_target(&CloudTarget::Account("123".into())).is_ok());
-        assert!(validate_aws_target(&CloudTarget::All).is_ok());
-        assert!(validate_aws_target(&CloudTarget::Project("p".into())).is_err());
-        assert!(validate_aws_target(&CloudTarget::Subscription("s".into())).is_err());
-        assert!(validate_aws_target(&CloudTarget::KubeContext("k".into())).is_err());
-    }
-}

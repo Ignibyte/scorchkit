@@ -22,10 +22,15 @@ flowchart TB
 The host may propose work and interpret results. It cannot replace an engagement decision, create a
 policy-free execution context, or turn generated analysis into scanner evidence.
 
+Hosts can record goals, evidence-backed hypotheses, inert intents, facts, finding links, explicit
+coverage, and a deterministic ready frontier through the
+[exploration ledger](exploration-ledger.md). The ledger is an immutable reasoning contract with no
+executor or grant; a later operation still enters the ordinary policy and evidence boundaries.
+
 ## Workspace boundary
 
 Stable policy, domain, configuration, execution, process, family, storage-model, MCP-contract,
-CLI-argument, and agent-contract code lives in 13 internal packages under `crates/`. The root
+CLI-argument, and agent-contract code lives in internal packages under `crates/`. The root
 `scorchkit` package composes those contracts with policy-sealed contexts, concrete scanners,
 storage adapters, CLI/MCP handlers, reports, and the public binary. Lower packages never depend on
 the root package.
@@ -36,7 +41,9 @@ forwarding, and compatibility rules.
 ## Authorization flow
 
 Every effectful operation starts with an `Engagement`. Its policy contains target rules,
-capabilities, exact effect classes, optional denials, enabled state, and expiry.
+capabilities, exact effect classes, optional denials, enabled state, and expiry. Rust callers
+can parse the expiry as `scorchkit::UtcTimestamp`. An engagement expires at the recorded instant,
+including equality.
 
 ```text
 operator grant
@@ -150,6 +157,8 @@ ticket/spec/notes/AAR files.
 - [runner.md](runner.md): orchestration and process execution
 - [mcp.md](mcp.md): local agent interface
 - [ai.md](ai.md): provider-neutral analysis adapters
+- [exploration-ledger.md](exploration-ledger.md): bounded reasoning lineage, coverage, and inert frontier
+- [artex-clean-room-port.md](artex-clean-room-port.md): source-pinned ARTEX research and port decisions
 - [infra.md](infra.md) and [cloud.md](cloud.md): non-web families
 - [storage.md](storage.md): PostgreSQL model
 - [report.md](report.md): report outputs

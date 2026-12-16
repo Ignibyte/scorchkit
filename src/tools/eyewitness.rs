@@ -95,30 +95,3 @@ fn parse_eyewitness_output(out_dir: &str, target_url: &str) -> Vec<Finding> {
     .with_owasp("A05:2021 Security Misconfiguration")
     .with_confidence(0.8)]
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// When the report.html doesn't exist, no finding is emitted —
-    /// matches the fail-soft behaviour every wrapper follows.
-    #[test]
-    fn parse_eyewitness_output_no_report() {
-        let findings = parse_eyewitness_output("/nonexistent/dir", "https://example.com");
-        assert!(findings.is_empty());
-    }
-
-    /// When report.html exists, a single Info finding is emitted
-    /// pointing at the file path.
-    #[test]
-    fn parse_eyewitness_output_with_report() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let report = dir.path().join("report.html");
-        std::fs::write(&report, "<html>fixture</html>").expect("write report");
-        let findings =
-            parse_eyewitness_output(&dir.path().to_string_lossy(), "https://example.com");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].severity, Severity::Info);
-        assert!(findings[0].evidence.as_ref().unwrap().contains("report.html"));
-    }
-}

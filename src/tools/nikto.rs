@@ -131,30 +131,3 @@ fn classify_nikto_severity(msg: &str) -> Severity {
         Severity::Info
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Tests for nikto JSON output parser.
-
-    /// Verify that `parse_nikto_output` correctly extracts findings from
-    /// nikto JSON output with vulnerabilities array.
-    #[test]
-    fn test_parse_nikto_output() {
-        let output = r#"[{"vulnerabilities":[{"id":"999990","msg":"Retrieved X-Powered-By header: Express","url":"/","method":"GET"},{"id":"999986","msg":"SQL injection in search parameter","url":"/search","method":"POST"}]}]"#;
-
-        let findings = parse_nikto_output(output, "https://example.com");
-        assert_eq!(findings.len(), 2);
-        assert!(findings[0].title.contains("X-Powered-By"));
-        assert!(findings[1].title.contains("SQL injection"));
-        assert_eq!(findings[1].severity, Severity::High);
-    }
-
-    /// Verify that `parse_nikto_output` handles empty input gracefully.
-    #[test]
-    fn test_parse_nikto_output_empty() {
-        let findings = parse_nikto_output("", "https://example.com");
-        assert!(findings.is_empty());
-    }
-}

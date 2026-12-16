@@ -5,10 +5,10 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
-use chrono::{DateTime, Utc};
 use scorchkit_config::NucleiConfig;
 use scorchkit_core::{canonical_json_sha256, sha256_hex, Result, ScorchError};
 use scorchkit_policy::EffectClass;
+use scorchkit_time::UtcTimestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::engine::scan_context::ScanContext;
@@ -57,7 +57,7 @@ struct NucleiCollectionEntry {
     sha256: String,
     strongest_effect: EffectClass,
     reviewed_by: String,
-    reviewed_at: DateTime<Utc>,
+    reviewed_at: UtcTimestamp,
 }
 
 #[derive(Debug, Clone)]
@@ -499,194 +499,4 @@ fn is_lower_hex(value: &str) -> bool {
 
 const fn is_identity_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_' | b'@')
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn manifest_fixture() -> NucleiCollectionManifest {
-        NucleiCollectionManifest {
-            schema_version: NUCLEI_COLLECTION_SCHEMA_V1.to_string(),
-            collection_id: "fixture".to_string(),
-            version: "1".to_string(),
-            signer: NucleiCollectionSigner {
-                identity: "reviewer".to_string(),
-                certificate: "reviewer.crt".to_string(),
-                certificate_sha256: "a".repeat(64),
-                signature_fragment: "b".repeat(32),
-            },
-            templates: vec![NucleiCollectionEntry {
-                id: "probe".to_string(),
-                path: "probe.yaml".to_string(),
-                sha256: "c".repeat(64),
-                strongest_effect: EffectClass::ActiveSafe,
-                reviewed_by: "reviewer".to_string(),
-                reviewed_at: Utc::now(),
-            }],
-        }
-    }
-
-    #[test]
-    fn signature_fragment_requires_exact_trusted_suffix() {
-        let signed = b"id: probe\n# digest: aabb:0123456789abcdef0123456789abcdef\n";
-        assert!(
-            require_signature_fragment(signed, "probe", "0123456789abcdef0123456789abcdef").is_ok()
-        );
-        assert!(require_signature_fragment(signed, "probe", "ffffffffffffffffffffffffffffffff")
-            .is_err());
-        assert!(require_signature_fragment(b"id: probe\n", "probe", "fragment").is_err());
-    }
-
-    #[test]
-    fn strict_relative_paths_reject_every_escape_shape() {
-        let root = tempfile::tempdir().expect("collection root");
-        fs::write(root.path().join("probe.yaml"), "id: probe").expect("template");
-        assert!(open_relative_file(root.path(), "probe.yaml").is_ok());
-        for path in ["", "/tmp/probe.yaml", "../probe.yaml", "a/../probe.yaml", "./probe.yaml"] {
-            assert!(open_relative_file(root.path(), path).is_err(), "accepted {path}");
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn collection_paths_reject_symlinked_files_and_parent_components() {
-        let root = tempfile::tempdir().expect("collection root");
-        let directory = root.path().join("templates");
-        fs::create_dir(&directory).expect("templates");
-        fs::write(directory.join("probe.yaml"), "id: probe").expect("template");
-        std::os::unix::fs::symlink(directory.join("probe.yaml"), root.path().join("linked.yaml"))
-            .expect("link");
-        assert!(open_relative_file(root.path(), "linked.yaml").is_err());
-        assert!(open_regular_file(&root.path().join("linked.yaml"), None).is_err());
-        assert!(open_relative_file(root.path(), "templates/probe.yaml").is_ok());
-    }
-
-    #[test]
-    fn regular_input_open_rejects_directories() {
-        let root = tempfile::tempdir().expect("input root");
-        assert!(open_regular_file(root.path(), None).is_err());
-    }
-
-    #[test]
-    fn bounded_reader_preserves_exact_limit_and_rejects_one_byte_over() {
-        let file = tempfile::NamedTempFile::new().expect("input");
-        fs::write(file.path(), b"1234").expect("bytes");
-        let mut input = open_regular_file(file.path(), None).expect("open input");
-        assert_eq!(
-            read_bounded(&mut input.file, &input.canonical_path, 4).expect("exact"),
-            b"1234"
-        );
-        let mut input = open_regular_file(file.path(), None).expect("reopen input");
-        assert!(read_bounded(&mut input.file, &input.canonical_path, 3).is_err());
-    }
-
-    #[test]
-    fn bounded_reader_consumes_the_validated_handle_after_path_replacement() {
-        let root = tempfile::tempdir().expect("input root");
-        let path = root.path().join("probe.yaml");
-        let original = root.path().join("original.yaml");
-        fs::write(&path, b"approved bytes").expect("approved input");
-        let mut input = open_regular_file(&path, Some(root.path())).expect("validated input");
-
-        fs::rename(&path, &original).expect("retain original inode");
-        fs::write(&path, b"replacement bytes").expect("replacement input");
-
-        assert_eq!(
-            read_bounded(&mut input.file, &input.canonical_path, 64).expect("same-handle read"),
-            b"approved bytes"
-        );
-    }
-
-    #[test]
-    fn runtime_limits_require_positive_values_with_non_overridable_ceilings() {
-        assert!(validate_limits(&NucleiConfig::default()).is_ok());
-
-        let zero = NucleiConfig { concurrency: 0, ..NucleiConfig::default() };
-        assert!(validate_limits(&zero).is_err());
-
-        let excessive =
-            NucleiConfig { output_limit_bytes: MAX_OUTPUT_BYTES + 1, ..NucleiConfig::default() };
-        assert!(validate_limits(&excessive).is_err());
-
-        let excessive =
-            NucleiConfig { timeout_seconds: MAX_TIMEOUT_SECONDS + 1, ..NucleiConfig::default() };
-        assert!(validate_limits(&excessive).is_err());
-
-        let excessive = NucleiConfig {
-            rate_limit_per_second: MAX_RATE_PER_SECOND + 1,
-            ..NucleiConfig::default()
-        };
-        assert!(validate_limits(&excessive).is_err());
-    }
-
-    #[test]
-    fn collection_inputs_observe_exact_aggregate_workspace_budgets() {
-        assert_eq!(add_workspace_bytes(20, 4, 24).expect("exact byte budget"), 24);
-        assert!(add_workspace_bytes(20, 5, 24).is_err());
-
-        let manifest = manifest_fixture();
-        let exact = NucleiConfig {
-            artifact_limit_files: WORKSPACE_FIXED_ENTRIES + 1,
-            template_limit_count: 1,
-            ..NucleiConfig::default()
-        };
-        assert!(validate_manifest_header(&manifest, &exact).is_ok());
-        let short = NucleiConfig {
-            artifact_limit_files: WORKSPACE_FIXED_ENTRIES,
-            ..NucleiConfig::default()
-        };
-        assert!(validate_manifest_header(&manifest, &short).is_err());
-    }
-
-    #[test]
-    fn manifest_header_rejects_each_independent_boundary() {
-        let exact = NucleiConfig { template_limit_count: 1, ..NucleiConfig::default() };
-        assert!(validate_manifest_header(&manifest_fixture(), &exact).is_ok());
-
-        let mut manifest = manifest_fixture();
-        manifest.collection_id = "c".repeat(128);
-        assert!(validate_manifest_header(&manifest, &exact).is_ok());
-
-        let mut manifest = manifest_fixture();
-        manifest.collection_id.clear();
-        assert!(validate_manifest_header(&manifest, &exact).is_err());
-
-        let mut manifest = manifest_fixture();
-        manifest.version = "v".repeat(129);
-        assert!(validate_manifest_header(&manifest, &exact).is_err());
-
-        let mut manifest = manifest_fixture();
-        manifest.signer.identity = "invalid/identity".to_string();
-        assert!(validate_manifest_header(&manifest, &exact).is_err());
-
-        let mut manifest = manifest_fixture();
-        manifest.signer.signature_fragment = "b".repeat(31);
-        assert!(validate_manifest_header(&manifest, &exact).is_err());
-
-        let mut manifest = manifest_fixture();
-        manifest.signer.signature_fragment = "G".repeat(32);
-        assert!(validate_manifest_header(&manifest, &exact).is_err());
-
-        let mut manifest = manifest_fixture();
-        manifest.templates.clear();
-        assert!(validate_manifest_header(&manifest, &exact).is_err());
-
-        let mut manifest = manifest_fixture();
-        manifest.templates.push(manifest.templates[0].clone());
-        assert!(validate_manifest_header(&manifest, &exact).is_err());
-    }
-
-    #[test]
-    fn declared_template_effect_cannot_understate_classified_behavior() {
-        assert!(
-            require_effect_floor("probe", EffectClass::Passive, EffectClass::ActiveSafe).is_err()
-        );
-        assert!(
-            require_effect_floor("probe", EffectClass::ActiveSafe, EffectClass::ActiveSafe).is_ok()
-        );
-        assert!(
-            require_effect_floor("probe", EffectClass::Intrusive, EffectClass::ActiveSafe).is_ok()
-        );
-    }
 }

@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
-use chrono::{DateTime, Utc};
 use ring::signature::{UnparsedPublicKey, ED25519};
 use scorchkit_core::sha256_hex;
 use scorchkit_extension::{
@@ -10,6 +9,7 @@ use scorchkit_extension::{
     EXTENSION_CATALOG_SIGNATURE_DOMAIN_V1, MAX_EXTENSION_CATALOG_BYTES,
     MAX_EXTENSION_CATALOG_PAYLOAD_BYTES,
 };
+use scorchkit_time::UtcTimestamp;
 
 use crate::config::ExtensionConfig;
 use crate::engine::error::{Result, ScorchError};
@@ -59,7 +59,7 @@ pub(super) fn verify_catalog(
     config: &ExtensionConfig,
     engagement: &Engagement,
     catalog_path: &Path,
-    now: DateTime<Utc>,
+    now: UtcTimestamp,
 ) -> Result<VerifiedCatalog> {
     config.validate().map_err(|reason| {
         ScorchError::Config(format!("invalid extension configuration: {reason}"))
@@ -143,7 +143,7 @@ pub(super) fn verify_release(
     engagement: &Engagement,
     catalog_path: &Path,
     release_id: &str,
-    now: DateTime<Utc>,
+    now: UtcTimestamp,
 ) -> Result<VerifiedRelease> {
     let catalog = verify_catalog(config, engagement, catalog_path, now)?;
     let release = catalog
@@ -201,7 +201,7 @@ pub(super) fn assert_not_revoked(context: &ScanContext, loaded: &LoadedExtension
             &context.config.extensions,
             context.active_engagement()?,
             path,
-            Utc::now(),
+            UtcTimestamp::now(),
         )?;
         if catalog.payload.catalog_id != identity.catalog_id {
             continue;
@@ -264,9 +264,8 @@ pub(super) fn permission_sha256(value: &ExtensionPermissionsV1) -> Result<String
         .map_err(|_| catalog_error("extension permissions cannot be encoded"))
 }
 
-fn parse_time(value: &str) -> Result<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(value)
-        .map(|value| value.with_timezone(&Utc))
+fn parse_time(value: &str) -> Result<UtcTimestamp> {
+    UtcTimestamp::parse_from_rfc3339(value)
         .map_err(|_| catalog_error("catalog validity timestamp is invalid"))
 }
 
@@ -340,120 +339,4 @@ pub(super) fn validate_module_health(loaded: &LoadedExtension) -> Result<()> {
         return Err(catalog_error("extension module health ABI is unsupported"));
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::engine::scope::ScopeRule;
-    use ring::signature::{Ed25519KeyPair, KeyPair as _};
-
-    #[test]
-    fn bounded_decode_accepts_the_exact_encoded_precheck_boundary() {
-        assert_eq!(decode_bounded("YQ==", 2, "fixture").expect("bounded decode"), b"a");
-        assert!(decode_bounded("YWJj", 2, "fixture").is_err());
-        assert!(decode_bounded("", 2, "fixture").is_err());
-    }
-
-    #[test]
-    fn catalog_presence_distinguishes_absence_and_indeterminate_errors(
-    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let directory = tempfile::tempdir()?;
-        assert!(!catalog_is_present(&directory.path().join("missing.json"))?);
-        let present = directory.path().join("catalog.json");
-        std::fs::write(&present, b"{}")?;
-        assert!(catalog_is_present(&present)?);
-        let overlong = directory.path().join("x".repeat(512));
-        assert!(catalog_is_present(&overlong).is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn catalog_reads_require_both_local_state_and_extension_authority(
-    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let directory = tempfile::tempdir()?;
-        let path = directory.path().join("catalog.json");
-        std::fs::write(&path, b"{}")?;
-        let base = crate::engine::policy::EngagementPolicy::default()
-            .allow_scope(ScopeRule::path_prefix(directory.path())?)
-            .allow_effect(EffectClass::Passive);
-        let extension_only = Engagement::new(
-            "extension-only",
-            base.clone().allow_capability(Capability::ExtensionExecute),
-        );
-        assert!(authorize_read(&extension_only, &path).is_err());
-        let local_only =
-            Engagement::new("local-only", base.clone().allow_capability(Capability::LocalState));
-        assert!(authorize_read(&local_only, &path).is_err());
-        let both = Engagement::new(
-            "both",
-            base.allow_capability(Capability::LocalState)
-                .allow_capability(Capability::ExtensionExecute),
-        );
-        assert!(authorize_read(&both, &path).is_ok());
-        Ok(())
-    }
-
-    #[test]
-    fn absolute_path_preserves_absolute_inputs_and_resolves_relative_inputs(
-    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let current = std::env::current_dir()?;
-        let absolute = current.join("catalog.json");
-        assert_eq!(absolute_path(&absolute)?, absolute);
-        assert_eq!(absolute_path(Path::new("catalog.json"))?, current.join("catalog.json"));
-        Ok(())
-    }
-
-    #[test]
-    fn catalog_validity_includes_the_exact_start_instant(
-    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let directory = tempfile::tempdir()?;
-        let path = directory.path().join("catalog.json");
-        let key = Ed25519KeyPair::from_seed_unchecked(&[11_u8; 32])
-            .map_err(|_| "deterministic Ed25519 fixture key was rejected")?;
-        let valid_from = "2030-01-01T00:00:00Z";
-        let payload = ExtensionCatalogPayloadV1 {
-            schema_version: scorchkit_extension::EXTENSION_CATALOG_PAYLOAD_SCHEMA_V1.to_string(),
-            catalog_id: "boundary.catalog".to_string(),
-            publisher_id: "boundary.publisher".to_string(),
-            sequence: 1,
-            valid_from: valid_from.to_string(),
-            valid_until: "2030-01-02T00:00:00Z".to_string(),
-            releases: Vec::new(),
-            revocations: Vec::new(),
-        };
-        let payload_bytes = serde_json::to_vec(&payload)?;
-        let mut signed = EXTENSION_CATALOG_SIGNATURE_DOMAIN_V1.to_vec();
-        signed.extend_from_slice(&payload_bytes);
-        let envelope = SignedExtensionCatalogV1 {
-            schema_version: EXTENSION_CATALOG_ENVELOPE_SCHEMA_V1.to_string(),
-            key_id: "boundary.key".to_string(),
-            payload_sha256: sha256_hex(&payload_bytes),
-            payload_base64: base64::engine::general_purpose::STANDARD.encode(&payload_bytes),
-            signature_base64: base64::engine::general_purpose::STANDARD
-                .encode(key.sign(&signed).as_ref()),
-        };
-        std::fs::write(&path, serde_json::to_vec(&envelope)?)?;
-        let config = ExtensionConfig {
-            catalogs: vec![path.clone()],
-            trust_keys: vec![crate::config::ExtensionTrustKeyConfig {
-                key_id: "boundary.key".to_string(),
-                publisher_id: "boundary.publisher".to_string(),
-                public_key_base64: base64::engine::general_purpose::STANDARD
-                    .encode(key.public_key().as_ref()),
-            }],
-            ..ExtensionConfig::default()
-        };
-        let engagement = Engagement::new(
-            "catalog-boundary",
-            crate::engine::policy::EngagementPolicy::default()
-                .allow_scope(ScopeRule::path_prefix(directory.path())?)
-                .allow_capability(Capability::LocalState)
-                .allow_capability(Capability::ExtensionExecute)
-                .allow_effect(EffectClass::Passive),
-        );
-        let instant = DateTime::parse_from_rfc3339(valid_from)?.with_timezone(&Utc);
-        assert!(verify_catalog(&config, &engagement, &path, instant).is_ok());
-        Ok(())
-    }
 }

@@ -25,6 +25,15 @@ use scorchkit_control::{
 };
 use uuid::Uuid;
 
+fn fixture_time(value: chrono::DateTime<Utc>) -> scorchkit::UtcTimestamp {
+    scorchkit::UtcTimestamp::from_unix_parts(value.timestamp(), value.timestamp_subsec_nanos())
+        .unwrap_or_else(|| panic!("unrepresentable triage fixture time {value}"))
+}
+
+fn suppression_expiry() -> scorchkit_control::ControlTimestampV1 {
+    fixture_time(Utc::now() + Duration::hours(1))
+}
+
 async fn fixture() -> Option<(sqlx::PgPool, ControlService, Uuid, Uuid, Uuid)> {
     let database_url = std::env::var("DATABASE_URL").ok()?;
     let pool = storage::connect(&database_url)
@@ -45,8 +54,8 @@ async fn fixture() -> Option<(sqlx::PgPool, ControlService, Uuid, Uuid, Uuid)> {
         project.id,
         "https://example.test/",
         "standard",
-        Utc::now(),
-        Some(Utc::now()),
+        scorchkit_time::UtcTimestamp::now(),
+        Some(scorchkit_time::UtcTimestamp::now()),
         &[],
         &[],
         &serde_json::json!({}),
@@ -75,7 +84,7 @@ async fn fixture() -> Option<(sqlx::PgPool, ControlService, Uuid, Uuid, Uuid)> {
         Some("fixture-model".to_string()),
         "Foreign finding recommendation",
         vec![second_finding.appsec.evidence[0].identity.clone()],
-        Utc::now(),
+        scorchkit_time::UtcTimestamp::UNIX_EPOCH,
     );
     second_finding = second_finding.with_agent_analysis(analysis);
     let findings = [first_finding, second_finding];
@@ -217,7 +226,7 @@ async fn assert_correlation_and_report_views(
             finding_id: second,
             scope: "finding".to_string(),
             reason: "Second time-bounded fixture suppression".to_string(),
-            expires_at: Some(Utc::now() + Duration::hours(1)),
+            expires_at: Some(suppression_expiry()),
             review_at: None,
         },
     )
@@ -252,8 +261,8 @@ async fn create_rediscovery_scan(pool: &sqlx::PgPool, project_id: Uuid) -> Uuid 
         project_id,
         "https://example.test/",
         "standard",
-        Utc::now(),
-        Some(Utc::now()),
+        scorchkit_time::UtcTimestamp::now(),
+        Some(scorchkit_time::UtcTimestamp::now()),
         &[],
         &[],
         &serde_json::json!({}),
@@ -302,7 +311,7 @@ async fn add_suppression_and_correlation(
             finding_id: first,
             scope: "finding".to_string(),
             reason: "Corruption fixture suppression".to_string(),
-            expires_at: Some(Utc::now() + Duration::hours(1)),
+            expires_at: Some(suppression_expiry()),
             review_at: None,
         },
     )
@@ -402,8 +411,8 @@ async fn cloud_finding_transition_uses_the_exact_cloud_scope() {
         project.id,
         "cloud://aws:123456789012",
         "standard",
-        Utc::now(),
-        Some(Utc::now()),
+        scorchkit_time::UtcTimestamp::now(),
+        Some(scorchkit_time::UtcTimestamp::now()),
         &[],
         &[],
         &serde_json::json!({}),
@@ -517,7 +526,7 @@ async fn transition_correlation_suppression_and_report_share_one_projection() {
             finding_id: first,
             scope: "finding".to_string(),
             reason: "Time-bounded fixture suppression".to_string(),
-            expires_at: Some(Utc::now() + Duration::hours(1)),
+            expires_at: Some(suppression_expiry()),
             review_at: None,
         },
     )
@@ -728,22 +737,67 @@ async fn every_durable_child_projection_corruption_fails_the_complete_read() {
 }
 
 #[tokio::test]
+async fn saved_suppression_keeps_leap_second_deadlines_distinct(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let Some((pool, service, engagement, first, _)) = fixture().await else { return Ok(()) };
+    let subject = triage_subject(&pool, first).await;
+    let review_at = "2016-12-31T23:59:60.123456789Z".parse::<scorchkit::UtcTimestamp>()?;
+    let expires_at = "2017-01-01T00:00:00.123456789Z".parse::<scorchkit::UtcTimestamp>()?;
+    assert_eq!(review_at.unix_microseconds(), expires_at.unix_microseconds());
+    let write = FindingSuppressionWrite {
+        finding_id: first,
+        subject: subject.clone(),
+        kind: FindingSuppressionScopeKind::Finding,
+        actor: triage_actor(),
+        reason: "Review due at leap second".into(),
+        created_at: "2016-12-31T23:59:59Z".parse()?,
+        expires_at: Some(expires_at),
+        review_at: Some(review_at),
+    };
+    assert!(storage::triage::create_suppression(&pool, write).await?);
+    let view = finding(&service, engagement, first).await.triage;
+    assert_eq!(view.suppressions.len(), 1);
+    let stored: scorchkit::engine::triage::FindingSuppression =
+        serde_json::from_value(view.suppressions[0].clone())?;
+    assert_eq!((stored.review_at, stored.expires_at), (Some(review_at), Some(expires_at)));
+    assert!(stored.is_active_for(&subject, "2016-12-31T23:59:60.123456788Z".parse()?));
+    assert!(!stored.is_active_for(&subject, review_at));
+    storage::projects::delete_project(&pool, Uuid::parse_str(&subject.project_identity)?).await?;
+    Ok(())
+}
+
+async fn assert_submicrosecond_suppression_conflict(
+    pool: &sqlx::PgPool,
+    mut write: FindingSuppressionWrite,
+) {
+    // This changes the original JSON while preserving both the v1 ID and the database timestamp.
+    let (seconds, nanos) = write.created_at.unix_parts();
+    write.created_at = scorchkit::UtcTimestamp::from_unix_parts(seconds, nanos + 1)
+        .unwrap_or_else(|| panic!("cannot advance fixture time ({seconds}, {nanos}) by 1 ns"));
+    assert!(storage::triage::create_suppression(pool, write).await.is_err_and(|error| {
+        error.to_string().contains("suppression identity conflicts with different content")
+    }));
+}
+
+#[tokio::test]
 async fn exact_replays_validate_every_existing_projection_before_reporting_idempotency() {
-    let Some((pool, _, _, first, second)) = fixture().await else {
+    let Some((pool, service, engagement_id, first, second)) = fixture().await else {
         return;
     };
     let subject = triage_subject(&pool, first).await;
     let project_id = Uuid::parse_str(&subject.project_identity)
         .unwrap_or_else(|error| panic!("parse subject project: {error}"));
-    let created_at = Utc::now();
+    let created_at = "1999-12-30T23:59:59.999999789Z"
+        .parse::<chrono::DateTime<Utc>>()
+        .expect("historical observation");
     let suppression = || FindingSuppressionWrite {
         finding_id: first,
         subject: subject.clone(),
         kind: FindingSuppressionScopeKind::Finding,
         actor: triage_actor(),
         reason: "Exact replay suppression".to_string(),
-        created_at,
-        expires_at: Some(created_at + Duration::hours(1)),
+        created_at: fixture_time(created_at),
+        expires_at: Some(fixture_time(created_at + Duration::hours(1))),
         review_at: None,
     };
     assert!(storage::triage::create_suppression(&pool, suppression())
@@ -752,6 +806,35 @@ async fn exact_replays_validate_every_existing_projection_before_reporting_idemp
     assert!(!storage::triage::create_suppression(&pool, suppression())
         .await
         .unwrap_or_else(|error| panic!("replay suppression: {error}")));
+    assert_submicrosecond_suppression_conflict(&pool, suppression()).await;
+    let cutoff = created_at + Duration::hours(1);
+    let review_only = || FindingSuppressionWrite {
+        expires_at: None,
+        review_at: Some(fixture_time(cutoff)),
+        ..suppression()
+    };
+    assert!(storage::triage::create_suppression(&pool, review_only())
+        .await
+        .expect("write review deadline"));
+    assert!(!storage::triage::create_suppression(&pool, review_only())
+        .await
+        .expect("replay review deadline"));
+    let history = finding(&service, engagement_id, first).await.triage;
+    assert!(history.active_suppression_ids.is_empty());
+    assert_eq!(history.suppressions.len(), 2);
+    let mut deadlines = Vec::new();
+    for raw in history.suppressions {
+        let rule: scorchkit::engine::triage::FindingSuppression =
+            serde_json::from_value(raw).expect("read canonical suppression");
+        assert_eq!(rule.created_at, fixture_time(created_at));
+        assert!(!rule.is_active_for(&subject, fixture_time(created_at - Duration::nanoseconds(1))));
+        assert!(rule.is_active_for(&subject, fixture_time(created_at)));
+        assert!(rule.is_active_for(&subject, fixture_time(cutoff - Duration::nanoseconds(1))));
+        assert!(!rule.is_active_for(&subject, fixture_time(cutoff)));
+        deadlines.push((rule.expires_at, rule.review_at));
+    }
+    assert!(deadlines.contains(&(None, Some(fixture_time(cutoff)))));
+    assert!(deadlines.contains(&(Some(fixture_time(cutoff)), None)));
     sqlx::query(
         "UPDATE finding_suppressions SET actor_identity = 'corrupt' WHERE origin_finding_id = $1",
     )
@@ -777,7 +860,7 @@ async fn exact_replays_validate_every_existing_projection_before_reporting_idemp
         facets: vec![CorrelationKey::new("fixture", "exact-replay")],
         explanation: "Exact replay correlation".to_string(),
         actor: triage_actor(),
-        created_at,
+        created_at: fixture_time(created_at),
     };
     assert!(storage::triage::record_correlation(&pool, correlation())
         .await
@@ -822,8 +905,8 @@ async fn suppression_write_locks_project_and_checks_each_parent_identity() {
         kind: FindingSuppressionScopeKind::Finding,
         actor: triage_actor(),
         reason: "Must preserve parent identity".to_string(),
-        created_at,
-        expires_at: Some(created_at + Duration::hours(1)),
+        created_at: fixture_time(created_at),
+        expires_at: Some(fixture_time(created_at + Duration::hours(1))),
         review_at: None,
     };
 
@@ -896,7 +979,7 @@ async fn sorted_correlation_advisory_lock_blocks_then_releases_the_write() {
                 facets: vec![CorrelationKey::new("fixture", "advisory-lock")],
                 explanation: "Advisory lock fixture".to_string(),
                 actor: triage_actor(),
-                created_at: Utc::now(),
+                created_at: fixture_time(Utc::now()),
             },
         )
         .await
@@ -934,7 +1017,7 @@ async fn correlation_input_guard_distinguishes_each_independent_failure_and_exac
         facets: Vec::new(),
         explanation: "Independent correlation input guard".to_string(),
         actor: triage_actor(),
-        created_at: Utc::now(),
+        created_at: fixture_time(Utc::now()),
     };
 
     for ids in [vec![first, first], vec![second]] {
@@ -998,8 +1081,8 @@ async fn durable_append_ceiling_helpers_reject_the_first_overflowing_write() {
             kind: FindingSuppressionScopeKind::Finding,
             actor: triage_actor(),
             reason: "Suppression overflow".to_string(),
-            created_at,
-            expires_at: Some(created_at + Duration::hours(1)),
+            created_at: fixture_time(created_at),
+            expires_at: Some(fixture_time(created_at + Duration::hours(1))),
             review_at: None,
         },
     )
@@ -1048,7 +1131,7 @@ async fn durable_append_ceiling_helpers_reject_the_first_overflowing_write() {
             facets: vec![CorrelationKey::new("fixture", "correlation-overflow")],
             explanation: "Correlation overflow".to_string(),
             actor: triage_actor(),
-            created_at: Utc::now(),
+            created_at: fixture_time(Utc::now()),
         },
     )
     .await
@@ -1071,7 +1154,7 @@ async fn suppression_origin_must_remain_in_the_declared_project() {
             finding_id: first,
             scope: "finding".to_string(),
             reason: "Origin ownership fixture".to_string(),
-            expires_at: Some(Utc::now() + Duration::hours(1)),
+            expires_at: Some(suppression_expiry()),
             review_at: None,
         },
     )

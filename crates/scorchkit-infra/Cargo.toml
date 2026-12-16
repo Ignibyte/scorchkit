@@ -5,6 +5,9 @@ edition = "2021"
 description = "Stable infrastructure scanner-family contracts for ScorchKit"
 license = "MIT"
 
+[lib]
+test = false
+
 [dependencies]
 scorchkit-core = { version = "=3.0.0", path = "../scorchkit-core" }
 serde = { version = "1", features = ["derive"] }

@@ -7,6 +7,14 @@ description: "Verify claimed ScorchKit remediation with a focused follow-up proj
 
 Verify with a comparable scan; never equate a claimed fix with evidence.
 
+## Current server
+
+Read `tools/list` before choosing a workflow step. The current server exposes project records,
+catalogs, evidence and `review_saved_run`. For a saved review, submit the original run and
+ledger with their recorded digests, then report the goal, state and coverage gaps. Treat a
+missing operation as unavailable and stop that step. Never invoke a retired launch by name
+or substitute a shell command for it.
+
 ## Boundary
 
 - Require the project, exact target, finding IDs, and explicit user direction to run the follow-up
