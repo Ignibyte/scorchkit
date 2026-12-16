@@ -278,7 +278,7 @@ impl TeamSession {
         &self,
         request_id: Uuid,
         mut request: ReviewRequest,
-        bound: Option<&str>,
+        bound: Option<(&str, Option<Inventory>)>,
     ) -> Result<ReviewResponse> {
         self.cell.admit_request(request_id).await?;
         self.cell.verify_identity().await?;
@@ -324,7 +324,7 @@ impl TeamSession {
     async fn process_review(
         &self,
         request: &mut ReviewRequest,
-        bound: Option<&str>,
+        bound: Option<(&str, Option<Inventory>)>,
     ) -> Result<ReviewResponse> {
         if !valid_name(&request.name) || request.run_id.as_deref().is_some_and(|id| !digest(id)) {
             return Err(invalid());
@@ -334,10 +334,12 @@ impl TeamSession {
         // reading the parent, then publish a single immutable SQL row atomically.
         let _guard = self.cell.reviews.lock().await;
         let events = self.load_events(&request.name).await?;
-        if let Some(expected) = bound {
+        if let Some((expected, pin)) = bound {
             let opening = events.first().and_then(|e| e.action.as_ref()).unwrap_or(&request.action);
-            if !matches!(opening, ReviewAction::Open{artifact,..} if artifact==expected) {
-                return Err(denied("input differs from the managed session"));
+            if !matches!(opening, ReviewAction::Open{artifact,module,..}
+                if artifact == expected && pin.is_none_or(|allowed| allowed == *module))
+            {
+                return Err(denied("input or module differs from the managed session"));
             }
         }
         if events.is_empty() {
@@ -351,18 +353,25 @@ impl TeamSession {
     /// # Errors
     /// Fails if admission, authorization or the audit journal is unavailable.
     pub async fn review_catalog(&self) -> Result<serde_json::Value> {
+        self.bound_catalog(None).await
+    }
+
+    pub(crate) async fn bound_catalog(&self, pin: Option<Inventory>) -> Result<serde_json::Value> {
         self.team_effect(Uuid::new_v4(), "review.catalog", TeamPermissionV1::ReadObject, async {
             if !self.cell.objects.permits_review(Capability::LocalState, EffectClass::Passive) {
                 return Err(crate::engine::error::ScorchError::Config("review unavailable".into()));
             }
-            let allowed = [Inventory::CargoLock, Inventory::CycloneDx]
+            let allowed = Inventory::ALL
                 .into_iter()
-                .filter(|module| self.can_edit(*module))
+                .filter(|module| {
+                    pin.is_none_or(|required| required == *module) && self.can_edit(*module)
+                })
                 .map(Inventory::id)
                 .collect::<Vec<_>>();
             Ok(serde_json::json!({
                 "schema":SCHEMA,
                 "available":allowed,
+                "pinned_module":pin,
                 "modules":inventory::guidance()
             }))
         })

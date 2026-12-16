@@ -21,15 +21,35 @@ pub enum Inventory {
     CargoLock,
     /// Count entries in a supplied bill of materials.
     CycloneDx,
+    /// Count installation paths in a retained npm lockfile.
+    NpmLock,
+    /// Count package records in an imported SPDX JSON document.
+    Spdx,
 }
 
 impl Inventory {
+    /// Ordered list for discovery. Every member still requires a current grant.
+    pub const ALL: [Self; 4] = [Self::CargoLock, Self::CycloneDx, Self::NpmLock, Self::Spdx];
+
+    /// The criterion is also part of the persisted run binding.
+    #[must_use]
+    pub const fn objective(self) -> &'static str {
+        match self {
+            Self::CargoLock => "Count package entries in the retained Cargo.lock",
+            Self::CycloneDx => "Count top-level components in the imported bill of materials",
+            Self::NpmLock => "Count installation paths in the retained npm lockfile",
+            Self::Spdx => "Count package records in the imported SPDX document",
+        }
+    }
+
     /// Exact module identifier used in work selection.
     #[must_use]
     pub const fn id(self) -> &'static str {
         match self {
             Self::CargoLock => "cargo_lock",
             Self::CycloneDx => "cyclone_dx",
+            Self::NpmLock => "npm_lock",
+            Self::Spdx => "spdx",
         }
     }
 
@@ -37,8 +57,8 @@ impl Inventory {
     #[must_use]
     pub const fn capability(self) -> Capability {
         match self {
-            Self::CargoLock => Capability::CodeScan,
-            Self::CycloneDx => Capability::LocalState,
+            Self::CargoLock | Self::NpmLock => Capability::CodeScan,
+            Self::CycloneDx | Self::Spdx => Capability::LocalState,
         }
     }
 }
@@ -135,13 +155,7 @@ impl Review {
                 Node::Goal(ExplorationGoal {
                     id: "goal".into(),
                     // Only the narrow, machine-verifiable objective can be proven.
-                    statement: match module {
-                        Inventory::CargoLock => "Count package entries in the retained Cargo.lock",
-                        Inventory::CycloneDx => {
-                            "Count top-level components in the imported bill of materials"
-                        }
-                    }
-                    .into(),
+                    statement: module.objective().into(),
                     state: ExplorationGoalState::Open,
                     proof: vec![],
                 }),
@@ -192,10 +206,10 @@ impl Review {
                 primary_goal_id: "goal".into(),
                 completion_criteria: criterion,
                 purpose: match module {
-                    Inventory::CargoLock => {
+                    Inventory::CargoLock | Inventory::NpmLock => {
                         InvestigationPurpose::SourceReview { revision: artifact.into() }
                     }
-                    Inventory::CycloneDx => InvestigationPurpose::InventoryReview,
+                    Inventory::CycloneDx | Inventory::Spdx => InvestigationPurpose::InventoryReview,
                 },
             },
             &ledger,

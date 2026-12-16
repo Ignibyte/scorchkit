@@ -1,0 +1,56 @@
+[Unit]
+Description=Single ScorchKit inventory review
+PartOf=scorchkit-review.socket
+
+[Service]
+Type=exec
+User=scorch-review
+Group=scorch-review
+Environment=HOME=/nonexistent
+EnvironmentFile=/etc/scorchkit-review/session.env
+ExecStart=/usr/local/libexec/scorchkit --config /etc/scorchkit-review/team.toml review ${REVIEW_NAME} --managed ${REVIEW_DIGEST} --module ${REVIEW_MODULE}
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+ReadWritePaths=/var/lib/scorchkit-review/objects
+TemporaryFileSystem=/run:ro
+BindReadOnlyPaths=/run/postgresql
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX
+NoExecPaths=/
+ExecPaths=/usr/local/libexec/scorchkit /usr/lib
+TasksMax=64
+MemoryMax=512M
+CPUQuota=100%
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+PrivateNetwork=yes
+PrivateIPC=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# The object reader requires openat2 with NO_SYMLINKS. Block permission
+# changes directly and keep writable paths non-executable.
+SystemCallFilter=~chmod fchmod fchmodat fchmodat2
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+LimitNOFILE=128
+KillMode=control-group
+TimeoutStopSec=5s
+RuntimeMaxSec=10min
+Restart=no

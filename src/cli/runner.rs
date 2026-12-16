@@ -326,11 +326,20 @@ pub async fn execute(cli: Cli) -> Result<()> {
             revision,
             #[cfg(feature = "mcp")]
             managed,
+            #[cfg(feature = "mcp")]
+            module,
         } => {
             let (session, limits) = Box::pin(crate::cli::team::open_session(config)).await?;
             #[cfg(feature = "mcp")]
             if let Some(artifact) = managed {
-                return Box::pin(crate::mcp::review::serve(session, name, artifact, limits)).await;
+                return Box::pin(crate::mcp::review::serve(
+                    session,
+                    name,
+                    artifact,
+                    module.as_deref(),
+                    limits,
+                ))
+                .await;
             }
             Box::pin(crate::cli::team::show(&session, name, revision, cli.output, limits.1)).await
         }

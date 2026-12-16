@@ -10,6 +10,9 @@ use std::{error::Error, net::SocketAddr, path::Path, sync::Arc, time::Duration};
 use tokio::process::Command;
 use uuid::Uuid;
 
+#[path = "inventory.rs"]
+pub mod inventory;
+
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 const LOCK:&[u8]=b"version = 4\n[[package]]\nname='opal'\nversion='1.0.0'\n[[package]]\nname='jade'\nversion='2.0.1'\n";
 const BOM: &[u8] = br#"{"bomFormat":"CycloneDX","specVersion":"1.6","components":[]}"#;
@@ -268,6 +271,7 @@ async fn managed_client(path: &Path, id: &str) -> TestResult<Value> {
         .env("REVIEW_MARKER", &marker)
         .arg("--managed")
         .arg(id)
+        .args(["--module", "cargo_lock"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
@@ -294,6 +298,9 @@ async fn managed_client(path: &Path, id: &str) -> TestResult<Value> {
         .structured_content
         .ok_or_else(|| other_error("catalog missing"))?;
     assert_eq!(catalog["artifact"], id);
+    assert_eq!(catalog["available"], json!(["cargo_lock"]));
+    assert_eq!(catalog["pinned_module"], "cargo_lock");
+    assert_eq!(catalog["examples"][1]["action"]["module"], "cargo_lock");
     #[cfg(unix)]
     assert_eq!(catalog["modules"]["tools"][0]["installed"], true);
     assert_eq!(catalog["modules"]["tools"][1]["installed"], false);

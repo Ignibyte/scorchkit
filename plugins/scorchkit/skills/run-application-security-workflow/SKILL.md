@@ -18,10 +18,20 @@ and `review_step`, use only this review loop for the session.
 2. Use `review_step` with the catalog's `show` example to resume by name. For a new
    review, confirm that the requested objective fits the package-count criterion and
    that the authorized input matches the selected module. Open only that review.
-3. Use `cargo_lock` for a retained Cargo.lock and `cyclone_dx` for a supplied CycloneDX
-   JSON inventory. Syft and Trivy entries describe import compatibility. They do not
-   authorize process execution. Explain missing or incompatible inputs to the operator.
-   Do not install programs or use another interface to perform a missing step.
+3. Check `pinned_module` and `available` before opening. A reader may only be able
+   to show a record. Match the counting rule to the evidence and state it in the report.
+
+   | Module | How to read the count |
+   |---|---|
+   | `cargo_lock` | Package rows in one retained Cargo.lock. Different versions count separately. |
+   | `npm_lock` | Installation paths in package-lock.json v2 or v3, including links. Exclude root and workspace definitions. Keep browser and application locks separate. |
+   | `cyclone_dx` | Top-level components in a supplied CycloneDX JSON bill of materials. |
+   | `spdx` | Package records with distinct IDs in a supplied SPDX 2.2 or 2.3 JSON document. |
+
+   For Syft or Trivy, use an existing export compatible with the catalog. Check
+   the declared format and version. Installation is a local hint. Attribute the
+   inventory to the supplied file. Never claim a tool ran, install a program or
+   use another interface to perform a missing step.
 4. Send one action per request using the exact name, run ID and parent revision.
    Follow `eligible`, select the bound module and collect only the recorded revision.
    A conflicting edit requires a new read. Retry a lost reply with the identical action

@@ -1,7 +1,7 @@
 # Review a retained inventory
 
-A managed review answers one narrow question about an immutable input. It counts package
-entries in a Cargo.lock or top-level components in a supplied CycloneDX JSON document.
+A managed review answers one narrow question about an immutable input. It counts
+Cargo or npm lockfile entries, or records from a supplied CycloneDX or SPDX inventory.
 The result includes the exact input digest, completion criterion, decisions, denials,
 citations and gaps. An inventory count alone makes no claim about product security.
 
@@ -15,7 +15,7 @@ temporary databases and private object directories and cleans them up after the 
 limactl shell --workdir=/ scorchkit -- scorchkit-build \
   env 'DATABASE_URL=postgresql:///scorchkit_test?host=/var/run/postgresql' \
   cargo test --locked --all-features --test team_service \
-  managed_investigation_reopens_and_checks_inputs_across_transports
+  managed_investigation
 ```
 
 The [sample timeline](../../tests/fixtures/console/review.html) is a self-contained
@@ -29,7 +29,7 @@ identifiers before comparing the generated page with this fixture.
    the service behind its trusted same-host TLS proxy. Use an operator binding for
    edits and a reader for viewing. Keep credentials in the service environment.
 2. Grant `local-state` with `passive` for retrieval and `active-safe` for changes on
-   the exact canonical object root. A Cargo.lock inventory also requires `code-scan`
+   the exact canonical object root. A Cargo or npm inventory also requires `code-scan`
    with `passive` there. The review cannot visit paths supplied by a client.
 3. Retain the prepared input through the authenticated team object service. Use
    `PUT /v1/team/objects/report` with `application/octet-stream` and keep the returned
@@ -47,8 +47,13 @@ Launch this as a dedicated stdio MCP server, with the name and input digest sele
 by the trusted host. The example uses the shell variable `INPUT_ID` for the public digest.
 
 ```sh
-scorchkit --config team.toml review release-inventory --managed "$INPUT_ID"
+scorchkit --config team.toml review release-inventory --managed "$INPUT_ID" --module cargo_lock
 ```
+
+The optional `--module` flag pins one module on open and resume. Use it with the
+[isolated Linux client](isolated-review.md), which requires a single pinned module
+and also separates the client from the broker at the operating system boundary.
+Without a pin, the first accepted open selects the permanent module for the name.
 
 The managed router exposes only `review_catalog` and `review_step`. It never starts an
 external program. Give the client access only to this stream. Keep the database, key
@@ -64,7 +69,15 @@ It does not invoke version commands or trust instructions embedded in an artifac
 | Module | Input | Result |
 |---|---|---|
 | `cargo_lock` | Retained lockfile with version 1–4 and nonempty package entries | A count of the observed entries, including different versions of the same package |
-| `cyclone_dx` | Supplied CycloneDX JSON 1.3–1.7 with a components array | A top-level count, including an explicit empty list. Syft and Trivy are import hints only. |
+| `npm_lock` | Retained package-lock.json v2 or v3 with a packages map and root record | A count of node_modules installation paths including nested, scoped and linked entries. Excludes the root and workspace definitions. |
+| `cyclone_dx` | Supplied CycloneDX JSON 1.3–1.7 with a components array | A top-level count, including an explicit empty list. |
+| `spdx` | Supplied SPDX JSON 2.2 or 2.3 with the document ID and packages array | A count of package rows with distinct package IDs. An explicit empty list counts as zero. |
+
+Paths and links in inventories are data. The readers never follow them. Keep
+counts from different files separate. Repeated package versions in different
+locations can contribute more than once. Syft and Trivy are import hints for
+existing JSON exports. These readers check fields needed for the count and
+do not perform full schema validation or infer that a tool ran.
 
 Send each document as the `request_json` string in `review_step`. The same documents are
 accepted as JSON by the authenticated `POST /v1/team/reviews` endpoint.
@@ -73,7 +86,7 @@ accepted as JSON by the authenticated `POST /v1/team/reviews` endpoint.
 {"name":"release-inventory","action":{"kind":"show"}}
 ```
 
-Use the catalog's `open` example for a new name. Set `objective` to the human question,
+Check `available` and `pinned_module`. Use the catalog's matching `open` example for a new name. Set `objective` to the human question,
 `artifact` to the input ID, and `module` to one exact supported identifier. The human
 question is context. The ledger can prove only the declared inventory criterion.
 Supply the returned `review.run.task.run_id` as `run_id` and the current `revision`

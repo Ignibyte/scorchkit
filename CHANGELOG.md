@@ -5,6 +5,11 @@ All notable changes to ScorchKit will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **[Isolated local inventory](docs/guide/isolated-review.md) (TICKET-038)** —
+  Count npm installation paths and imported SPDX package records. Pin the
+  module, review name and digest. Run a static client over a private systemd
+  socket, then reopen the result as a reader. Existing review bindings and
+  stored events need no migration.
 - **[Managed inventory review](docs/guide/managed-review.md) (TICKET-037)** —
   Open a named review, count retained package entries, cite the result and
   resume after restart. Use the dedicated MCP session or authenticated team

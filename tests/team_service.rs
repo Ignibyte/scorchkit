@@ -270,7 +270,7 @@ fn fixture_bindings() -> Vec<TeamPrincipalBindingConfig> {
 }
 
 async fn exercise_two_cells(
-    managed_review: bool,
+    scenario: Scenario,
     base_url: &str,
     names: &[String],
     roots: &[tempfile::TempDir],
@@ -325,8 +325,14 @@ async fn exercise_two_cells(
     ];
     let bind = reserve_loopback_address()?;
     let config = team_config(bind, cells, fixture_bindings());
-    if managed_review {
-        return Box::pin(managed::exercise(&config, bind, &alpha_url, &beta_url)).await;
+    match scenario {
+        Scenario::Review => {
+            return Box::pin(managed::exercise(&config, bind, &alpha_url, &beta_url)).await
+        }
+        Scenario::Inventory => {
+            return Box::pin(managed::inventory::exercise(Arc::unwrap_or_clone(config), bind)).await
+        }
+        Scenario::Cells => {}
     }
     Box::pin(review_archive::check(
         &config,
@@ -1240,16 +1246,28 @@ async fn assert_audit_projection_integrity(
 
 #[tokio::test]
 async fn two_real_cells_isolate_identity_rbac_objects_and_audit() -> Result<(), Box<dyn Error>> {
-    Box::pin(run_cells(false)).await
+    Box::pin(run_cells(Scenario::Cells)).await
 }
 
 #[tokio::test]
 async fn managed_investigation_reopens_and_checks_inputs_across_transports(
 ) -> Result<(), Box<dyn Error>> {
-    Box::pin(run_cells(true)).await
+    Box::pin(run_cells(Scenario::Review)).await
 }
 
-async fn run_cells(managed_review: bool) -> Result<(), Box<dyn Error>> {
+#[tokio::test]
+async fn managed_investigation_checks_inventory_formats_and_pins() -> Result<(), Box<dyn Error>> {
+    Box::pin(run_cells(Scenario::Inventory)).await
+}
+
+#[derive(Clone, Copy)]
+enum Scenario {
+    Cells,
+    Review,
+    Inventory,
+}
+
+async fn run_cells(scenario: Scenario) -> Result<(), Box<dyn Error>> {
     static ENVIRONMENT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _environment = ENVIRONMENT.lock().await;
     let _ = tracing_subscriber::fmt()
@@ -1277,7 +1295,7 @@ async fn run_cells(managed_review: bool) -> Result<(), Box<dyn Error>> {
             attempted.push(name.clone());
             create_database(&admin, name, &suffix).await?;
         }
-        Box::pin(exercise_two_cells(managed_review, &database_url, &names, &roots)).await
+        Box::pin(exercise_two_cells(scenario, &database_url, &names, &roots)).await
     })
     .await;
     let cleanup = cleanup_databases(&admin, &attempted, &suffix).await;

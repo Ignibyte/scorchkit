@@ -243,10 +243,12 @@ same agent-neutral engine and is not installed into a personal marketplace by th
 ### Managed inventory review
 
 The [local beta guide](docs/guide/managed-review.md) walks through a named review
-of a retained Cargo.lock or CycloneDX inventory. The dedicated `review --managed`
+of a Cargo or npm lockfile or supplied CycloneDX or SPDX JSON. The dedicated `review --managed`
 stdio session offers `review_catalog` and `review_step`. Inspect the
 [sample timeline](tests/fixtures/console/review.html) to see decisions, evidence,
 an out-of-order request and the final count. Installation hints permit no tool launch.
+Use the [isolated Linux deployment](docs/guide/isolated-review.md) to pin one
+module and run the reference client without a shell, network or storage access.
 
 ### General MCP tools
 

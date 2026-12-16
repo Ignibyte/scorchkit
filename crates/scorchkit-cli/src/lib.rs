@@ -337,6 +337,10 @@ pub enum Commands {
         #[cfg(feature = "mcp")]
         #[arg(long, conflicts_with_all = ["revision","output"])]
         managed: Option<String>,
+        /// Restrict managed requests to one exact inventory module ID.
+        #[cfg(feature = "mcp")]
+        #[arg(long, requires = "managed")]
+        module: Option<String>,
     },
 
     /// Run a unified assessment: DAST + SAST + Infra + Cloud combined.

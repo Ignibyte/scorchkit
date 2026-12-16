@@ -98,6 +98,23 @@ The backend does not terminate TLS and does not implement OAuth/OIDC, passwords,
 row-shared tenancy, client-selected projects, cross-cell administration, or cloud object-store
 credentials. A browser must not own the service bearer.
 
+## Isolated inventory client
+
+The [Linux profile](../guide/isolated-review.md) passes one bidirectional Unix
+stream to the managed MCP server and a single-task client. Systemd opens the
+stream before isolating the dynamic client identity. Only the broker loads
+the team profile. Its supervised launch binds the application name, digest
+and module. The service compares the pin to the actual opening event, including
+when resuming. A pinned catalog narrows discovery to currently authorized work.
+
+Passive Cargo and npm readers operate on a retained source revision. CycloneDX
+and SPDX readers count supplied records. Each citation covers the module, input
+digest and observed count. Distinct paths may name the same package, and two
+inputs may describe overlapping sets. The workflow never follows a path,
+fetches a registry entry or executes a declared tool. Bounds and grant checks
+remain in the shared service. No browser or HTTP proxy participates in this
+stream. The cell lease still excludes simultaneous team API use.
+
 ## Backup and recovery
 
 Recovery manifests use `scorchkit.team.recovery.v1` and bind the cell, organization, project,

@@ -1,0 +1,13 @@
+[Unit]
+Description=Private ScorchKit review stream
+
+[Socket]
+ListenStream=/run/scorchkit-review/mcp.sock
+Accept=yes
+SocketUser=root
+SocketGroup=root
+SocketMode=0600
+DirectoryMode=0700
+MaxConnections=1
+Backlog=1
+RemoveOnStop=yes

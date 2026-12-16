@@ -1,6 +1,6 @@
 # ScorchKit roadmap
 
-**Local inventory beta** · Reviewed 2026-12-15 · SK-057 baseline complete
+**Local inventory beta** · Reviewed 2026-12-16 · SK-057 baseline complete
 
 Started 2026-08-14. ScorchKit remains agent-neutral with Codex as the preferred host.
 
@@ -8,8 +8,8 @@ Started 2026-08-14. ScorchKit remains agent-neutral with Codex as the preferred 
 
 Start with the [operator guide](../guide/managed-review.md) or open the
 [sample timeline](../../tests/fixtures/console/review.html). The local beta
-answers a single, verifiable question about a retained inventory. It reads a
-Cargo.lock or an imported CycloneDX document. A count only describes that input.
+answers a single, verifiable question about a retained inventory. It reads
+Cargo and npm lockfiles or supplied CycloneDX and SPDX JSON documents. A count only describes that input.
 
 | What the reviewer can do | Delivered behavior |
 |---|---|
@@ -26,20 +26,25 @@ together for the local inventory beta. Its [validation record](pipeline/complete
 covers synthetic evidence, two isolated projects, restart and a managed client.
 The [ARTEX comparison](../architecture/artex-clean-room-port.md) documents the design background.
 
+[038](tickets/closed/TICKET-038-isolated-inventory.md) completed the first
+approved local product trial and expanded the catalog. An independent reader
+confirmed the three saved decisions. The isolated reference client reproduced
+all three counts with identical citations. See the
+[trial and deployment record](pipeline/completed/isolated-inventory.notes.md).
+
 ### Remaining investigation tickets
 
-1. **First product trial.** With the owner's approval, choose one prepared inventory,
-   one question and a retention deadline. Compare the count to an independent
-   expectation and ask a second reviewer to reopen the saved decision. The local
-   demonstration used only synthetic data.
-2. **Additional modules.** For each approved format, define its input, source
-   attribution, limits and verifiable result. Extend the catalog, workflow skill and
-   replay checks together. The broader [workflow proposal](intake/INTAKE-investigation-workflow.md)
-   includes host isolation and external execution beyond this beta.
-3. **Deployment boundary.** The managed stream constrains its own tools. The host
-   must also isolate access to independent shells, credentials and storage. Keep
-   public hosting deferred. The current [team service](../architecture/team-service.md)
-   uses PostgreSQL and one exclusive lease per cell.
+The local inventory sequence is complete. The next deployment decision is which
+host will run the [isolated Linux profile](../guide/isolated-review.md). Check
+the boundary on that host with a disposable cell before using real records.
+The profile confines one static client to a private stream and one pinned
+module. Separate shells, existing agent hosts and other operating systems
+retain their own access controls.
+
+Additional formats should have their own counting rule, provenance, grant
+and replay checks. External tool execution and public hosting remain outside
+this inventory beta. The [team service](../architecture/team-service.md)
+continues to require PostgreSQL and one exclusive lease per cell.
 
 ## Product boundary
 

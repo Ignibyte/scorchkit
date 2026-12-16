@@ -161,6 +161,12 @@ The executable gate and its exact-worktree receipt remain the delivery evidence.
   binds, OAuth/OIDC/password/session ownership, browser-held bearers, row-shared tenants,
   cross-cell superadministration, cloud object credentials, and in-place restore are unsupported.
   See [team-service architecture](docs/architecture/team-service.md).
+- The dedicated managed review transport can restrict a session to a single
+  module, name and retained artifact. Its catalog cannot launch a tool. The
+  [Linux deployment profile](docs/guide/isolated-review.md) separately isolates
+  one static client from the broker's environment, storage and credentials.
+  Direct stdio use does not restrict unrelated host processes. A package count
+  cannot establish product security, completeness or a deployment inventory.
 - Durable CLI and MCP job hosts may deliver configured webhooks through PostgreSQL. Queue records
   contain a destination identity, redacted event payload, and engagement snapshot, never the
   destination URL or authorization value. Each direct and redirected request uses the shared

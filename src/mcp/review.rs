@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::engine::error::ScorchError;
+use crate::review::Inventory;
 use crate::team::{ReviewRequest, TeamSession};
 
 #[derive(Clone)]
@@ -14,6 +15,7 @@ struct Managed {
     session: TeamSession,
     name: String,
     artifact: String,
+    pin: Option<Inventory>,
     limits: (usize, usize),
 }
 
@@ -38,18 +40,27 @@ impl Managed {
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn review_catalog(&self) -> CallToolResult {
-        match self.session.review_catalog().await {
+        match self.session.bound_catalog(self.pin).await {
             Ok(mut catalog) => {
                 catalog["name"] = json!(self.name);
                 catalog["artifact"] = json!(self.artifact);
-                catalog["examples"] = json!([
-                    {"name":self.name,"action":{"kind":"show"}},
-                    {"name":self.name,"action":{"kind":"open","artifact":self.artifact,"module":"cargo_lock","objective":"Count declared packages"}},
-                    {"kind":"select","module":"cargo_lock"},
-                    {"kind":"collect","revision":self.artifact},
-                    {"kind":"evaluate","citation":"copy review.citation","assessment":"Describe only the retained inventory"},
-                    {"kind":"close","outcome":"achieved","reason":"Inventory counted and evaluated"}
-                ]);
+                let mut examples = vec![json!({"name":self.name,"action":{"kind":"show"}})];
+                if let Some(modules) = catalog["available"].as_array() {
+                    for module in modules.iter().filter_map(Value::as_str) {
+                        examples.push(json!({"name":self.name,"action":{"kind":"open",
+                            "artifact":self.artifact,"module":module,
+                            "objective":catalog["modules"][module]["criterion"]}}));
+                        examples.push(json!({"kind":"select","module":module}));
+                    }
+                    if !modules.is_empty() {
+                        examples.extend([
+                            json!({"kind":"collect","revision":self.artifact}),
+                            json!({"kind":"evaluate","citation":"copy review.citation","assessment":"Describe only the retained inventory"}),
+                            json!({"kind":"close","outcome":"achieved","reason":"Inventory counted and evaluated"})
+                        ]);
+                    }
+                }
+                catalog["examples"] = Value::Array(examples);
                 self.response(catalog)
             }
             Err(error) => failure(&error.message),
@@ -71,7 +82,11 @@ impl Managed {
         if request.name != self.name {
             return failure("name outside managed session");
         }
-        match self.session.bound_review(Uuid::new_v4(), request, Some(&self.artifact)).await {
+        match self
+            .session
+            .bound_review(Uuid::new_v4(), request, Some((&self.artifact, self.pin)))
+            .await
+        {
             Ok(response) => serde_json::to_value(response)
                 .map_or_else(|_| failure("could not encode review"), |value| self.response(value)),
             Err(error) => CallToolResult::structured_error(json!(error)),
@@ -93,6 +108,7 @@ pub async fn serve(
     session: TeamSession,
     name: String,
     artifact: String,
+    module: Option<&str>,
     limits: (usize, usize),
 ) -> crate::engine::error::Result<()> {
     if name.is_empty()
@@ -106,8 +122,22 @@ pub async fn serve(
     {
         return Err(ScorchError::Config("invalid review name or digest".into()));
     }
-    let managed = Managed { session, name, artifact, limits };
-    let service = Box::pin(managed.serve(rmcp::transport::io::stdio()))
+    let pin = module
+        .map(|id| {
+            Inventory::ALL
+                .into_iter()
+                .find(|m| m.id() == id)
+                .ok_or_else(|| ScorchError::Config("unknown review module".into()))
+        })
+        .transpose()?;
+    let managed = Managed { session, name, artifact, pin, limits };
+    // Bound the entire JSON-RPC envelope before deserialization. The nested edit
+    // has its own smaller cap even when a client escapes every character.
+    let (input, output) = rmcp::transport::io::stdio();
+    let transport =
+        rmcp::transport::async_rw::AsyncRwTransport::<rmcp::RoleServer, _, _>::new(input, output)
+            .with_max_line_length(limits.0.min(64 * 1024));
+    let service = Box::pin(managed.serve(transport))
         .await
         .map_err(|_| ScorchError::Config("review MCP initialization failed".into()))?;
     service.waiting().await.map_err(|_| ScorchError::Config("review MCP session failed".into()))?;

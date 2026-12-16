@@ -36,8 +36,12 @@ struct Component {
     kind: String,
 }
 
+mod formats;
+
 pub(super) fn observe(module: Inventory, bytes: &[u8]) -> Option<Count> {
     let (packages, origin) = match module {
+        Inventory::NpmLock => (formats::npm(bytes)?, "observed_npm_lockfile"),
+        Inventory::Spdx => (formats::spdx(bytes)?, "imported_spdx"),
         Inventory::CargoLock => {
             let lock: Lock = toml::from_str(std::str::from_utf8(bytes).ok()?).ok()?;
             if !(1..=4).contains(&lock.version)
@@ -77,13 +81,25 @@ pub(super) fn guidance() -> serde_json::Value {
         |(name, purpose)| {
             serde_json::json!({"tool":name,"purpose":purpose,
             "installed":crate::runner::subprocess::is_tool_available(name),
-            "mode":"import_only","format":"CycloneDX JSON","can_execute":false})
+            "mode":"import_only","format":"CycloneDX JSON","can_execute":false,
+            "imports":["cyclone_dx","spdx"],"guidance":"Use a prepared JSON bill of materials. Match the declared format and version. Do not infer installation or execution from the file."})
         },
     );
-    serde_json::json!({
-        "cargo_lock":{"format":"Cargo.lock versions 1–4","origin":"host reads package entries","capability":"code-scan","effect":"passive"},
-        "cyclone_dx":{"format":"CycloneDX JSON 1.3–1.7","origin":"imported top-level components","capability":"local-state","effect":"passive"},
+    let mut catalog = serde_json::json!({
         "tools":tools,
-        "limits":"Use select then collect against the exact retained digest. Installation is a hint only. A count does not establish security or completeness."
-    })
+        "limits":"Select then collect against the retained digest. A count does not establish security or completeness."
+    });
+    for module in Inventory::ALL {
+        let (format, origin) = match module {
+            Inventory::CargoLock => ("Cargo.lock versions 1–4", "host reads package entries"),
+            Inventory::CycloneDx => ("CycloneDX JSON 1.3–1.7", "imported top-level components"),
+            Inventory::NpmLock => ("package-lock.json versions 2–3", "host counts node_modules paths including links, excluding root and workspace definitions"),
+            Inventory::Spdx => ("SPDX JSON 2.2–2.3", "imported packages with distinct SPDX identifiers"),
+        };
+        catalog[module.id()] = serde_json::json!({
+            "format":format,"origin":origin,"criterion":module.objective(),
+            "capability":module.capability(),"effect":"passive"
+        });
+    }
+    catalog
 }

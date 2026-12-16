@@ -1,0 +1,55 @@
+[Unit]
+Description=Confined ScorchKit review client
+Requires=scorchkit-review.socket
+After=scorchkit-review.socket
+PartOf=scorchkit-review.socket
+
+[Service]
+Type=exec
+# The manager opens the private socket before dropping privileges. The client
+# receives one bidirectional stream and never sees the socket path or a token.
+StandardInput=file:/run/scorchkit-review/mcp.sock
+StandardOutput=file:/run/scorchkit-review/mcp.sock
+StandardError=null
+DynamicUser=yes
+RootDirectory=/var/lib/scorchkit-client
+MountAPIVFS=no
+WorkingDirectory=/
+ExecStart=/client
+NoExecPaths=/
+ExecPaths=/client
+ReadOnlyPaths=+/run
+InaccessiblePaths=+/proc +/sys +/dev +/tmp +/var
+RestrictAddressFamilies=none
+TasksMax=1
+MemoryMax=128M
+CPUQuota=50%
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+PrivateNetwork=yes
+PrivateIPC=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+LimitNOFILE=128
+KillMode=control-group
+TimeoutStopSec=5s
+RuntimeMaxSec=10min
+Restart=no
+SystemCallFilter=~@file-system @network-io @ipc @mount @privileged @resources @debug clone clone3 fork vfork

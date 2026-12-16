@@ -19,10 +19,12 @@ impl Event {
             Some(Action::Collect { revision }) => self.observed.as_ref().map_or_else(
                 || format!("No usable inventory for revision {revision}"),
                 |count| {
-                    let origin = if count.origin == "imported_bom" {
-                        "Imported component list"
-                    } else {
-                        "Observed in the retained lockfile"
+                    let origin = match count.origin.as_str() {
+                        "imported_bom" => "Imported component list",
+                        "imported_spdx" => "Imported SPDX package list",
+                        "observed_npm_lockfile" => "Observed npm installation paths",
+                        "observed_lockfile" => "Observed in the retained lockfile",
+                        _ => "Inventory",
                     };
                     format!("{origin} · {} entries · Citation {}", count.packages, count.citation)
                 },
