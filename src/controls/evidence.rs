@@ -48,11 +48,18 @@ struct ResultRow {
 struct Claim {
     control: Control,
     plan_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "producer_id")]
+    producer_id: Option<String>,
     evidence: String,
     build: Option<String>,
     inventory: Option<String>,
     summary: Outcome,
     cases: Vec<ResultRow>,
+}
+
+// Legacy signatures cover no producer field. A present field must be a real string.
+fn producer_id<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -72,6 +79,10 @@ pub(super) struct Assessment {
 }
 
 impl Assessment {
+    pub(super) fn producer(&self) -> Option<(&str, Control)> {
+        Some((self.claim.producer_id.as_deref()?, self.claim.control))
+    }
+
     pub(super) fn passed(&self) -> bool {
         self.decision == "verified_pass"
     }
@@ -179,6 +190,11 @@ pub(super) fn evaluate(
     let mut states: BTreeMap<Control, BTreeSet<&str>> = BTreeMap::new();
     for Check { claim, signature } in checks {
         let rule = plan.controls.get(&claim.control).ok_or("undeclared control")?;
+        match &claim.producer_id {
+            Some(id) if plan.approved_producers.contains_key(id) => {}
+            None if plan.approved_producers.is_empty() => {}
+            _ => return Err("check does not identify an approved producer"),
+        }
         let missing = claim.missing()?;
         let id = digest(&("scorchkit.control-check/v1", &claim))?;
         let verified_issuer = authentic(key.as_ref(), signature.as_deref(), &id);

@@ -87,8 +87,10 @@ repair was made, a focused selector is unsupported, or a previous broad scan exi
 ## MCP and plugin contract
 
 The [coordinator skill](../../plugins/scorchkit/skills/run-application-security-workflow/SKILL.md)
-references `application_context` and `plan_appsec_workflow`. Neither appears
-in current discovery. Report the unavailable step and stop. Never substitute
+uses current project records, catalogs and saved evidence. The planning
+operations `application_context` and `plan_appsec_workflow` are retired.
+[Host preflight](host-readiness.md) checks the proposed operation and its
+transport. Report an unavailable step and stop. Never substitute
 a terminal command, a different scope or an uncited model conclusion.
 
 Use [saved-run review](mcp.md#tools) to verify supplied records or a dedicated

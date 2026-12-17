@@ -1,7 +1,7 @@
 {
   "name": "scorchkit",
-  "version": "0.2.0",
-  "description": "Operate authorized ScorchKit application-security engagements through local MCP and Codex-first workflows.",
+  "version": "0.3.0",
+  "description": "Inspect local ScorchKit projects, existing work and evidence through reviewed MCP operations.",
   "author": {
     "name": "Ignibyte",
     "url": "https://github.com/Ignibyte"
@@ -20,8 +20,8 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "ScorchKit",
-    "shortDescription": "Codex-first application security workflows",
-    "longDescription": "ScorchKit gives Codex focused workflows for preparing, planning, running, reporting, and verifying authorized application-security assessments through a local policy-gated MCP server, plus tiered commit, pull-request, staging, release, deep, and remediation coordination.",
+    "shortDescription": "Review ScorchKit projects, progress and evidence",
+    "longDescription": "Prepare authorized local records, review coverage requirements, inspect existing jobs and compare saved evidence. Unavailable planning, launch and resume requests stop at the current catalog boundary.",
     "developerName": "Ignibyte",
     "category": "Security",
     "capabilities": [
@@ -31,9 +31,9 @@
     ],
     "websiteURL": "https://github.com/Ignibyte/scorch_kit",
     "defaultPrompt": [
-      "Prepare an authorized ScorchKit engagement.",
-      "Plan and run an authorized ScorchKit scan.",
-      "Run a change-aware application-security workflow."
+      "Inspect my existing ScorchKit project.",
+      "Summarize the progress of my current ScorchKit job.",
+      "Compare a saved finding with its follow-up evidence."
     ]
   }
 }

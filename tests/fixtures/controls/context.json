@@ -1,0 +1,130 @@
+{
+  "schema": "scorchkit.controls/v1",
+  "fixture": true,
+  "project": "sample/checkout",
+  "policy_version": 1,
+  "engagement_id": "3ec89cb5-2ce2-46fe-a558-ab6ea48d288c",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "purpose": "release_review",
+  "controls": [
+    {
+      "id": "TENANT"
+    },
+    {
+      "id": "SESSION"
+    },
+    {
+      "id": "AUDIT"
+    },
+    {
+      "id": "BUILD"
+    }
+  ],
+  "counts": [
+    {
+      "artifact": "1111111111111111111111111111111111111111111111111111111111111111",
+      "label": "Cargo.lock",
+      "packages": 12,
+      "citation": "5e9be958f5979ab35ec994bc3ac8de24668d14aa2549b6e276fe588fbfaab6c9"
+    },
+    {
+      "artifact": "2222222222222222222222222222222222222222222222222222222222222222",
+      "label": "package-lock.json",
+      "packages": 7,
+      "citation": "35a33006ca7a1c72e13e9eeb7e07473a2ee92e894820f3ad782271bef5814c5c"
+    },
+    {
+      "artifact": "3333333333333333333333333333333333333333333333333333333333333333",
+      "label": "tests/browser/package-lock.json",
+      "packages": 2,
+      "citation": "30a594c569a01a654b346ab594ac6b4d6cfdbc1445c79af8bc5d2fb9ece001b6"
+    }
+  ],
+  "artifacts": [
+    {
+      "kind": "cargo_lock",
+      "name": "Cargo.lock",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "npm_lock",
+      "name": "package-lock.json",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "kind": "npm_lock",
+      "name": "package-lock.json",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+    }
+  ],
+  "remediation": {
+    "review": {
+      "schema": "scorchkit.daybreak/v1",
+      "engagement_id": "3ec89cb5-2ce2-46fe-a558-ab6ea48d288c",
+      "repository": "sample/checkout",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fixture": true,
+      "total": 1,
+      "offset": 0,
+      "results_pending": false,
+      "next_cursor": null,
+      "items": [
+        {
+          "id": "commit:demo-one",
+          "repository": "sample/checkout",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "source": "commit_scan",
+          "criticality": "high",
+          "status": "closed",
+          "evidence_sha256": "e9d710123d6e04ef13dd5c68fb5debe7b5976422a726984ec658dcb3cd2211c7"
+        }
+      ],
+      "events": []
+    },
+    "decisions": []
+  },
+  "advisory_context": {
+    "as_of": "2026-12-12T00:00:00Z",
+    "matches": [
+      {
+        "case_id": "014ad821565d72c4600f855c5b5a9effd36d08e0c5ba3e16ad434242bbb6b147",
+        "artifact": "1111111111111111111111111111111111111111111111111111111111111111",
+        "package_sha256": "aa38c715a8f4b6f6a3e37334ebd7b7f0757c8eb6ce7aa29dacf68055669dde14",
+        "advisory_sha256": "17ef487484d1f9f7c1a067fcc51853039a7a8f302fa66140208273d7aa41d793"
+      }
+    ],
+    "snapshots": [
+      {
+        "source": "example-catalog",
+        "published_at": "2026-12-10T00:00:00Z",
+        "valid_until": "2026-12-16T00:00:00Z",
+        "entries": [
+          {
+            "advisory_sha256": "17ef487484d1f9f7c1a067fcc51853039a7a8f302fa66140208273d7aa41d793",
+            "listed": false
+          }
+        ]
+      },
+      {
+        "source": "example-catalog",
+        "published_at": "2026-12-11T00:00:00Z",
+        "valid_until": "2026-12-16T00:00:00Z",
+        "entries": [
+          {
+            "advisory_sha256": "17ef487484d1f9f7c1a067fcc51853039a7a8f302fa66140208273d7aa41d793",
+            "listed": true
+          }
+        ]
+      }
+    ]
+  },
+  "retention": {
+    "total": 3,
+    "complete": false,
+    "artifacts": [
+      "1111111111111111111111111111111111111111111111111111111111111111",
+      "2222222222222222222222222222222222222222222222222222222222222222"
+    ],
+    "other_active_reviews": 0
+  }
+}

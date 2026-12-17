@@ -38,7 +38,11 @@ async fn main() {
     #[cfg(not(feature = "team"))]
     let review_output = false;
     #[cfg(feature = "mcp")]
-    let stdio = matches!(cli.command, scorchkit::cli::args::Commands::Serve { remote: false });
+    let stdio = matches!(
+        cli.command,
+        scorchkit::cli::args::Commands::Serve { remote: false }
+            | scorchkit::cli::args::Commands::ReviewHost { .. }
+    );
     #[cfg(not(feature = "mcp"))]
     let stdio = false;
     if stdio

@@ -12,7 +12,8 @@ const SAMPLE: &str = include_str!("../fixtures/reviews/daybreak.json");
 const REV: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const FIX: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
-fn invoke(input: &str, extra: &[&str], success: bool) -> TestResult<String> {
+/// Use the same saved-review CLI for the original bytes in remediation scenarios.
+pub fn invoke(input: &str, extra: &[&str], success: bool) -> TestResult<String> {
     let mut cmd = Command::cargo_bin("scorchkit")?;
     let output = cmd
         .env_clear()
@@ -117,6 +118,11 @@ fn saved_findings_are_external_and_replayable() -> TestResult {
     let failed = load(&doc)?;
     assert_eq!(failed["cases"][&id]["state"], "check_failed");
     assert_eq!(failed["checks_passed"], 0);
+    let summary = &failed["reconciliation"];
+    assert_eq!(summary["failed_checks"], 1);
+    assert_eq!(summary["cases_needing_action"], 2);
+    assert_eq!(summary["by_case"][&id], json!({"expected":1,"received":1,"accepted":0}));
+    assert_eq!(summary["current_check_claims"], json!({"expected":2,"received":1,"accepted":0}));
     assert!(invoke(&doc.to_string(), &args, false)?.contains("digest mismatch"));
     let text = invoke(&doc.to_string(), &["--fixture", "--output", "terminal"], true)?;
     assert!(text.contains("SYNTHETIC FIXTURE") && text.contains("check failed"));
@@ -125,6 +131,8 @@ fn saved_findings_are_external_and_replayable() -> TestResult {
     doc["events"][5]["decision"]["revision"] = json!("c".repeat(40));
     let again = load(&doc)?;
     assert!(again["cases"][&id]["verification"].is_null());
+    assert_eq!(again["reconciliation"]["by_case"][&id]["received"], 0);
+    assert_eq!(again["reconciliation"]["failed_checks"], 0);
     assert_eq!(again["events"].as_array().unwrap().len(), 6);
     Ok(())
 }
@@ -197,6 +205,12 @@ fn empty_and_incomplete_saved_exports_remain_distinct() -> TestResult {
     let json: Value = serde_json::from_str(&invoke(&empty.to_string(), &[], true)?).unwrap();
     assert_eq!(json["ledger"]["coverage"]["state"], "incomplete");
     assert_eq!(json["checks_passed"], 0);
+    assert_eq!(json["reconciliation"]["independent_unexamined"], 1);
+    assert_eq!(
+        json["reconciliation"]["source_records"],
+        json!({"expected":0,"received":0,"accepted":0})
+    );
+    assert_eq!(json["reconciliation"]["by_case"], json!({}));
     empty["results_pending"] = Value::Null;
     let pending = invoke(&empty.to_string(), &["--output", "terminal"], true)?;
     assert!(pending.contains("Processing status"));
@@ -220,6 +234,24 @@ fn documented_review_replays_with_one_open_case() -> TestResult {
         true,
     )?)?;
     assert_eq!(report["checks_passed"], 1);
+    let summary = &report["reconciliation"];
+    assert_eq!(summary["decisions_replayed"], 5);
+    assert_eq!(summary["cases_needing_action"], 1);
+    assert_eq!(summary["context_requests"], 1);
+    assert_eq!(summary["independent_unexamined"], 3);
+    assert_eq!(summary["source_records"], json!({"expected":2,"received":2,"accepted":2}));
+    assert_eq!(summary["current_check_claims"], json!({"expected":2,"received":1,"accepted":1}));
+    for (id, case) in report["cases"].as_object().ok_or("cases")? {
+        let claim = usize::from(case["state"] == "check_passed");
+        assert_eq!(summary["by_case"][id], json!({"expected":1,"received":claim,"accepted":claim}));
+    }
+    let text = invoke(fixture, &["--fixture", "--output", "terminal"], true)?;
+    assert!(text.contains("2 expected · 2 received · 2 accepted · distinct evidence digests 2"));
+    assert!(
+        text.contains("decisions 5 · cases needing action 1 (awaiting context 1, failed checks 0)")
+    );
+    assert!(text.contains("Current check claims · 2 expected · 1 received · reported passes 1"));
+    assert!(text.contains("unexamined requirements 3"));
     assert!(report["cases"]
         .as_object()
         .ok_or("cases")?
@@ -233,5 +265,20 @@ fn documented_review_replays_with_one_open_case() -> TestResult {
     let mut excess: Value = serde_json::from_str(fixture)?;
     excess["events"] = Value::Array(vec![excess["events"][0].clone(); 513]);
     assert!(refuse(&excess)?.contains("entry limit"));
+    Ok(())
+}
+
+#[test]
+fn two_saved_cases_can_share_one_observation_without_supplying_proof() -> TestResult {
+    let mut input: Value = serde_json::from_str(SAMPLE)?;
+    input["items"][1]["evidence_sha256"] = input["items"][0]["evidence_sha256"].clone();
+    let result = load(&input)?;
+    let summary = &result["reconciliation"];
+    assert_eq!(summary["source_records"]["accepted"], 2);
+    assert_eq!(summary["distinct_source_digests"], 1);
+    assert_eq!(summary["cases_needing_action"], 2);
+    assert_eq!(summary["independent_unexamined"], 3);
+    input["items"].as_array_mut().ok_or("items")?.pop();
+    assert!(refuse(&input)?.contains("incomplete export"));
     Ok(())
 }

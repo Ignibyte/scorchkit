@@ -1,4 +1,4 @@
 interface:
-  display_name: "Plan Security Engagement"
-  short_description: "Build a reviewable ScorchKit scan plan"
-  default_prompt: "Use $plan-security-engagement to plan an authorized ScorchKit assessment."
+  display_name: "Review Engagement Requirements"
+  short_description: "Check scope, inventory and missing prerequisites"
+  default_prompt: "Use $plan-security-engagement to review the prerequisites for my approved project."

@@ -72,7 +72,8 @@ pub(super) fn record(snapshot: &Snapshot, notices: Vec<Notice>) -> Checked<Statu
             Reason::Ended
                 if state.outstanding.is_empty()
                     && state.disputed.is_empty()
-                    && state.open_cases == 0 =>
+                    && state.open_cases == 0
+                    && snapshot.panel.as_ref().and_then(super::panel::Panel::pending).is_none() =>
             {
                 "ended"
             }

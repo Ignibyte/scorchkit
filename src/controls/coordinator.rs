@@ -11,7 +11,7 @@ pub(super) struct Workflow {
     inventory: Vec<InventoryStep>,
     cases: Vec<CaseStep>,
     controls: Vec<ControlStep>,
-    decision: &'static str,
+    pub(super) decision: &'static str,
     next: &'static str,
 }
 
@@ -100,6 +100,8 @@ pub(super) fn coordinate(s: &Snapshot, session: &Status) -> Workflow {
         row.next
     } else if !session.disputed.is_empty() {
         "reconcile_opinions"
+    } else if let Some(step) = s.panel.as_ref().and_then(super::panel::Panel::pending) {
+        step
     } else if let Some(row) = controls.iter().find(|r| r.next != "none") {
         row.next
     } else if controls.iter().all(|r| r.state == "excluded") {

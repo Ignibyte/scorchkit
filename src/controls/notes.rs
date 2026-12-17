@@ -19,7 +19,7 @@ enum Role {
 }
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Opinion {
+pub(super) enum Opinion {
     Supports,
     Disputes,
     NeedsContext,
@@ -41,6 +41,8 @@ pub(super) struct Note {
 #[derive(Serialize)]
 pub(super) struct Commentary {
     notes: BTreeMap<String, Note>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    superseded: BTreeMap<String, Note>,
     disagreements: Vec<Disagreement>,
 }
 
@@ -57,46 +59,106 @@ pub(super) fn collect(
     inputs: &Matches,
     notes: Vec<Note>,
 ) -> Checked<Commentary> {
-    if notes.len() > 128 {
-        return Err("too many review notes");
-    }
-    let mut by_reference: BTreeMap<_, (BTreeSet<Opinion>, Vec<String>)> = BTreeMap::new();
-    let mut accepted = BTreeMap::new();
-    for mut note in notes {
+    let mut result = Commentary {
+        notes: BTreeMap::new(),
+        superseded: BTreeMap::new(),
+        disagreements: Vec::new(),
+    };
+    for note in notes {
         if note.plan_id != pin
             || !plan.controls.contains_key(&note.control)
             || !inputs.records.contains_key(&note.evidence)
         {
             return Err("unknown review note reference");
         }
-        if !hex(&note.author_sha256, 64)
-            || note.rationale.len() > 512
-            || note.rationale.trim().is_empty()
-            || note.rationale.chars().any(char::is_control)
-        {
-            return Err("invalid review note");
-        }
-        note.rationale = scorchkit_core::observation::redact_text(note.rationale.trim());
-        let id = digest(&("scorchkit.opinion/v1", &note))?;
-        let group = by_reference.entry((note.control, note.evidence.clone())).or_default();
-        group.0.insert(note.opinion);
-        group.1.push(id.clone());
-        if accepted.insert(id, note).is_some() {
-            return Err("duplicate review note");
-        }
+        result.insert(note)?;
     }
-    let disagreements = by_reference
-        .into_iter()
-        .filter(|(_, (opinions, _))| opinions.len() > 1)
-        .map(|((control, evidence), (_, mut notes))| {
-            notes.sort_unstable();
-            Disagreement { control, evidence, notes }
-        })
-        .collect();
-    Ok(Commentary { notes: accepted, disagreements })
+    result.reconcile();
+    Ok(result)
+}
+
+pub(super) fn sanitize(text: &str) -> Checked<String> {
+    if text.len() > 512 || text.trim().is_empty() || text.chars().any(char::is_control) {
+        return Err("invalid review note");
+    }
+    Ok(super::privacy::text(text))
 }
 
 impl Commentary {
+    pub(super) fn ensure_room(&self, additional: usize) -> Checked<()> {
+        if self.notes.len() + self.superseded.len() + additional > 128 {
+            return Err("too many review notes");
+        }
+        Ok(())
+    }
+
+    fn insert(&mut self, mut note: Note) -> Checked<String> {
+        self.ensure_room(1)?;
+        if !hex(&note.author_sha256, 64) {
+            return Err("invalid review note");
+        }
+        note.rationale = sanitize(&note.rationale)?;
+        let id = digest(&("scorchkit.opinion/v1", &note))?;
+        if self.superseded.contains_key(&id) || self.notes.insert(id.clone(), note).is_some() {
+            return Err("duplicate review note");
+        }
+        Ok(id)
+    }
+
+    pub(super) fn specialist(
+        &mut self,
+        pin: &str,
+        control: Control,
+        evidence: &str,
+        author_sha256: String,
+        opinion: Opinion,
+        rationale: String,
+    ) -> Checked<String> {
+        let role = match control {
+            Control::Tenant => Role::Policy,
+            Control::Build => Role::Inventory,
+            Control::Session | Control::Audit => Role::Verification,
+        };
+        self.insert(Note {
+            plan_id: pin.into(),
+            control,
+            evidence: evidence.into(),
+            origin: Origin::Model,
+            author_sha256,
+            role,
+            opinion,
+            rationale,
+        })
+    }
+
+    pub(super) fn supersede(&mut self, id: &str) -> Checked<()> {
+        let note = self.notes.remove(id).ok_or("missing prior specialist opinion")?;
+        self.superseded.insert(id.into(), note);
+        Ok(())
+    }
+
+    pub(super) fn prior_citations(&self, input: &str) -> Vec<String> {
+        self.superseded
+            .iter()
+            .filter(|(_, n)| n.evidence == input)
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    pub(super) fn reconcile(&mut self) {
+        let mut groups: BTreeMap<_, (BTreeSet<Opinion>, Vec<String>)> = BTreeMap::new();
+        for (id, note) in &self.notes {
+            let group = groups.entry((note.control, note.evidence.clone())).or_default();
+            group.0.insert(note.opinion);
+            group.1.push(id.clone());
+        }
+        self.disagreements = groups
+            .into_iter()
+            .filter(|(_, (opinions, _))| opinions.len() > 1)
+            .map(|((control, evidence), (_, notes))| Disagreement { control, evidence, notes })
+            .collect();
+    }
+
     pub(super) fn citations(&self, input: &str) -> Vec<String> {
         self.notes.iter().filter(|(_, n)| n.evidence == input).map(|(id, _)| id.clone()).collect()
     }

@@ -5,6 +5,17 @@ All notable changes to ScorchKit will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- [Foundation rehearsal](docs/guide/foundation-rehearsal.md) — reconcile four specialist reviews, independent closing commentary, a trusted Stop, restart and signed retests on synthetic records (TICKET-059).
+- [Standalone decisions](docs/research/standalone-decisions.md) — exclude both optional readers from this deployment after comparing trace ordering and host release coverage (TICKET-058).
+- [Host compatibility](docs/guide/host-readiness.md) — check 14 release skills, role permissions and separate local MCP catalogs against a pinned manifest before following a workflow (TICKET-057).
+- [Private handoffs](docs/guide/private-review-context.md) — apply stable text redaction, explain retention holds and compare dated advisory snapshots against an existing package match (TICKET-056).
+- [Scoped repair verification](docs/guide/control-reviews.md#verify-part-of-a-repair) — bind dated retests to an unchanged original report and show partial confirmation or reopening per property (TICKET-055).
+- [Specialist handoffs](docs/guide/specialist-review.md#resume-an-interrupted-round) — separate missing source records from interrupted roles and preserve the original evidence, reason and successor when a review is reassigned (TICKET-054).
+- [Producer and source checks](docs/architecture/review-evidence.md) — bind measured software and rules to signed results, show affected records on withdrawal and group opinions by artifact (TICKET-053).
+- [Saved review reconciliation](docs/guide/saved-findings.md#compare-replay-with-coverage) — separate case progress, distinct evidence digests and independent requirements from successful replay (TICKET-052).
+- [Foundation backlog](docs/planning/FOUNDATION.md) (TICKET-051) — put six milestones before Lotline, with synthetic acceptance checks and a decision for each research candidate.
+- [Review roadmap](docs/planning/ROADMAP.md) and [tool assessment](docs/research/README.md) (TICKET-050) — order five product milestones, reconcile host guidance and compare 33 sources with offline trials of Guardana and AgentShield.
+- [Specialist rounds](docs/guide/specialist-review.md) (TICKET-049) — assign saved records to four dedicated reviewer skills, reconcile their opinions and require a separate closing reviewer before panel completion.
 - [Control reviews](docs/guide/control-reviews.md) (TICKET-048) — coordinate retained evidence, record opt-in project stop events and reconcile read-only Daybreak history by revision.
 - [Control reviews](docs/guide/control-reviews.md) (TICKET-047) — export private HTML or JSON, distinguish inventory counts from proof and trace superseded inputs to affected decisions.
 - [Control reviews](docs/guide/control-reviews.md) (TICKET-046) — Track independently attested fixes and reopen a changed decision without altering provider status.

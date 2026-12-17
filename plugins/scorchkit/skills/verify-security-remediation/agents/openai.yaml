@@ -1,4 +1,4 @@
 interface:
-  display_name: "Verify Security Remediation"
-  short_description: "Verify ScorchKit fixes with follow-up evidence"
-  default_prompt: "Use $verify-security-remediation to verify fixes in my ScorchKit project."
+  display_name: "Review Remediation Evidence"
+  short_description: "Compare saved checks with the original report"
+  default_prompt: "Use $verify-security-remediation to compare a recorded repair with its follow-up evidence."

@@ -1,4 +1,4 @@
 interface:
   display_name: "Report Security Findings"
-  short_description: "Report ScorchKit evidence and risk clearly"
-  default_prompt: "Use $report-security-findings to report the findings from my ScorchKit project."
+  short_description: "Summarize existing evidence and open questions"
+  default_prompt: "Use $report-security-findings to report the saved evidence for my ScorchKit project."

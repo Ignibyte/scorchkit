@@ -120,6 +120,33 @@ keeps supplied claims as hints and independent coverage open. To reopen with
 as JSON strings and use `run_digest` and `ledger.identity` as their recorded
 digests. Keep the review report for the decision details.
 
+### Compare replay with coverage
+
+The JSON `reconciliation` section and terminal summary answer three questions.
+
+1. **Did the export reconcile?** `source_records` compares the declared total,
+   received items and accepted case IDs. An incomplete export fails before
+   producing a report. `distinct_source_digests` counts original evidence
+   digests separately. Two cases can share a source.
+2. **What did the saved history say?** `decisions_replayed` counts decisions
+   whose parent, evidence and transitions validated. Supply `--expect` to
+   compare the final head with a separately retained digest. Success means it
+   matched. With no pin, only internal consistency was checked. The same input
+   yields the same report either way.
+3. **What remains open?** `by_case` and its total `current_check_claims`
+   count one expected result per case. A result for the current change counts
+   as received, including a failure. Only a current reported pass counts as
+   accepted here. A later failure replaces that pass, and recording another
+   change resets its result. `cases_needing_action` counts cases without a
+   current reported pass. Context requests and failed checks are subsets.
+
+The worked example replays five decisions on two cases. One current check
+reports a pass and one case still needs context. All three independent
+requirements remain unexamined, one per case plus the assessment itself.
+`independent_unexamined` comes from the ledger. A zero-record export still
+leaves the assessment open. Even a fully replayed history of supplied passes
+cannot sign off a product.
+
 The command accepts at most 512 KiB and emits at most 2 MiB. A rejected
 document produces a nonzero exit and a diagnostic without echoing the input.
 A missing record or failed check belongs in the handoff. See the

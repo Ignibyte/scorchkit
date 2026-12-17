@@ -126,7 +126,7 @@ pub fn replay(
     };
     let items =
         export.items.into_iter().map(|row| row.convert(&scope)).collect::<ReviewResult<_>>()?;
-    let report = imported::review(scope, items, export.events)?;
+    let report = imported::review(scope, export.total, items, export.events)?;
     if expected.is_some_and(|value| value != report.head) {
         return Err("review digest mismatch");
     }

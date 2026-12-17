@@ -4,6 +4,16 @@ The [ScorchKit package](../../plugins/scorchkit) contains six Codex skills and a
 local stdio MCP descriptor. Check [available operations](#current-workflows)
 before following a skill. The engine owns authorization on every host.
 
+## Choose the right workflow
+
+For a saved control request use the repository's
+[specialist manager](specialist-review.md). Its six repository skills are
+separate from the six skills packaged with the plugin. The host supplies
+the approved sessions. The reader validates role assignments on standard
+input. Stop hooks checkpoint a pinned review and never dispatch another
+session. The [read-only Daybreak handoff](control-reviews.md#reconcile-daybreak-history)
+uses a connected account for existing records.
+
 ## Model selection and Daybreak Blue
 
 Daybreak Defense Factory connectivity and Daybreak Blue approval are separate.
@@ -44,8 +54,10 @@ Keep host analysis separate from scanner evidence.
 
 The plugin starts an installed `scorchkit` binary with the `serve` argument. It does not embed a
 binary, target, engagement, database URL, token, or credential. ScorchKit loads `scorchkit.toml` or
-`config.toml` from the host workspace through its normal discovery order. Missing engagement policy
-causes every effectful operation to fail closed.
+`config.toml` from the host workspace through its normal discovery order. Operations protected by engagement policy
+stop without the required grant. Verify storage access and caller authority
+independently. Database migrations require explicit separate operator approval.
+A job identifier cannot establish permission to read or cancel a job.
 
 `DATABASE_URL` is the only variable named for inheritance by the package. Catalog lookups and supplied saved-run reviews work without it. Access to project and finding records requires PostgreSQL.
 
@@ -56,9 +68,11 @@ Codex configuration or store a marketplace entry.
 ## Current workflows
 
 The plugin connects to general MCP. Stdio and authenticated HTTP share
-the [same catalog](../architecture/mcp.md#tools). The older workflow
-coordinator references `application_context` and `plan_appsec_workflow`.
-Neither is published. Stop at missing steps and report the gap.
+the [same catalog](../architecture/mcp.md#tools). The packaged workflows
+use general stdio. Run the [host preflight](host-readiness.md) on a new
+release or machine. Version 0.3.0 keeps retired names in boundary notes
+and uses only published operations in its numbered steps. Stop at missing
+steps and report the gap.
 
 [Managed inventory](managed-review.md) uses a separate, dedicated stdio
 session with `review_catalog` and `review_step`. It can count retained
@@ -78,7 +92,8 @@ Project registration and client attribution grant no execution authority. A supp
 
 `bash bin/codex-plugin-contract.sh --selftest` verifies the package manifest, stdio descriptor,
 six-skill inventory, structured-result guidance, Codex Security scan-class mapping, focused-stop
-behavior, phase ownership, safety language, and absence of raw command workflows. The
+behavior, phase ownership, retired names in actionable steps, safety language
+and absence of raw command workflows. The
 canonical quality gate runs the same repository-owned check. Development also validates the package
 and each skill with Codex's plugin and skill validators.
 

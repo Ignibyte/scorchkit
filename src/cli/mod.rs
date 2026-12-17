@@ -15,6 +15,8 @@ pub mod init;
 pub mod job;
 #[cfg(feature = "storage")]
 pub mod project;
+#[cfg(feature = "mcp")]
+mod readiness;
 pub mod runner;
 #[cfg(feature = "storage")]
 pub mod schedule;

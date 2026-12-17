@@ -763,6 +763,9 @@ async fn unbound_transport_serves_inventory_and_denies_direct_launch() {
     );
 
     for name in [
+        "plan_scan",
+        "review_step",
+        "unknown_operation",
         "scan",
         "scan_job_start",
         "project_scan",
@@ -781,7 +784,7 @@ async fn unbound_transport_serves_inventory_and_denies_direct_launch() {
                         .with_arguments(args.as_object().expect("arguments object").clone()),
                 )
                 .await
-                .expect_err("legacy launch route must be absent");
+                .expect_err("unpublished route must be absent");
             assert!(
                 matches!(error, rmcp::ServiceError::McpError(ref data) if data.message == "tool not found"),
                 "{name}: {error}"

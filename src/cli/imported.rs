@@ -11,12 +11,13 @@ const OUTPUT_LIMIT: usize = 2 * 1024 * 1024;
 
 fn render(report: &Report, output: Option<&OutputFormat>) -> ReviewResult<Vec<u8>> {
     match output {
-        None | Some(OutputFormat::Json) => {
-            serde_json::to_vec(report).map_err(|_| "cannot encode report")
-        }
+        None | Some(OutputFormat::Json) => report.json_record(),
         Some(OutputFormat::Terminal) => {
             let mut out = Vec::new();
             let label = if report.scope.fixture { "SYNTHETIC FIXTURE" } else { "SAVED RECORDS" };
+            let summary = &report.reconciliation;
+            let source = &summary.source_records;
+            let checks = &summary.current_check_claims;
             writeln!(
                 out,
                 "Daybreak · {label} · {} @ {}",
@@ -25,9 +26,14 @@ fn render(report: &Report, output: Option<&OutputFormat>) -> ReviewResult<Vec<u8
             .map_err(|_| "cannot render review")?;
             writeln!(
                 out,
-                "{} supplied · {} reported passing checks\n{}",
-                report.cases.len(),
-                report.checks_passed,
+                "Source records · {} expected · {} received · {} accepted · distinct evidence digests {}\n\
+                 Replay · decisions {} · cases needing action {} (awaiting context {}, failed checks {})\n\
+                 Current check claims · {} expected · {} received · reported passes {}\n\
+                 Independent coverage · unexamined requirements {}\n{}",
+                source.expected, source.received, source.accepted, summary.distinct_source_digests,
+                summary.decisions_replayed, summary.cases_needing_action, summary.context_requests,
+                summary.failed_checks, checks.expected, checks.received, checks.accepted,
+                summary.independent_unexamined,
                 report.assessment
             )
             .map_err(|_| "cannot render review")?;
@@ -51,7 +57,7 @@ fn render(report: &Report, output: Option<&OutputFormat>) -> ReviewResult<Vec<u8
                     .map_err(|_| "cannot render review")?;
                 }
             }
-            write!(out, "Review digest {}", report.head).map_err(|_| "cannot render review")?;
+            writeln!(out, "Review digest {}", report.head).map_err(|_| "cannot render review")?;
             Ok(out)
         }
         _ => Err("saved reviews support JSON or terminal output"),
@@ -83,8 +89,7 @@ pub(super) fn read(
         serde_json::from_slice(&data).map_err(|_| error("invalid saved finding projection"))?;
     let report =
         projection::replay(export, repository, revision, fixture, expected).map_err(error)?;
-    let mut bytes = render(&report, output).map_err(error)?;
-    bytes.push(b'\n');
+    let bytes = render(&report, output).map_err(error)?;
     if bytes.len() > OUTPUT_LIMIT {
         return Err(error("review exceeds output limit"));
     }

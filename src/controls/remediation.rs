@@ -1,4 +1,6 @@
 //! Independent review of an existing case. The issuer attests both identities.
+mod repair;
+
 use super::{digest, evidence, hex, Checked, Plan};
 use crate::imported::{projection, Case, Event};
 use serde::{Deserialize, Serialize};
@@ -10,6 +12,8 @@ pub(super) struct Input {
     review: projection::Export,
     collection: Option<crate::imported::history::Collection>,
     decisions: Vec<Attestation>,
+    #[serde(default)]
+    repairs: Vec<repair::Scope>,
 }
 
 #[derive(Deserialize)]
@@ -38,6 +42,8 @@ struct Claim {
     reviewer_sha256: String,
     evidence_sha256: String,
     result: ResultKind,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "repair::retest")]
+    retest: Option<repair::Retest>,
 }
 
 #[derive(Serialize)]
@@ -50,6 +56,9 @@ struct Decision {
 
 #[derive(Serialize)]
 pub(super) struct Review {
+    // Carry the validated counts to the derived handoff without changing old snapshots.
+    #[serde(skip)]
+    pub(super) source_records: crate::imported::Counts,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) collection: Option<crate::imported::history::RunSummary>,
     pub(super) cases: BTreeMap<String, Case>,
@@ -58,6 +67,8 @@ pub(super) struct Review {
     issuer_key_sha256: Option<String>,
     head: String,
     history: Vec<Decision>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    repairs: BTreeMap<String, repair::Progress>,
     pub(super) decisions: BTreeMap<String, &'static str>,
     pub(super) open_cases: usize,
 }
@@ -93,6 +104,12 @@ const fn disposition(failed: bool, independent: bool) -> &'static str {
     }
 }
 
+impl Input {
+    pub(super) const fn needs_pin(&self) -> bool {
+        !self.repairs.is_empty()
+    }
+}
+
 pub(super) fn replay(
     input: Input,
     plan: &Plan,
@@ -107,6 +124,7 @@ pub(super) fn replay(
     if saved.scope.engagement_id != plan.engagement_id.to_string() {
         return Err("wrong remediation engagement");
     }
+    let mut repairs = repair::declare(input.repairs, &saved, pin)?;
     let key = issuer.map(evidence::key_bytes).transpose()?;
     let mut seen: BTreeSet<_> = saved.events.iter().map(|e| e.evidence_sha256.clone()).collect();
     let mut decisions = BTreeMap::new();
@@ -140,8 +158,15 @@ pub(super) fn replay(
         }
         let independent = claim.author_sha256 != claim.reviewer_sha256;
         let prior = decisions.get_mut(&claim.case_id).ok_or("missing case state")?;
-        let failed = *prior == "reopened" || claim.result == ResultKind::Failed;
-        let disposition = disposition(failed, independent || *prior == "independently_confirmed");
+        let disposition = if let Some(repair) = repairs.get_mut(&claim.case_id) {
+            repair.apply(&claim, independent, *prior == "reopened")?
+        } else {
+            if claim.retest.is_some() {
+                return Err("undeclared repair scope");
+            }
+            let failed = *prior == "reopened" || claim.result == ResultKind::Failed;
+            disposition(failed, independent || *prior == "independently_confirmed")
+        };
         *prior = disposition;
         head.clone_from(&id);
         history.push(Decision { id, claim, independent, disposition });
@@ -150,6 +175,8 @@ pub(super) fn replay(
     let collection =
         input.collection.map(|c| c.reconcile(&saved.scope, saved.cases.len())).transpose()?;
     Ok(Review {
+        repairs,
+        source_records: saved.reconciliation.source_records,
         collection,
         cases: saved.cases,
         events: saved.events,

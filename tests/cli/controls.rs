@@ -668,3 +668,221 @@ mod host {
         Ok(())
     }
 }
+
+const PANEL: &str = include_str!("../fixtures/controls/panel.json");
+
+fn opinions(report: &Value) -> TestResult<Vec<Value>> {
+    report["panel"]["assignments"]
+        .as_object()
+        .ok_or("no assignments")?
+        .iter()
+        .enumerate()
+        .map(|(i, (control, row))| {
+            Ok(json!({"assignment": row["id"], "control":control,
+                "author_sha256":format!("{:064x}", i+1),
+                "opinion":"supports", "rationale":"Observed the stated behavior."}))
+        })
+        .collect()
+}
+
+#[test]
+fn specialist_round_replays_without_granting_proof() -> TestResult {
+    let mut v: Value = serde_json::from_str(PANEL)?;
+    let initial = run(&v)?;
+    assert_eq!(initial["workflow"]["next"], "collect_specialist_replies");
+    let roles = &initial["panel"]["assignments"];
+    for (key, name, bytes) in [
+        (
+            "SESSION",
+            "session",
+            include_str!("../../.agents/skills/scorchkit-review-session/SKILL.md"),
+        ),
+        (
+            "TENANT",
+            "tenancy",
+            include_str!("../../.agents/skills/scorchkit-review-tenancy/SKILL.md"),
+        ),
+        ("AUDIT", "audit", include_str!("../../.agents/skills/scorchkit-review-audit/SKILL.md")),
+        ("BUILD", "build", include_str!("../../.agents/skills/scorchkit-review-build/SKILL.md")),
+    ] {
+        assert_eq!(roles[key]["skill"], format!("scorchkit-review-{name}"));
+        assert_eq!(roles[key]["skill_sha256"], scorchkit_core::sha256_hex(bytes.as_bytes()));
+    }
+    v["panel"]["briefs"].as_array_mut().ok_or("briefs")?.reverse();
+    assert_eq!(run(&v)?, initial);
+    let replies = opinions(&initial)?;
+    v["panel"]["replies"] = json!(&replies[..1]);
+    let part = run(&v)?;
+    assert!(part["panel"]["closing"].is_null());
+    assert_eq!(part["workflow"]["next"], "collect_specialist_replies");
+    v["panel"]["replies"] = json!(replies);
+    let ready = run(&v)?;
+    assert_eq!(ready["workflow"]["next"], "collect_closing_review");
+    assert_eq!(ready["panel"]["closing"]["skill"], "scorchkit-review-close");
+    v["panel"]["replies"].as_array_mut().ok_or("replies")?.reverse();
+    assert_eq!(run(&v)?, ready);
+    for (id, row) in ready["panel"]["assignments"].as_object().ok_or("roles")? {
+        let note = &ready["commentary"]["notes"][row["note_id"].as_str().ok_or("note")?];
+        assert_eq!(note["origin"], "model");
+        assert_eq!(note["control"], *id);
+        assert_eq!(note["evidence"], row["evidence"]);
+    }
+    v["panel"]["closing"] = json!({"assignment":ready["panel"]["closing"]["id"],
+        "author_sha256":"f".repeat(64),"summary":"<script>opinion</script>"});
+    let r = run(&v)?;
+    assert_eq!(r["coverage"], initial["coverage"]);
+    assert_eq!(r["workflow"]["next"], "supply_proof");
+    assert!(compare_html(&v, None)?.contains("Specialist round"));
+    v["stops"] = json!([{"id":"64ad4693-6b63-4199-9233-1f4c67e03a1c",
+        "reason":"ended","revision":r["session"]["revision"]}]);
+    assert_eq!(run(&v)?["session"]["state"], "ended_with_gaps");
+    v["panel"]["closing"]["summary"] = json!("changed");
+    reject(&v)?;
+    v["stops"] = json!([]);
+    v["panel"]["closing"]["author_sha256"] = replies[0]["author_sha256"].clone();
+    reject(&v)?;
+    v["panel"]["closing"]["author_sha256"] = json!("f".repeat(64));
+    v["panel"]["replies"][0]["rationale"] = json!("changed");
+    reject(&v)?;
+    Ok(())
+}
+
+#[test]
+fn specialist_rejects_misrouted_and_stale_work() -> TestResult {
+    let mut v: Value = serde_json::from_str(PANEL)?;
+    let replies = opinions(&run(&v)?)?;
+    v["panel"]["replies"] = json!(&replies[..2]);
+    for (pointer, value) in [
+        ("/panel/round_id", json!("4d0c3079-05f8-4083-9cf1-ce3f946ddf18")),
+        ("/panel/briefs/0/evidence", json!("a".repeat(64))),
+        ("/panel/briefs/0/evidence", json!("2".repeat(64))),
+        ("/panel/briefs/0/control", json!("SESSION")),
+        ("/panel/replies/0/control", json!("SESSION")),
+        ("/panel/replies/0/author_sha256", replies[1]["author_sha256"].clone()),
+        ("/panel/replies/0/rationale", json!("private-sentinel\ninvalid")),
+        ("/panel/replies/0", replies[1].clone()),
+        ("/artifacts/1/name", json!("changed")),
+    ] {
+        let mut bad = v.clone();
+        *bad.pointer_mut(pointer).ok_or("bad pointer")? = value;
+        reject(&bad)?;
+    }
+    v["panel"]["closing"] =
+        json!({"assignment":"c".repeat(64),"author_sha256":"f".repeat(64),"summary":"early"});
+    reject(&v)?;
+    v["panel"]["closing"] = Value::Null;
+    v["panel"]["replies"] = json!([]);
+    v["replacements"] = json!([{"prior":"1".repeat(64),"current":"2".repeat(64)}]);
+    reject(&v)?;
+    v["replacements"] = json!([]);
+    v["controls"][0]["exclude"] = json!("single_tenant");
+    reject(&v)?;
+    v["panel"]["briefs"].as_array_mut().ok_or("briefs")?.remove(0);
+    assert!(run(&v)?["panel"]["assignments"].get("TENANT").is_none());
+    v["fixture"] = json!(false);
+    invoke(&v.to_string(), &[], false)?;
+    let mut base = v.clone();
+    base.as_object_mut().ok_or("base")?.remove("panel");
+    let r: Value = serde_json::from_str(&invoke(&base.to_string(), &[], true)?)?;
+    invoke(&v.to_string(), &["--expect-plan", r["plan_id"].as_str().ok_or("pin")?], true)?;
+    Ok(())
+}
+
+#[test]
+fn specialist_comments_preserve_disputes_and_adverse_priority() -> TestResult {
+    let mut v: Value = serde_json::from_str(CASES)?;
+    let before = signed(&v)?;
+    let sample: Value = serde_json::from_str(PANEL)?;
+    v["panel"] = sample["panel"].clone();
+    let first = signed(&v)?;
+    let opinion = opinions(&first)?[0].clone();
+    v["notes"] = json!([{"control":opinion["control"],"plan_id":first["plan_id"],
+        "author_sha256":"7".repeat(64),"role":"policy","origin":"human","opinion":"disputes",
+        "evidence":first["panel"]["assignments"]["AUDIT"]["evidence"],"rationale":"Need context."}]);
+    let with_note = signed(&v)?;
+    v["panel"]["replies"] = json!(opinions(&with_note)?);
+    let result = signed(&v)?;
+    assert_eq!(result["coverage"], before["coverage"]);
+    assert_eq!(result["session"]["disputed"], json!(["AUDIT"]));
+    assert_eq!(result["workflow"]["next"], "review_failure");
+    Ok(())
+}
+
+#[test]
+fn specialist_round_reserves_the_whole_ledger_before_dispatch() -> TestResult {
+    let mut v: Value = serde_json::from_str(PANEL)?;
+    let plan = run(&v)?;
+    let mut notes: Vec<Value> = (1..=125)
+        .map(|n| {
+            json!({
+                "author_sha256":format!("{n:064x}"),"role":"policy","control":"SESSION",
+                "evidence":"2".repeat(64),"plan_id":plan["plan_id"],"origin":"human",
+                "opinion":"supports","rationale":"Saved observation."
+            })
+        })
+        .collect();
+    v["notes"] = json!(notes);
+    reject(&v)?;
+    notes.pop();
+    v["notes"] = json!(notes);
+    v["panel"]["replies"] = json!(opinions(&run(&v)?)?);
+    assert_eq!(run(&v)?["commentary"]["notes"].as_object().ok_or("notes")?.len(), 128);
+    Ok(())
+}
+
+#[test]
+fn specialist_stop_cannot_close_a_partial_round_even_with_formal_proof() -> TestResult {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use ring::signature::{Ed25519KeyPair, KeyPair};
+    let signer = Ed25519KeyPair::from_seed_unchecked(&[3; 32]).map_err(|_| "fixture signer")?;
+    let key = STANDARD.encode(signer.public_key().as_ref());
+    let read = |input: &Value| -> TestResult<Value> {
+        Ok(serde_json::from_str(&invoke(
+            &input.to_string(),
+            &["--fixture", "--issuer-key", &key],
+            true,
+        )?)?)
+    };
+    let mut v: Value = serde_json::from_str(PANEL)?;
+    v["controls"] = json!([{"id":"SESSION"}]);
+    v["panel"]["briefs"] = json!([{"control":"SESSION","evidence":"2".repeat(64)}]);
+    let claim = json!({"control":"SESSION","evidence":"2".repeat(64),"plan_id":read(&v)?["plan_id"],
+        "build":null,"inventory":null,"summary":"passed","cases":[{"case":"sign_out","result":"passed"}]});
+    let id = scorchkit_core::canonical_json_sha256(&json!(["scorchkit.control-check/v1", claim]));
+    v["checks"] = json!([{"claim":claim,"signature":STANDARD.encode(signer.sign(id.as_bytes()))}]);
+    for next in ["collect_specialist_replies", "collect_closing_review", "none"] {
+        let r = read(&v)?;
+        assert_eq!(r["coverage"]["SESSION"], "verified_pass");
+        assert_eq!(r["workflow"]["next"], next);
+        let mut end = v.clone();
+        end["stops"] = json!([{"id":"64ad4693-6b63-4199-9233-1f4c67e03a1c",
+            "reason":"ended","revision":r["session"]["revision"]}]);
+        let stopped = read(&end)?;
+        let done = next == "none";
+        assert_eq!(stopped["session"]["state"], if done { "ended" } else { "ended_with_gaps" });
+        assert_eq!(
+            stopped["workflow"]["decision"],
+            if done { "declared_controls_satisfied" } else { "ended_with_gaps" }
+        );
+        compare_html(&end, Some(&key))?;
+        if r["panel"]["closing"].is_null() {
+            v["panel"]["replies"] = json!(opinions(&r)?);
+        } else {
+            v["panel"]["closing"] = json!({"assignment":r["panel"]["closing"]["id"],
+                "author_sha256":"f".repeat(64),"summary":"Reviewed."});
+        }
+    }
+    Ok(())
+}
+
+#[path = "controls/provenance.rs"]
+mod provenance;
+
+#[path = "controls/handoffs.rs"]
+mod handoffs;
+
+#[path = "controls/repairs.rs"]
+mod repairs;
+
+#[path = "controls/context.rs"]
+mod context;

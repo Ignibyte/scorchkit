@@ -10,9 +10,14 @@ features rather than default product selections.
 ScorchKit is a testing tool, not an authorization system. Only scan systems you own or have explicit
 permission to test. A project target, prompt, or agent approval does not replace an engagement grant.
 
-[Roadmap and remaining decisions](docs/planning/ROADMAP.md) ·
+[Roadmap and exit criteria](docs/planning/ROADMAP.md) ·
+[Foundation checklist](docs/planning/FOUNDATION.md) ·
+[Synthetic rehearsal](docs/guide/foundation-rehearsal.md) ·
+[Readiness and evidence gaps](docs/planning/LOCAL-BETA.md) ·
+[Specialist workflow](docs/guide/specialist-review.md) ·
 [Managed inventory walkthrough](docs/guide/managed-review.md) ·
-[Codex host setup](docs/guide/codex-plugin.md)
+[Codex host setup](docs/guide/codex-plugin.md) ·
+[External tool decisions](docs/research/README.md)
 
 ## Current capability census
 
@@ -226,8 +231,8 @@ scorchkit analyze report.json --focus prioritize
 
 The six skills in [the plugin](plugins/scorchkit) describe operator workflows.
 Check the connected server's [published operations](docs/architecture/mcp.md#tools)
-before using a skill. Some older instructions refer to retired planning or
-launch operations. Stop at an unavailable step without a terminal fallback.
+and [compare the host installation](docs/guide/host-readiness.md) before
+using a skill. Retired planning and launch requests stop at the catalog boundary.
 
 [Daybreak Blue access](docs/guide/codex-plugin.md#model-selection-and-daybreak-blue)
 belongs to the host. ScorchKit cannot grant access or choose a model. Keep host
@@ -258,6 +263,12 @@ remaining gaps. Use `--output html` for a self-contained private report.
 The [review workflow](docs/guide/control-reviews.md#follow-the-review-workflow)
 orders the next action, reconciles saved Daybreak history and supports
 optional project-local stop callbacks.
+
+For [specialist reviews](docs/guide/specialist-review.md), ask the host to use
+`$scorchkit-manage-review` on a saved control request. Dedicated skills cover
+sessions, tenancy, audit records and build provenance. A closing
+reviewer summarizes the remaining gaps. The CLI binds assignments and
+responses to the evidence and skill versions. The host manages sessions.
 
 ### Saved Daybreak findings
 

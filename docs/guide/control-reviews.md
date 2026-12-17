@@ -116,6 +116,51 @@ never combine into a pass. Failed cases take precedence over summary text.
 A reported failure alongside a verified pass is a conflict. Mismatched
 reports remain visible but excluded from current decisions.
 
+## Pin producer measurements
+
+Use the [source and producer rules](../architecture/review-evidence.md) when
+the origin of the software matters. The reader never opens or executes a
+producer. The host must authenticate the measurements before pinning a plan.
+
+1. Add `approved_producers` to the request. Supply up to 32 distinct objects.
+   Each contains `identity_sha256`, `executable_sha256` and `rules_sha256`.
+   Use nonzero lowercase SHA-256 hex for the verified identity document,
+   measured executable bytes and exact rule bundle respectively.
+2. Read the plan without checks. Compare `plan.approved_producers` with the
+   approved measurements. Retain the agreed `plan_id` outside the request.
+   The map key is the canonical SHA-256 of
+   `["scorchkit.producer/v1",descriptor]` using the same encoding as the claim.
+3. Include that key as `producer_id` in the signed claim. Replay with
+   `--expect-plan` and the independently selected `--issuer-key`.
+   A missing or unknown producer fails the import. Without an approved set,
+   omit the producer field entirely. Earlier v1 signatures keep their meaning.
+4. Supply `--revoked-producer ID` for **each** current withdrawal on every
+   replay, including a host resume. The option requires a pinned plan. The
+   reader has no global revocation store. Unknown and duplicate entries fail.
+   Inspect `revoked_producers` for affected check IDs and `coverage` for current
+   decisions. The signed historical check is still available. Review a new
+   snapshot after a withdrawal. An old Stop cannot close it.
+
+For example, after a fixture issuer has signed the measured check, use
+the public key, trusted plan and revoked ID from independent records.
+
+```sh
+scorchkit review-controls --fixture --expect-plan "$plan" \
+  --issuer-key "$public_key" --revoked-producer "$producer" < signed.json
+```
+
+Compare `observations.by_artifact` with the check and opinion IDs. Two people
+citing the same file add two opinions and one cited artifact. The count of
+verified controls comes from current coverage. A cited but rejected check
+can explain an open question without increasing that count.
+
+## Coordinate specialist replies
+
+The optional [specialist round](specialist-review.md) gives each applicable
+control a dedicated skill. It records model replies in the same commentary
+ledger as other opinions. Existing requests can omit the panel. Pending
+reviewers or a missing closing response keep an ended round open for follow-up.
+
 ## Compare interpretations
 
 The [opinion example](../../tests/fixtures/controls/opinions.json) contains
@@ -205,7 +250,87 @@ a separately retained expected head.
   A failing result requires a new revision even if the same revision later
   receives a positive assessment. Control coverage stays separate.
 
+## Verify part of a repair
+
+A repair can address multiple independently testable properties. Define those
+properties with the owner before requesting a retest. Keep the original saved
+input, JSON report, approved plan, exclusions and each receipt in separate
+immutable records under host custody. Preserve the expected history head
+separately to detect an omitted receipt.
+
+The following builds a **new synthetic example** based on the worked case.
+Use the existing event history and start an empty verification chain for this
+example only. Do not remove decisions from a real review.
+
+```sh
+umask 077
+work=$(mktemp -d)
+scorchkit review-findings --fixture --repository sample/checkout \
+  --revision aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+  < tests/fixtures/reviews/daybreak.json > "$work/original.json"
+original=$(shasum -a 256 "$work/original.json" | awk '{print $1}')
+jq '.controls[3].exclude = "no_release" |
+    .remediation.decisions = []' tests/fixtures/controls/remediation.json > "$work/base.json"
+plan=$(scorchkit review-controls --fixture < "$work/base.json" | jq -er .plan_id)
+jq --arg original "$original" --slurpfile base "$work/base.json" '
+  .remediation.decisions[0].claim as $fix | $base[0] |
+  .remediation.repairs = [{
+    case_id: $fix.case_id, change: $fix.change, revision: $fix.revision,
+    author_sha256: $fix.author_sha256, original_report_sha256: $original,
+    fixed_at: "2026-12-10T10:00:00Z", parts: ["server_state","client_state"]
+  }]' tests/fixtures/controls/remediation.json > "$work/repair.json"
+scorchkit review-controls --fixture --expect-plan "$plan" < "$work/repair.json" |
+  jq '.remediation.repairs, .plan.controls.BUILD.exclude'
+```
+
+For a real review, authenticate the original and pin the approved plan
+independently. Obtain the SHA-256 of the initial `review-findings` **JSON output
+including the trailing newline** before adding decisions. The reader reconstructs
+that original from the retained observations with no reviewer events. Use the
+same reader version and keep the original bytes. A reformat or a changed source
+can produce a different digest. The plan pin covers the assessment revision,
+purpose, controls and exclusions. The repair separately names the fix revision.
+
+Each case can declare one repair with 1–16 distinct part names, at most 256
+parts across the request. Use short stable tokens beginning with a lowercase
+ASCII letter followed by lowercase letters, digits or underscores, at most 48
+characters. Do not put private details in names. Record the exact change,
+author, revision and time. Parts are sorted before hashing. The `scope_id` is
+the canonical digest of
+`["scorchkit.repair-scope/v1",plan_id,source_head,scope]`.
+
+For a scoped case, the independent authority adds this object **inside** each
+signed fix claim. Replace the placeholder with the verified scope ID. The
+existing signature and parent rules apply to this entire claim.
+
+```json
+{
+  "retest": {
+    "scope_id": "<scope_id>",
+    "part": "client_state",
+    "checked_at": "2026-12-11T08:00:00Z"
+  }
+}
+```
+
+Supply timestamps in UTC with a `Z` suffix. The reader normalizes timestamps
+before hashing. Retests of one repair must be in nondecreasing order starting
+at the recorded fix time. The authority checks the clock and the underlying
+evidence. The offline reader can check order only.
+
+The report shows `checked` for distinct parts with signed receipts and
+`confirmed` for the subset with independent passing evidence. An author-only
+pass cannot confirm a part. One independently confirmed part out of two yields
+`partially_confirmed`. The case stays open. A failure reopens the case and
+that part while preserving results for other parts. A later pass on the same
+revision cannot erase that failure. A fresh revision requires a new review.
+The [integration example](../../tests/cli/controls/repairs.rs) covers all of
+these states and verifies the original report byte for byte.
+
 ## Export a private review
+
+See [private review context](private-review-context.md) for redaction,
+read-only retention holds and dated local advisory priority.
 
 ```sh
 umask 077

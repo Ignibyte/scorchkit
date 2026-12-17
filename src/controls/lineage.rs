@@ -10,8 +10,8 @@ use crate::review::Inventory;
 pub(super) struct Count {
     artifact: String,
     label: String,
-    packages: u32,
-    citation: String,
+    pub(super) packages: u32,
+    pub(super) citation: String,
 }
 
 pub(super) fn counts(inputs: &Matches, rows: Vec<Count>) -> Checked<BTreeMap<String, Count>> {
@@ -32,7 +32,7 @@ pub(super) fn counts(inputs: &Matches, rows: Vec<Count>) -> Checked<BTreeMap<Str
         {
             return Err("invalid inventory label or citation");
         }
-        row.label = scorchkit_core::observation::redact_text(row.label.trim());
+        row.label = super::privacy::text(&row.label);
         if counts.insert(row.artifact.clone(), row).is_some() {
             return Err("duplicate inventory count");
         }

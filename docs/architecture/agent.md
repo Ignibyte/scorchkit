@@ -14,6 +14,18 @@ The `authorized_targets` field in `AgentConfig` is retained as a declared-target
 compatibility. It is not authorization. Project target registration is also inventory, not
 authorization. The engine checks the canonical target, capability, and effect class again.
 
+## Specialist review host
+
+The [manager](../../.agents/skills/scorchkit-manage-review/SKILL.md) selects
+authorized sessions and retains the private roster. The offline
+[panel coordinator](../../src/controls/panel.rs) binds each role to its
+shipped skill digest, a round UUID, the normalized base snapshot and all
+briefs. Sibling assignment IDs stay stable as replies arrive. The separate
+closing ID binds the accepted note IDs. Superseded records cannot receive
+new assignments. The existing stop mechanism seals the final snapshot.
+No code in this path invokes a provider or acquires tool permissions.
+See the [host workflow](../guide/specialist-review.md) for replay limits.
+
 ## Source layout
 
 ```text
@@ -82,16 +94,18 @@ the versioned `scorchkit.ai/v1` task contract. Agent prompts cannot bypass that 
 
 ## MCP transport
 
-The supported transport is local stdio. ScorchKit does not ship remote MCP transport. A future remote
-transport must bind an authenticated principal to an engagement and define host validation and TLS
-termination before it can execute scans.
+Local stdio is the default. The optional authenticated Streamable HTTP
+host binds principals to engagements. Both publish the [same catalog](mcp.md#tools).
+The two-operation managed inventory session has its own stdio boundary.
+Specialist rounds use the offline control reader and host-managed sessions.
 
 ## Codex plugin
 
 `plugins/scorchkit` is the preferred host package. Its standard plugin manifest points to the local
-stdio MCP server and bundles five phase-specific skills for preparation, planning, execution,
-reporting, and remediation verification. The skills call MCP tools directly and stop when that
-interface is unavailable; they do not teach Codex a second command-driven execution path.
+stdio MCP server and bundles a coordinator and five phase-specific skills for preparation, planning, execution,
+reporting, and remediation verification. Check the published catalog before using the packaged workflows.
+Some instructions still reference retired planning and launch operations.
+Stop at a missing operation.
 
 The package contains no engagement or credential values and does not create a marketplace entry.
 Its `DATABASE_URL` declaration is a named environment pass-through, not a stored value. Runtime
@@ -102,7 +116,7 @@ The plugin consumes generated MCP input schemas and prefers the versioned native
 envelope. The server retains the legacy text payload for older hosts. Every tool advertises a
 read/local-state/external-effect class and complete conservative annotations. Local process
 principal data and self-asserted client attribution are returned for traceability but never grant
-authorization; remote authenticated binding remains SK-037.
+authorization. The remote transport uses the authenticated principal binding.
 See [the Codex plugin guide](../guide/codex-plugin.md) for the operator-facing workflow.
 
 ## Development host

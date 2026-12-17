@@ -116,6 +116,14 @@ validate_skill() {
     fi
     workflow="$(awk '/^## Workflow$/ { active = 1; next } active { print }' "$skill_file")"
     [ -n "$workflow" ] || fail "$skill has no workflow"
+    # The retired names remain in boundary explanations only. Never ship an executable step
+    # that points at an unpublished route or a separate managed session.
+    local unavailable
+    unavailable='analyze_findings|application_context|application_dast|application_pentest|auto_scan|plan_application_pentest|plan_appsec_workflow|plan_scan|project_scan|run_due_scans|scan|scan_code|scan_job_resume|scan_job_start|schedule_scan|supply_chain_cache_refresh|supply_chain_scan|target_intelligence|review_catalog|review_step'
+    if grep -Eq "\`($unavailable)\`" <<< "$workflow"; then
+        fail "$skill workflow uses an unavailable operation"
+    fi
+    require_text "$skill_file" "scorchkit.mcp.tool-result/v1" "general stdio catalog"
     case "$skill" in
         prepare-security-engagement)
             require_text "$skill_file" project_list project_show project_create target_list target_add
@@ -291,6 +299,18 @@ selftest() {
         > "$report_skill.new" || return 1
     mv "$report_skill.new" "$report_skill"
     must_reject "an application workflow without focused-stop policy" "$case_dir" || return 1
+
+    case_dir="$temporary/unpublished-operation"
+    cp -R "$PLUGIN_DIR" "$case_dir"
+    printf '\nAdd %s as a workflow step.\n' "\`plan_scan\`" \
+        >> "$case_dir/skills/plan-security-engagement/SKILL.md"
+    must_reject "a retired operation in planning steps" "$case_dir" || return 1
+
+    case_dir="$temporary/managed-only-operation"
+    cp -R "$PLUGIN_DIR" "$case_dir"
+    printf '\nAdd %s as a workflow step.\n' "\`review_step\`" \
+        >> "$case_dir/skills/run-security-engagement/SKILL.md"
+    must_reject "a managed-only operation on general stdio" "$case_dir" || return 1
 
     echo "Codex plugin contract selftest OK"
 }

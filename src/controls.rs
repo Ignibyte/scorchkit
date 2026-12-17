@@ -1,10 +1,14 @@
 //! Deterministic offline review of declared requirements. Inputs never authorize effects.
 
+mod advisory;
 mod coordinator;
 mod evidence;
 mod inputs;
 mod lineage;
 mod notes;
+mod panel;
+mod privacy;
+mod provenance;
 mod remediation;
 pub mod session;
 
@@ -110,12 +114,17 @@ pub struct Request {
     artifacts: Vec<Artifact>,
     release_sha256: Option<String>,
     #[serde(default)]
+    approved_producers: Vec<provenance::Producer>,
+    #[serde(default)]
     checks: Vec<evidence::Check>,
     #[serde(default)]
     notes: Vec<notes::Note>,
     #[serde(default)]
     stops: Vec<session::Notice>,
+    panel: Option<panel::Input>,
     remediation: Option<remediation::Input>,
+    retention: Option<privacy::Inventory>,
+    advisory_context: Option<advisory::Input>,
     #[serde(default)]
     counts: Vec<lineage::Count>,
     #[serde(default)]
@@ -140,6 +149,8 @@ struct Plan {
     policy_version: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     release_sha256: Option<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    approved_producers: BTreeMap<String, provenance::Producer>,
     controls: BTreeMap<Control, Criterion>,
 }
 
@@ -147,8 +158,15 @@ struct Plan {
 pub struct Report {
     #[serde(flatten)]
     snapshot: Snapshot,
+    observations: provenance::Observations,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    handoff: Option<panel::Handoff>,
     session: session::Status,
     workflow: coordinator::Workflow,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retention: Option<privacy::Preview>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    advisory_context: Option<advisory::Context>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host: Option<HostReceipt>,
 }
@@ -161,7 +179,11 @@ struct Snapshot {
     inputs: inputs::Matches,
     coverage: BTreeMap<Control, &'static str>,
     checks: BTreeMap<String, evidence::Assessment>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    revoked_producers: BTreeMap<String, Vec<String>>,
     commentary: notes::Commentary,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    panel: Option<panel::Panel>,
     #[serde(skip_serializing_if = "Option::is_none")]
     remediation: Option<remediation::Review>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -213,6 +235,7 @@ pub fn review(
     fixture: bool,
     expected: Option<&str>,
     issuer: Option<&str>,
+    revoked: &[String],
 ) -> Checked<Report> {
     let project = req
         .project
@@ -240,6 +263,7 @@ pub fn review(
     }
     let plan = Plan {
         release_sha256: req.release_sha256,
+        approved_producers: provenance::approve(req.approved_producers)?,
         schema: "scorchkit.control-plan/v1",
         project,
         engagement_id,
@@ -253,6 +277,9 @@ pub fn review(
     if expected.is_some_and(|pin| pin != plan_id) {
         return Err("review plan mismatch");
     }
+    if !plan.approved_producers.is_empty() && !req.checks.is_empty() && expected.is_none() {
+        return Err("producer checks require a pinned plan");
+    }
     let mut coverage = plan
         .controls
         .iter()
@@ -260,7 +287,11 @@ pub fn review(
         .collect();
     let inputs = inputs::match_records(&plan, req.artifacts)?;
     let checks = evidence::evaluate(&plan, &plan_id, &inputs, req.checks, issuer, &mut coverage)?;
+    let revoked_producers = provenance::revocations(&plan, revoked, &checks, &mut coverage)?;
     let commentary = notes::collect(&plan, &plan_id, &inputs, req.notes)?;
+    if expected.is_none() && req.remediation.as_ref().is_some_and(remediation::Input::needs_pin) {
+        return Err("scoped repairs require a pinned plan");
+    }
     let remediation = req
         .remediation
         .map(|input| remediation::replay(input, &plan, &plan_id, issuer))
@@ -268,7 +299,8 @@ pub fn review(
     let counts = lineage::counts(&inputs, req.counts)?;
     let replacements =
         lineage::changes(&inputs, req.replacements, &checks, &commentary, &mut coverage)?;
-    let snapshot = Snapshot {
+    let mut snapshot = Snapshot {
+        panel: None,
         counts,
         replacements,
         remediation,
@@ -278,11 +310,46 @@ pub fn review(
         inputs,
         coverage,
         checks,
+        revoked_producers,
         commentary,
     };
-    let session = session::record(&snapshot, req.stops)?;
+    if let Some(input) = req.panel {
+        if !fixture && expected.is_none() {
+            return Err("specialist review requires a pinned plan");
+        }
+        snapshot.panel = Some(panel::coordinate(&mut snapshot, input)?);
+    }
+    finish(snapshot, req.stops, req.advisory_context, req.retention)
+}
+
+// Host annotations can explain a priority or a hold. Neither participates in
+// the signed case, evidence snapshot or deterministic scheduling decision.
+fn finish(
+    snapshot: Snapshot,
+    stops: Vec<session::Notice>,
+    context: Option<advisory::Input>,
+    inventory: Option<privacy::Inventory>,
+) -> Checked<Report> {
+    let session = session::record(&snapshot, stops)?;
     let workflow = coordinator::coordinate(&snapshot, &session);
-    Ok(Report { snapshot, session, workflow, host: None })
+    let observations = provenance::observations(&snapshot);
+    let handoff =
+        snapshot.panel.as_ref().map(|p| p.handoff(&snapshot, observations.verified_controls));
+    let advisory_context = context.map(|input| input.describe(&snapshot)).transpose()?;
+    let mut retention = inventory.map(|input| input.preview(&snapshot)).transpose()?;
+    if let Some(preview) = &mut retention {
+        preview.refresh(&session, &workflow);
+    }
+    Ok(Report {
+        snapshot,
+        observations,
+        handoff,
+        session,
+        workflow,
+        retention,
+        advisory_context,
+        host: None,
+    })
 }
 
 /// Local audit metadata is separate from the evidence snapshot.
@@ -306,6 +373,9 @@ impl Report {
     pub fn with_stop(mut self, notice: session::Notice) -> Checked<Self> {
         self.session = session::record(&self.snapshot, vec![notice])?;
         self.workflow = coordinator::coordinate(&self.snapshot, &self.session);
+        if let Some(preview) = &mut self.retention {
+            preview.refresh(&self.session, &self.workflow);
+        }
         Ok(self)
     }
 }

@@ -37,6 +37,20 @@ pub struct Cli {
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand, Debug)]
 pub enum Commands {
+    /// Compare recorded host files, catalogs and proposed steps without dispatch.
+    #[cfg(feature = "mcp")]
+    ReviewHost {
+        /// Print the embedded release manifest and its digest.
+        #[arg(
+            long,
+            conflicts_with = "expect_manifest",
+            required_unless_present = "expect_manifest"
+        )]
+        manifest: bool,
+        /// Independently approved release digest. Supply the observed inventory on stdin.
+        #[arg(long, required_unless_present = "manifest")]
+        expect_manifest: Option<String>,
+    },
     /// Preview the required controls for a saved project policy on stdin.
     ReviewControls {
         /// Accept a labeled synthetic review only.
@@ -48,6 +62,9 @@ pub enum Commands {
         /// Independently trusted Ed25519 public key for control reports (standard base64).
         #[arg(long)]
         issuer_key: Option<String>,
+        /// Withdraw reliance on this approved producer digest. Repeat for each revocation.
+        #[arg(long, requires = "expect_plan")]
+        revoked_producer: Vec<String>,
         /// Pin the next terminal host event to this session UUID and snapshot.
         #[arg(long, requires = "expect_plan", conflicts_with = "resume_session")]
         arm_session: Option<String>,

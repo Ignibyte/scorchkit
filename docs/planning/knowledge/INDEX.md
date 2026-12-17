@@ -13,6 +13,17 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-foundation-replay-001` | Replay the retained decision after a closeout, after independent verification and after one contradictory retest. Assert each affected part, the open count and the older checkpoint separately. | `AAR-059-foundation-rehearsal` |
+| `PR-scorchkit-reader-admission-001` | Compare supplied records and their exact coverage against the current workflow before admitting an optional reader. Exercise empty and contradictory controls alongside the positive case. | `AAR-058-standalone-decisions` |
+| `PR-scorchkit-host-release-001` | Bind the approved files and role mappings to a separate release ID. Measure effective files and each catalog independently. Keep operational authority separate. | `AAR-057-host-readiness` |
+| `PR-scorchkit-private-handoff-001` | Normalize private text before deriving identities or rendering any copy. Hold retention on uncertain inventory or activity and keep dated context outside proof. | `AAR-056-private-review-context` |
+| `PR-scorchkit-signed-repair-scope-001` | Sign the complete repair scope ID alongside the individual part and retain a failure on the affected revision. | `AAR-055-repair-scope` |
+| `PR-scorchkit-handoff-history-001` | Bind a successor to its prior assignment, normalized opinion and reason. Preserve other assignments and exclude superseded opinions from the current tally. | `AAR-054-specialist-handoffs` |
+| `PR-scorchkit-producer-withdrawal-001` | Bind producer measurements to both the approved plan and signed claim, then withdraw current reliance without rewriting historical checks. | `AAR-053-evidence-provenance` |
+| `PR-scorchkit-current-claim-counts-001` | Count current case outcomes separately from historical decisions and distinct observation digests. | `AAR-052-replay-coverage` |
+| `PR-scorchkit-foundation-trial-001` | Prove reusable review behavior on synthetic records first. Require separate evidence for product conclusions. | `AAR-051-foundation-roadmap` |
+| `PR-scorchkit-evidence-coverage-001` | Check the expected input inventory and a complete end record before interpreting success. Preserve skipped dimensions and unknown coverage. | `AAR-050-review-roadmap` |
+| `PR-scorchkit-specialist-round-001` | Reserve room for every reply before issuing assignments tied to an immutable base. | `AAR-049-specialist-review` |
 | `PR-scorchkit-coordinated-review-001` | Prioritize adverse evidence before requesting missing inputs. Replay host events against a pinned snapshot without granting execution authority. | `AAR-048-coordinated-review` |
 | `PR-scorchkit-review-coverage-report-001` | Link every historical citation, but invalidate a current pass only when that decision relied on replaced evidence. | `AAR-047-review-coverage-report` |
 | `PR-scorchkit-review-fix-independence-001` | Verify the original change and attested identities before counting a separate approval. Keep subsequent contradictory results visible. | `AAR-046-review-fix-independence` |

@@ -23,6 +23,7 @@ pub(super) fn read(
     fixture: bool,
     expected: Option<&str>,
     issuer: Option<&str>,
+    revoked: &[String],
     output: Option<&OutputFormat>,
     arm: Option<&str>,
     resume: Option<&str>,
@@ -46,7 +47,7 @@ pub(super) fn read(
         return Err(fail("control input exceeds limit"));
     }
     let req = serde_json::from_slice(&bytes).map_err(|_| fail("invalid control document"))?;
-    let report = controls::review(req, fixture, expected, issuer).map_err(fail)?;
+    let report = controls::review(req, fixture, expected, issuer, revoked).map_err(fail)?;
     let report = if let Some(key) = arm.or(resume) {
         // Reserve space for the bounded host receipt and terminal notice before
         // authorizing creation of a persistent record.

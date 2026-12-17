@@ -10,6 +10,10 @@ use std::{error::Error, net::SocketAddr, path::Path, sync::Arc, time::Duration};
 use tokio::process::Command;
 use uuid::Uuid;
 
+#[cfg(feature = "mcp")]
+#[path = "../support/host_inventory.rs"]
+mod host_inventory;
+
 #[path = "inventory.rs"]
 pub mod inventory;
 
@@ -289,7 +293,13 @@ async fn managed_client(path: &Path, id: &str) -> TestResult<Value> {
         .collect::<Vec<_>>();
     tools.sort();
     assert_eq!(tools, ["review_catalog", "review_step"]);
-    for absent in ["shell", "object_write", "control_command"] {
+    let (release, mut observed) = host_inventory::observe()?;
+    observed["managed_stdio"] = json!({"complete": true, "tools": tools});
+    observed["steps"] = json!([{"workflow":"managed-review","transport":"managed_stdio","operation":"review_catalog"}]);
+    let checked = host_inventory::compare(&release, &observed, true)?;
+    assert_eq!(checked["managed_stdio"], "matched");
+    assert_eq!(checked["steps"][0]["reason"], "published_read");
+    for absent in ["list_modules", "shell", "object_write", "control_command"] {
         assert!(client.call_tool(Call::new(absent)).await.is_err());
     }
     let catalog = client

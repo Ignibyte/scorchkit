@@ -1,0 +1,66 @@
+{
+  "schema": "scorchkit.controls/v1",
+  "fixture": true,
+  "project": "sample/checkout",
+  "policy_version": 1,
+  "engagement_id": "3ec89cb5-2ce2-46fe-a558-ab6ea48d288c",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "purpose": "release_review",
+  "controls": [
+    {
+      "id": "TENANT"
+    },
+    {
+      "id": "SESSION"
+    },
+    {
+      "id": "AUDIT"
+    },
+    {
+      "id": "BUILD"
+    }
+  ],
+  "artifacts": [
+    {
+      "name": "boundary.json",
+      "kind": "control_test",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "name": "browser.json",
+      "kind": "control_test",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "name": "events.json",
+      "kind": "control_test",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    {
+      "name": "release.json",
+      "kind": "build_provenance",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+    }
+  ],
+  "panel": {
+    "round_id": "94d08dc3-fadd-450c-b31e-ba7a9cb5a111",
+    "briefs": [
+      {
+        "control": "TENANT",
+        "evidence": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      {
+        "control": "SESSION",
+        "evidence": "2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      {
+        "control": "AUDIT",
+        "evidence": "3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      {
+        "control": "BUILD",
+        "evidence": "4444444444444444444444444444444444444444444444444444444444444444"
+      }
+    ]
+  }
+}

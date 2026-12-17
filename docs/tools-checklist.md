@@ -8,6 +8,11 @@ not join an implicit profile, widen engagement scope, or grant an effect.
 Run `scorchkit doctor --deep` to check presence, executable paths, reviewed versions, and tool-specific
 runtime requirements. `src/cli/doctor.rs::tool_specs()` is authoritative; this file mirrors it.
 
+For tools under consideration, consult the [research decisions](research/README.md).
+They are separate from this supported inventory. [Guardana and AgentShield](research/standalone-decisions.md)
+were evaluated offline and excluded from the current deployment. Their absence
+leaves the native evidence review available.
+
 ## Recommended application-security layers
 
 | Layer | Install when | Common tools |

@@ -24,7 +24,7 @@ fn digest(value: &impl Serialize) -> ReviewResult<String> {
     Ok(canonical_json_sha256(&document))
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Scope {
     pub results_pending: Option<bool>,
     pub origin: &'static str,
@@ -34,7 +34,7 @@ pub struct Scope {
     pub fixture: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Observation {
     pub id_sha256: String,
     pub severity: Severity,
@@ -155,6 +155,67 @@ impl Case {
     }
 }
 
+/// Counts concern only the submitted records. A passing claim is never independent proof.
+#[derive(Clone, Copy, Serialize)]
+pub struct Counts {
+    pub expected: usize,
+    pub received: usize,
+    pub accepted: usize,
+}
+
+/// Reconstructed after the entire decision chain validates, outside the saved identities.
+#[derive(Serialize)]
+pub struct Reconciliation {
+    pub source_records: Counts,
+    pub distinct_source_digests: usize,
+    pub decisions_replayed: usize,
+    pub current_check_claims: Counts,
+    pub by_case: BTreeMap<String, Counts>,
+    pub cases_needing_action: usize,
+    pub context_requests: usize,
+    pub failed_checks: usize,
+    pub independent_unexamined: usize,
+}
+
+impl Reconciliation {
+    fn summarize(
+        source_records: Counts,
+        distinct_source_digests: usize,
+        cases: &BTreeMap<String, Case>,
+        decisions_replayed: usize,
+        ledger: &ExplorationLedger,
+    ) -> Self {
+        // A new change clears the prior result. Count the current state, never historical votes.
+        let by_case: BTreeMap<_, _> = cases
+            .iter()
+            .map(|(id, case)| {
+                let check = Counts {
+                    expected: 1,
+                    received: usize::from(case.verification.is_some()),
+                    accepted: usize::from(case.state == State::CheckPassed),
+                };
+                (id.clone(), check)
+            })
+            .collect();
+        let current_check_claims = Counts {
+            expected: by_case.len(),
+            received: by_case.values().map(|c| c.received).sum(),
+            accepted: by_case.values().map(|c| c.accepted).sum(),
+        };
+        Self {
+            source_records,
+            distinct_source_digests,
+            decisions_replayed,
+            cases_needing_action: cases.len() - current_check_claims.accepted,
+            current_check_claims,
+            by_case,
+            context_requests: cases.values().filter(|c| c.state == State::NeedsContext).count(),
+            failed_checks: cases.values().filter(|c| c.failed()).count(),
+            independent_unexamined: ledger.coverage.unexamined.len(),
+        }
+    }
+}
+
 #[derive(Serialize)]
 pub struct Report {
     pub schema: &'static str,
@@ -163,13 +224,40 @@ pub struct Report {
     pub cases: BTreeMap<String, Case>,
     pub events: Vec<Event>,
     pub checks_passed: usize,
+    pub reconciliation: Reconciliation,
     pub assessment: &'static str,
     pub run: InvestigationRun,
     pub run_digest: String,
     pub ledger: ExplorationLedger,
 }
 
-pub fn review(scope: Scope, items: Vec<Observation>, events: Vec<Event>) -> ReviewResult<Report> {
+impl Report {
+    /// Exact serialized record used by the saved JSON reader, including its final newline.
+    pub(crate) fn json_record(&self) -> ReviewResult<Vec<u8>> {
+        let mut bytes = serde_json::to_vec(self).map_err(|_| "cannot encode report")?;
+        bytes.push(b'\n');
+        Ok(bytes)
+    }
+
+    /// Reconstruct the unmodified original projection before any reviewer events.
+    pub(crate) fn original_digest(&self) -> ReviewResult<String> {
+        let original = review(
+            self.scope.clone(),
+            self.reconciliation.source_records.expected,
+            self.cases.values().map(|case| case.observation.clone()).collect(),
+            Vec::new(),
+        )?;
+        Ok(scorchkit_core::sha256_hex(&original.json_record()?))
+    }
+}
+
+fn review(
+    scope: Scope,
+    expected_records: usize,
+    items: Vec<Observation>,
+    events: Vec<Event>,
+) -> ReviewResult<Report> {
+    let received = items.len();
     let mut unique = BTreeSet::new();
     let mut evidence = BTreeSet::new();
     let mut cases = BTreeMap::new();
@@ -191,6 +279,7 @@ pub fn review(scope: Scope, items: Vec<Observation>, events: Vec<Event>) -> Revi
             },
         );
     }
+    let distinct_source_digests = evidence.len();
     let initial = digest(&("external-review/v1", &scope, cases.keys().collect::<Vec<_>>()))?;
     let mut head = initial.clone();
     for event in &events {
@@ -209,7 +298,13 @@ pub fn review(scope: Scope, items: Vec<Observation>, events: Vec<Event>) -> Revi
     }
     let (run, ledger) = ledger::compile(&scope, &initial, &cases, &events)?;
     let run_digest = run.identity().map_err(|_| "invalid review identity")?;
-    let checks_passed = cases.values().filter(|c| c.state == State::CheckPassed).count();
+    let reconciliation = Reconciliation::summarize(
+        Counts { expected: expected_records, received, accepted: cases.len() },
+        distinct_source_digests,
+        &cases,
+        events.len(),
+        &ledger,
+    );
     let assessment = if scope.results_pending.is_none() {
         "No saved findings supplied. Processing status and assessment coverage unknown."
     } else if cases.is_empty() {
@@ -223,7 +318,8 @@ pub fn review(scope: Scope, items: Vec<Observation>, events: Vec<Event>) -> Revi
         head,
         cases,
         events,
-        checks_passed,
+        checks_passed: reconciliation.current_check_claims.accepted,
+        reconciliation,
         assessment,
         run,
         run_digest,

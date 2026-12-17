@@ -1,8 +1,17 @@
 # ScorchKit roadmap
 
-**Local review beta · Reviewed 2026-12-16**
+**Local review beta · Reviewed 2026-12-17**
 
-The ordered product roadmap is complete through SK-057. Tickets 036–038
+**The synthetic review is complete.** The [rehearsal report](../guide/foundation-rehearsal.md)
+shows what the manager retained, what changed on retest and which inputs
+were rejected. Check the [release receipt](FOUNDATION.md#6-foundation-rehearsal)
+before starting the [private PHP evidence review](#after-the-foundation).
+Product verification remains open.
+
+## Delivered
+
+The original SK series is complete through SK-057. The repository ticket
+numbers below follow a separate sequence. Tickets 036–038
 added the review ledger, managed inventory and isolated Linux client. Ticket
 040 adds [offline review of saved Daybreak findings](../guide/saved-findings.md).
 Tickets 041–047 add [offline control reviews](../guide/control-reviews.md)
@@ -11,17 +20,85 @@ reviewer notes, stop records, independent fix review and private reports.
 Ticket 048 connects the [review workflow](../guide/control-reviews.md#follow-the-review-workflow)
 to opt-in host stops and a read-only Daybreak handoff. The coordinator
 selects evidence for review without starting agents or scans.
+Ticket 049 adds a [host-managed specialist round](../guide/specialist-review.md)
+with skill-bound assignments, a separate closing review and explicit gaps on early stop.
+Ticket 050 evaluated [33 sources](../research/source-register.md) and tested two
+standalone readers on synthetic data. Ticket 051 schedules the resulting work.
+Tickets 052–056 cover [saved evidence](../architecture/review-evidence.md),
+handoffs, dated retests and [private context](../guide/private-review-context.md).
+Ticket 057 checks [the host release](../guide/host-readiness.md) and reconciles
+the packaged instructions with the published operations.
+Ticket 058 closes [both standalone comparisons](../research/standalone-decisions.md).
+Neither program is a prerequisite or part of the release.
+Ticket 059 joins the specialist round, trusted Stop, repeated replay and
+signed repair checks in a [single scenario](../guide/foundation-rehearsal.md#repeat-the-checks).
 See [the readiness decision](LOCAL-BETA.md) for scope and limits.
 Check the [open queue](tickets/INDEX.md) for
 current work and the [baseline history](BASELINE.md) for earlier releases.
 
-## What is left
+## Milestones in order
+
+The [work log](FOUNDATION.md#work-log) links the first six steps to their
+implementation and checks. They use synthetic data. Step 7 has its own scope,
+issuers and evidence. Keep one implementation [ticket](tickets/INDEX.md)
+active at a time.
+
+| Order | Deliverable | What must be true to advance |
+|---|---|---|
+| 1 | [Evidence and replay](FOUNDATION.md#1-evidence-and-replay) | Consistent replay can still show incomplete coverage. Duplicate summaries count once. A changed artifact or wrong signature cannot satisfy a case. |
+| 2 | [Manager and specialist handoffs](FOUNDATION.md#2-manager-and-specialist-handoffs) | Interrupted rounds retain pending work, disagreements and reassignment history. A partial handoff explains exactly what is missing. |
+| 3 | [Fix decisions, privacy and advisory context](FOUNDATION.md#3-fix-decisions-privacy-and-advisory-context) | Reports preserve original evidence and unverified scope. Retests, redaction, retention and dated advisory changes survive replay. |
+| 4 | [Host and skill readiness](FOUNDATION.md#4-host-and-skill-readiness) | A second host reconciles skills and MCP operations, rejects stale assignments and reproduces a trusted Stop. |
+| 5 | [Standalone tool decisions](FOUNDATION.md#5-standalone-tool-decisions) | Compare Guardana and AgentShield separately against native checks. Deliver any admitted adapter or document the reason to exclude it. |
+| 6 | [Foundation rehearsal](FOUNDATION.md#6-foundation-rehearsal) | Run the entire synthetic review through fix, independent verification, Stop, restart and reopening. Keep negative cases unresolved or rejected and retain the delivery receipt. |
+| 7 | [Private PHP product review](#after-the-foundation) | Pin the product boundary, confirm independent evidence and verify a genuine case. Preserve any unmet requirement. |
+
+The build includes the ten selected design improvements and checks derived
+from all three references. [Nine deferred candidates](FOUNDATION.md#deferred-candidates)
+have explicit reasons to revisit them. [Ten exclusions](FOUNDATION.md#excluded-from-the-build)
+stay outside the build. Neither group delays the foundation rehearsal.
+
+## After the foundation
+
+**Step 7 · PHP Lotline.** Once the milestone 6 receipt matches, review saved
+evidence privately in this order. Keep application data and case identifiers
+outside this repository. The foundation check confers no target permissions.
+
+1. **Agree on product scope.** The product owner and manager pin the PHP revision,
+   organization boundary, deployment isolation, role matrix, sensitive actions
+   and required cases. Identify an owner for each gap. Keep Rustal evidence separate.
+2. **Connect independent product evidence.** The CI maintainer and verifier
+   start with session termination, then cover applicable isolation decisions,
+   audit events and release inventory. Authenticate the issuer and retain the
+   signed results, unresolved controls and redacted report.
+3. **Verify one genuine case.** Reconcile a complete nonempty saved review,
+   original evidence, fix revision and independent receipt. Replay after restart
+   and check that contradictory evidence reopens the decision. If a genuine
+   case is unavailable, keep this step open.
+
+Future specialist roles may cover dependencies, effective configuration, data
+privacy or fix verification. Add a role only when its question, inputs, adverse
+evidence and completion rule are distinct. Broader shared use also requires
+authenticated custody, concurrent edit handling and a retention policy.
+
+## Tool and design policy
+
+The [33-source review](../research/README.md) maps each candidate to a stage.
+The [standalone evaluations](../research/standalone-decisions.md) found
+that neither an inspection exit nor a configuration grade proves coverage.
+Keep the signed result, complete input inventory and Stop record authoritative.
+
+- Use independently distributed task executables through a reviewed boundary. Verify provenance, license, platform support, permissions, egress, output limits and cleanup on a synthetic fixture before adoption. Keep tool output as attributed evidence.
+- For agent frameworks and skills, document the useful behavior and its failure cases, then design an original implementation against ScorchKit contracts. Do not transplant source, prompts, rules or workflows.
+- Keep models and external services behind explicit host decisions. Measure a candidate against the current workflow on the same records. An evaluation grants no standing installation or execution authority.
+
+## Other decisions
 
 | Decision | Evidence and next step |
 |---|---|
 | Deploy on another host | Run the [isolation check](../guide/isolated-review.md) with a disposable cell on that host before using real records. The reference test covers one Linux configuration. |
 | Finish timestamp maintenance | The root storage feature still uses `chrono` and `croner`. The [migration notes](intake/INTAKE-timestamp-compatibility.md) record schedule differences that a replacement must resolve while preserving saved references. |
-| Reconcile older Codex skills | The [workflow coordinator](../architecture/appsec-workflows.md) references planning operations retired from [general MCP](../architecture/mcp.md#tools). Decide whether to adapt those instructions to saved evidence. Until then, stop at unavailable steps. |
+| Qualify a host release | Compare the [reviewed files and catalogs](../guide/host-readiness.md), then confirm effective configuration, session access and trusted callbacks on that machine. Repeat after upgrading. |
 | Consider broader review features | The [suite proposal](intake/INTAKE-security-suite-architecture.md) describes additional coverage, assessment packs and a shared work graph. The [investigation proposal](intake/INTAKE-investigation-workflow.md) goes beyond inventory. Each expansion needs a scoped ticket. |
 
 An intake describes a proposal. Its original `candidate` label may survive
@@ -33,7 +110,7 @@ start new work.
 ## Investigation review loop
 
 Start with the [operator guide](../guide/managed-review.md) or open the
-[sample timeline](../../tests/fixtures/console/review.html). The local beta
+[sample timeline](../../tests/fixtures/console/review.html). The inventory workflow
 answers a single, verifiable question about a retained inventory. It reads
 Cargo and npm lockfiles or supplied CycloneDX and SPDX JSON documents. A count only describes that input.
 
