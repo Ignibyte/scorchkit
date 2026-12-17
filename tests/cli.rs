@@ -466,6 +466,9 @@ fn test_cli_infra_help() {
         .stdout(predicate::str::contains("target").or(predicate::str::contains("TARGET")));
 }
 
+#[path = "cli/controls.rs"]
+mod controls;
+
 #[path = "cli/imported.rs"]
 mod imported;
 #[cfg(unix)]

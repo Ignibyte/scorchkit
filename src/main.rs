@@ -43,7 +43,11 @@ async fn main() {
     let stdio = false;
     if stdio
         || review_output
-        || matches!(cli.command, scorchkit::cli::args::Commands::ReviewFindings { .. })
+        || matches!(
+            cli.command,
+            scorchkit::cli::args::Commands::ReviewFindings { .. }
+                | scorchkit::cli::args::Commands::ReviewControls { .. }
+        )
     {
         subscriber.with_writer(std::io::stderr).init();
     } else {

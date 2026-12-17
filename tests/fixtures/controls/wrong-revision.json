@@ -1,0 +1,14 @@
+{
+  "claim": {
+    "plan_id": "5269914ae0a4ec9a6e278c2af76a291a7ddfc7290bdb2e835a2f71a39140839e",
+    "parent": "c13c1ad6d8467f863a0c15a87a5468f1f95f82666d2976111c6e787c15b9be13",
+    "case_id": "d7893eaa8c27494afc7236a78879e81e906904780558b99083e8f523e9b96fa1",
+    "change": "d60f54b16b3d9236bf9095d3658f92c240acf4e69e7602529e507aaf00738be0",
+    "revision": "cccccccccccccccccccccccccccccccccccccccc",
+    "author_sha256": "de87873418555d22d066c74650f880b5a50fcec10a6232fa80b44d7faad726de",
+    "reviewer_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "evidence_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "result": "passed"
+  },
+  "signature": "w0I5hFLY+6UOfrCOWsm1lvap9tqrBh4175R3pNw0+ab4PIqT2we48UQKQNM+NeiLWkklEi/JG0VDXqy2MebfCQ=="
+}

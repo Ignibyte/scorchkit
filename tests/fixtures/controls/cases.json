@@ -1,0 +1,133 @@
+{
+  "schema": "scorchkit.controls/v1",
+  "fixture": true,
+  "project": "sample/checkout",
+  "policy_version": 1,
+  "engagement_id": "3ec89cb5-2ce2-46fe-a558-ab6ea48d288c",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "purpose": "release_review",
+  "controls": [
+    {
+      "id": "TENANT"
+    },
+    {
+      "id": "SESSION"
+    },
+    {
+      "id": "AUDIT"
+    },
+    {
+      "id": "BUILD"
+    }
+  ],
+  "release_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "artifacts": [
+    {
+      "name": "sample0",
+      "kind": "control_test",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "name": "sample1",
+      "kind": "control_test",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "name": "sample2",
+      "kind": "control_test",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    {
+      "name": "sample3",
+      "kind": "build_provenance",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+    },
+    {
+      "name": "sample4",
+      "kind": "spdx",
+      "sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+    }
+  ],
+  "checks": [
+    {
+      "claim": {
+        "plan_id": "7e749be1b0da6f7401642ccbcf347d8d8beabac36886a2221addb646bec137dc",
+        "build": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "inventory": null,
+        "summary": "passed",
+        "control": "TENANT",
+        "evidence": "1111111111111111111111111111111111111111111111111111111111111111",
+        "cases": [
+          {
+            "case": "allow",
+            "result": "passed"
+          },
+          {
+            "case": "deny",
+            "result": "passed"
+          }
+        ]
+      },
+      "signature": "pCck5kTuBEFFKf3RSKBFEJZi6g3O7gmweAblvGBnXV8w7en2b5Yc8LBdGg9OjaA6ldQcq3G1HcK6m9IneA5/CA=="
+    },
+    {
+      "claim": {
+        "plan_id": "7e749be1b0da6f7401642ccbcf347d8d8beabac36886a2221addb646bec137dc",
+        "build": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "inventory": null,
+        "summary": "passed",
+        "control": "SESSION",
+        "evidence": "2222222222222222222222222222222222222222222222222222222222222222",
+        "cases": [
+          {
+            "case": "sign_out",
+            "result": "failed"
+          }
+        ]
+      },
+      "signature": "LKV+XlOqVU9rg9o2ehItxWMm0vzGsz5v+x/Ly/17OvGCynogRcfUSHcEEuQQN3N5TiUF+KXjvgNuc41LTvOqDA=="
+    },
+    {
+      "claim": {
+        "plan_id": "7e749be1b0da6f7401642ccbcf347d8d8beabac36886a2221addb646bec137dc",
+        "build": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "inventory": null,
+        "summary": "passed",
+        "control": "AUDIT",
+        "evidence": "3333333333333333333333333333333333333333333333333333333333333333",
+        "cases": [
+          {
+            "case": "attribution",
+            "result": "passed"
+          },
+          {
+            "case": "redaction",
+            "result": "passed"
+          },
+          {
+            "case": "completeness",
+            "result": "passed"
+          }
+        ]
+      },
+      "signature": "rF3z2ZD7OX3EW+Ax2NtQQM25P0X7X2QAaynFrqMs/LgKn4uSuooUE2WX8tl+eNvbFf7yAqsvoQVIY8Vxy3ulCw=="
+    },
+    {
+      "claim": {
+        "plan_id": "7e749be1b0da6f7401642ccbcf347d8d8beabac36886a2221addb646bec137dc",
+        "build": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "inventory": "5555555555555555555555555555555555555555555555555555555555555555",
+        "summary": "passed",
+        "control": "BUILD",
+        "evidence": "4444444444444444444444444444444444444444444444444444444444444444",
+        "cases": [
+          {
+            "case": "binding",
+            "result": "passed"
+          }
+        ]
+      },
+      "signature": "0SaB+RQbR9vxCZQdcuv6KyhRvUOhwPdQAC6/fqiPlWRNnVrptarC5IYCpFssByCQxmR1T4x7oU82tnbFmvSDBA=="
+    }
+  ]
+}

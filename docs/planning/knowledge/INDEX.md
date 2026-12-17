@@ -13,6 +13,13 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-review-coverage-report-001` | Link every historical citation, but invalidate a current pass only when that decision relied on replaced evidence. | `AAR-047-review-coverage-report` |
+| `PR-scorchkit-review-fix-independence-001` | Verify the original change and attested identities before counting a separate approval. Keep subsequent contradictory results visible. | `AAR-046-review-fix-independence` |
+| `PR-scorchkit-review-stop-records-001` | Bind stop notices to a saved snapshot. Deduplicate identical notifications without completing unresolved controls. | `AAR-045-review-stop-records` |
+| `PR-scorchkit-review-specialist-notes-001` | Group disagreements by control and exact evidence digest. Do not let commentary alter control decisions. | `AAR-044-review-specialist-notes` |
+| `PR-scorchkit-review-control-evidence-001` | Verify complete case sets against an independently pinned issuer and exact plan before accepting a reported pass. | `AAR-043-review-control-evidence` |
+| `PR-scorchkit-review-input-coverage-001` | Index saved input matches by digest and keep source availability separate from inventory compatibility. | `AAR-042-review-input-coverage` |
+| `PR-scorchkit-defensive-review-goals-001` | Bind review obligations before measuring availability. Preserve excluded questions with their reasons. | `AAR-041-defensive-review-goals` |
 | `PR-scorchkit-cli-profile-001` | Forward only LLVM_PROFILE_FILE when isolating CLI tests. Check measured lines in each new file. | `AAR-040-imported-reviews` |
 | `PR-scorchkit-external-review-claims-001` | Keep imported checks as hints. Bind each result to a case, change, revision and fresh evidence. | `AAR-040-imported-reviews` |
 | `PR-scorchkit-surface-specific-guidance-001` | Check guidance against the exact published tools and model access on the intended surface. | `AAR-039-documentation-refresh` |

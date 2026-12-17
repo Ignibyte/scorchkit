@@ -3,6 +3,7 @@ pub mod args;
 pub(crate) mod control_adapter;
 #[cfg(feature = "control-api")]
 pub mod control_api;
+mod controls;
 #[cfg(feature = "storage")]
 pub mod db;
 pub mod doctor;

@@ -69,9 +69,7 @@ pub(super) fn observe(module: Inventory, bytes: &[u8]) -> Option<Count> {
             (bom.components.len(), "imported_bom")
         }
     };
-    let citation = sha256_hex(
-        format!("inventory/v1:{}:{}:{packages}", module.id(), sha256_hex(bytes)).as_bytes(),
-    );
+    let citation = module.citation(&sha256_hex(bytes), packages);
     Some(Count { packages, origin: origin.into(), citation })
 }
 

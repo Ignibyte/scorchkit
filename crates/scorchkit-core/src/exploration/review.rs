@@ -28,6 +28,11 @@ pub enum Inventory {
 }
 
 impl Inventory {
+    /// Stable citation for a saved inventory count. This digest alone cannot prove an observation.
+    #[must_use]
+    pub fn citation(self, artifact: &str, packages: usize) -> String {
+        crate::sha256_hex(format!("inventory/v1:{}:{artifact}:{packages}", self.id()).as_bytes())
+    }
     /// Ordered list for discovery. Every member still requires a current grant.
     pub const ALL: [Self; 4] = [Self::CargoLock, Self::CycloneDx, Self::NpmLock, Self::Spdx];
 

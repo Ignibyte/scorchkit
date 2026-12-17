@@ -2,6 +2,7 @@
 //! No project writes, implicit findings, scanner proof or execution authority.
 
 mod ledger;
+pub mod projection;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -47,7 +48,7 @@ pub struct Event {
     parent: String,
     case_id: String,
     reviewer_sha256: String,
-    evidence_sha256: String,
+    pub evidence_sha256: String,
     decision: Decision,
 }
 
@@ -82,7 +83,7 @@ enum State {
 pub struct Case {
     pub observation: Observation,
     state: State,
-    change: Option<String>,
+    pub change: Option<String>,
     pub fix_revision: Option<String>,
     pub verification: Option<String>,
     #[serde(skip)]
@@ -90,6 +91,9 @@ pub struct Case {
 }
 
 impl Case {
+    pub fn failed(&self) -> bool {
+        self.state == State::CheckFailed
+    }
     pub const fn next_step(&self) -> &'static str {
         match self.state {
             State::NeedsTriage => "needs triage",
@@ -156,7 +160,7 @@ pub struct Report {
     pub scope: Scope,
     pub head: String,
     pub cases: BTreeMap<String, Case>,
-    events: Vec<Event>,
+    pub events: Vec<Event>,
     pub checks_passed: usize,
     pub assessment: &'static str,
     pub run: InvestigationRun,

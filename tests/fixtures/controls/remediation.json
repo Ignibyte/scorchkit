@@ -1,0 +1,152 @@
+{
+  "schema": "scorchkit.controls/v1",
+  "fixture": true,
+  "project": "sample/checkout",
+  "policy_version": 1,
+  "engagement_id": "3ec89cb5-2ce2-46fe-a558-ab6ea48d288c",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "purpose": "release_review",
+  "controls": [
+    {
+      "id": "TENANT"
+    },
+    {
+      "id": "SESSION"
+    },
+    {
+      "id": "AUDIT"
+    },
+    {
+      "id": "BUILD"
+    }
+  ],
+  "remediation": {
+    "review": {
+      "schema": "scorchkit.daybreak/v1",
+      "engagement_id": "3ec89cb5-2ce2-46fe-a558-ab6ea48d288c",
+      "repository": "sample/checkout",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fixture": true,
+      "total": 2,
+      "offset": 0,
+      "results_pending": false,
+      "next_cursor": null,
+      "items": [
+        {
+          "id": "commit:demo-one",
+          "repository": "sample/checkout",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "source": "commit_scan",
+          "criticality": "high",
+          "status": "closed",
+          "evidence_sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        {
+          "id": "imported:demo-two",
+          "repository": "sample/checkout",
+          "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "source": "imported",
+          "criticality": "low",
+          "status": "new",
+          "evidence_sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+        }
+      ],
+      "events": [
+        {
+          "parent": "3fa1e90e74dc28e292a0cff5c72fd380bb16037a4de5df0a8e98da0fa7587fbb",
+          "case_id": "d7893eaa8c27494afc7236a78879e81e906904780558b99083e8f523e9b96fa1",
+          "reviewer_sha256": "de87873418555d22d066c74650f880b5a50fcec10a6232fa80b44d7faad726de",
+          "evidence_sha256": "dae67da4e16569a875626fbcd81c26b389173bf687059bf27cdd67e8e1dc5081",
+          "decision": {
+            "kind": "request_context"
+          }
+        },
+        {
+          "parent": "e30610c2c179fe46fb89ffa0dc299c2b5c5ae6f2ba6afb5ae6af1ac8dfa0360b",
+          "case_id": "d7893eaa8c27494afc7236a78879e81e906904780558b99083e8f523e9b96fa1",
+          "reviewer_sha256": "de87873418555d22d066c74650f880b5a50fcec10a6232fa80b44d7faad726de",
+          "evidence_sha256": "8a83d94d44b74afe4f81305048bf6e5b3f5f5ba22a2947652fdcf5b83290fc8c",
+          "decision": {
+            "kind": "confirm"
+          }
+        },
+        {
+          "parent": "fabb52e7b53da404196a9f9d8c8a5a243d50d0d7038fa060287e4304051d8bb0",
+          "case_id": "d7893eaa8c27494afc7236a78879e81e906904780558b99083e8f523e9b96fa1",
+          "reviewer_sha256": "de87873418555d22d066c74650f880b5a50fcec10a6232fa80b44d7faad726de",
+          "evidence_sha256": "aa2f4fa70b74a4b8851e3247959596141665da2a6bb16b4d52db4fc81653a707",
+          "decision": {
+            "kind": "remediate",
+            "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        {
+          "parent": "d60f54b16b3d9236bf9095d3658f92c240acf4e69e7602529e507aaf00738be0",
+          "case_id": "d7893eaa8c27494afc7236a78879e81e906904780558b99083e8f523e9b96fa1",
+          "reviewer_sha256": "de87873418555d22d066c74650f880b5a50fcec10a6232fa80b44d7faad726de",
+          "evidence_sha256": "4cfd63eccc4aae3388b8705807a407d510eca5e210da3d342679870a05ed8dd1",
+          "decision": {
+            "kind": "verify",
+            "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "change": "d60f54b16b3d9236bf9095d3658f92c240acf4e69e7602529e507aaf00738be0",
+            "result": "passed",
+            "receipt_sha256": "1e838a78e4d2ad663a78c239d53779bfa82bd9281c1bd53f6ad6e3f694828c25"
+          }
+        },
+        {
+          "parent": "a0b1f521cbeddeecc3e32dbcf64985befda516fe4e202f2e7756a86c6207b37b",
+          "case_id": "011da6fa1961d43e44a41233b87c894370fd7f7a35fa037cfbb486abb23d989a",
+          "reviewer_sha256": "de87873418555d22d066c74650f880b5a50fcec10a6232fa80b44d7faad726de",
+          "evidence_sha256": "9bc9a4f2ff5e3b2d7f968f44e1ef7e093056a22f363741faad57b73a005378f6",
+          "decision": {
+            "kind": "request_context"
+          }
+        }
+      ]
+    },
+    "decisions": [
+      {
+        "claim": {
+          "plan_id": "5269914ae0a4ec9a6e278c2af76a291a7ddfc7290bdb2e835a2f71a39140839e",
+          "parent": "c13c1ad6d8467f863a0c15a87a5468f1f95f82666d2976111c6e787c15b9be13",
+          "case_id": "d7893eaa8c27494afc7236a78879e81e906904780558b99083e8f523e9b96fa1",
+          "change": "d60f54b16b3d9236bf9095d3658f92c240acf4e69e7602529e507aaf00738be0",
+          "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "author_sha256": "de87873418555d22d066c74650f880b5a50fcec10a6232fa80b44d7faad726de",
+          "reviewer_sha256": "de87873418555d22d066c74650f880b5a50fcec10a6232fa80b44d7faad726de",
+          "evidence_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "result": "passed"
+        },
+        "signature": "4abHXv5uVbFj9X4iLpsGZrgS7BvO0EvUlXA3wqQZCWbl6uVmZQE448kvQuyMvHg07o/MyFDN1X+IPLrIArq/Cg=="
+      },
+      {
+        "claim": {
+          "plan_id": "5269914ae0a4ec9a6e278c2af76a291a7ddfc7290bdb2e835a2f71a39140839e",
+          "parent": "d6a5878c35f850cc16fa2576f96d23b79e352b4022030e0fcb104a947c8f740f",
+          "case_id": "d7893eaa8c27494afc7236a78879e81e906904780558b99083e8f523e9b96fa1",
+          "change": "d60f54b16b3d9236bf9095d3658f92c240acf4e69e7602529e507aaf00738be0",
+          "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "author_sha256": "de87873418555d22d066c74650f880b5a50fcec10a6232fa80b44d7faad726de",
+          "reviewer_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "evidence_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+          "result": "passed"
+        },
+        "signature": "s/HBre5L6EU4qv2v6t52xrF1CcGyNZPvFrMH+dyFMxfhEnH73YitoGlYoD1MqezTY/dJ5hdJfixHu68oCclABg=="
+      },
+      {
+        "claim": {
+          "plan_id": "5269914ae0a4ec9a6e278c2af76a291a7ddfc7290bdb2e835a2f71a39140839e",
+          "parent": "0717a38fe4273a86f84615401230bbb249220990df95759636aa5332c3bee851",
+          "case_id": "d7893eaa8c27494afc7236a78879e81e906904780558b99083e8f523e9b96fa1",
+          "change": "d60f54b16b3d9236bf9095d3658f92c240acf4e69e7602529e507aaf00738be0",
+          "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "author_sha256": "de87873418555d22d066c74650f880b5a50fcec10a6232fa80b44d7faad726de",
+          "reviewer_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "evidence_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+          "result": "failed"
+        },
+        "signature": "FPsfAwGp/2sA1oQtAEBGqlF/QA4upu3E6d5tihm/E0/FLv8tFcjn+G/zo5p+HibMhRFJCFVqYDAjIBcgTwt8Bw=="
+      }
+    ]
+  }
+}

@@ -248,6 +248,14 @@ A count describes records in that input. It cannot establish vulnerability
 status. The [isolated Linux deployment](docs/guide/isolated-review.md) pins one
 module and runs the reference client without a shell, network or storage access.
 
+### Control review
+
+Use [the offline control review](docs/guide/control-reviews.md) to declare
+policy questions and expected proof for an exact project revision.
+`scorchkit review-controls` reads JSON on stdin and returns a stable plan ID.
+Compare signed checks, reviewer disagreements and fix history with the
+remaining gaps. Use `--output html` for a self-contained private report.
+
 ### Saved Daybreak findings
 
 Use [the offline review guide](docs/guide/saved-findings.md) to import a

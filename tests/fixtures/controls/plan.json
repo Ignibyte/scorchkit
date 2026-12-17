@@ -1,0 +1,23 @@
+{
+  "schema": "scorchkit.controls/v1",
+  "fixture": true,
+  "project": "sample/checkout",
+  "policy_version": 1,
+  "engagement_id": "3ec89cb5-2ce2-46fe-a558-ab6ea48d288c",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "purpose": "release_review",
+  "controls": [
+    {
+      "id": "TENANT"
+    },
+    {
+      "id": "SESSION"
+    },
+    {
+      "id": "AUDIT"
+    },
+    {
+      "id": "BUILD"
+    }
+  ]
+}

@@ -37,6 +37,18 @@ pub struct Cli {
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand, Debug)]
 pub enum Commands {
+    /// Preview the required controls for a saved project policy on stdin.
+    ReviewControls {
+        /// Accept a labeled synthetic review only.
+        #[arg(long)]
+        fixture: bool,
+        /// Pin the policy and project context to this previously accepted plan.
+        #[arg(long)]
+        expect_plan: Option<String>,
+        /// Independently trusted Ed25519 public key for control reports (standard base64).
+        #[arg(long)]
+        issuer_key: Option<String>,
+    },
     /// Review saved Daybreak findings on stdin without contacting a target or provider.
     ReviewFindings {
         /// Exact owner/name in the saved projection.

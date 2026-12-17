@@ -1,0 +1,74 @@
+{
+  "schema": "scorchkit.controls/v1",
+  "fixture": true,
+  "project": "sample/checkout",
+  "policy_version": 1,
+  "engagement_id": "3ec89cb5-2ce2-46fe-a558-ab6ea48d288c",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "purpose": "release_review",
+  "controls": [
+    {
+      "id": "TENANT"
+    },
+    {
+      "id": "SESSION"
+    },
+    {
+      "id": "AUDIT"
+    },
+    {
+      "id": "BUILD"
+    }
+  ],
+  "artifacts": [
+    {
+      "kind": "spdx",
+      "name": "inventory",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "kind": "npm_lock",
+      "name": "package-lock.json",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "kind": "npm_lock",
+      "name": "package-lock.json",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    {
+      "kind": "other",
+      "name": "sentinel",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+    }
+  ],
+  "notes": [
+    {
+      "plan_id": "5269914ae0a4ec9a6e278c2af76a291a7ddfc7290bdb2e835a2f71a39140839e",
+      "control": "BUILD",
+      "evidence": "1111111111111111111111111111111111111111111111111111111111111111",
+      "origin": "model",
+      "author_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "role": "inventory",
+      "opinion": "supports",
+      "rationale": "The inventory appears to describe this release."
+    },
+    {
+      "plan_id": "5269914ae0a4ec9a6e278c2af76a291a7ddfc7290bdb2e835a2f71a39140839e",
+      "control": "BUILD",
+      "evidence": "1111111111111111111111111111111111111111111111111111111111111111",
+      "origin": "human",
+      "author_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "role": "verification",
+      "opinion": "disputes",
+      "rationale": "No record ties this inventory to the release digest."
+    }
+  ],
+  "stops": [
+    {
+      "id": "26f82b87-89b8-48f1-b7c9-71421ca503ad",
+      "revision": "8a7859bc667d3f3a44646dfe29083eb8ef965a008a09ea275f61b2f70c9ab189",
+      "reason": "ended"
+    }
+  ]
+}

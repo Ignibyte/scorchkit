@@ -5,6 +5,9 @@
 The ordered product roadmap is complete through SK-057. Tickets 036–038
 added the review ledger, managed inventory and isolated Linux client. Ticket
 040 adds [offline review of saved Daybreak findings](../guide/saved-findings.md).
+Tickets 041–047 add [offline control reviews](../guide/control-reviews.md)
+with revision-bound plans, evidence matching, signed results, separate
+reviewer notes, stop records, independent fix review and private reports.
 See [the readiness decision](LOCAL-BETA.md) for scope and limits.
 Check the [open queue](tickets/INDEX.md) for
 current work and the [baseline history](BASELINE.md) for earlier releases.

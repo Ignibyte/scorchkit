@@ -66,6 +66,7 @@ pub mod cli;
 pub mod cloud;
 pub mod config;
 pub mod control;
+mod controls;
 pub mod engine;
 pub mod extension;
 pub mod facade;

@@ -5,6 +5,13 @@ All notable changes to ScorchKit will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- [Control reviews](docs/guide/control-reviews.md) (TICKET-047) — export private HTML or JSON, distinguish inventory counts from proof and trace superseded inputs to affected decisions.
+- [Control reviews](docs/guide/control-reviews.md) (TICKET-046) — Track independently attested fixes and reopen a changed decision without altering provider status.
+- [Control reviews](docs/guide/control-reviews.md) (TICKET-045) — Retain outstanding questions on stop, interruption, timeout and duplicate delivery.
+- [Control reviews](docs/guide/control-reviews.md) (TICKET-044) — Preserve attributed review notes and expose disagreements separately from proof.
+- [Control reviews](docs/guide/control-reviews.md) (TICKET-043) — Evaluate signed control records, missing cases, mismatched builds and disagreements.
+- [Control reviews](docs/guide/control-reviews.md) (TICKET-042) — Explain input compatibility and missing source information for each control.
+- [Control reviews](docs/guide/control-reviews.md) (TICKET-041) — Preview a revision-bound policy and its required evidence before interpreting any saved records.
 - **[Offline finding review](docs/guide/saved-findings.md) (TICKET-040)** —
   Review a scoped projection of saved Daybreak findings with
   `scorchkit review-findings`. Track triage, remediation revisions and
