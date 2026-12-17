@@ -41,7 +41,10 @@ async fn main() {
     let stdio = matches!(cli.command, scorchkit::cli::args::Commands::Serve { remote: false });
     #[cfg(not(feature = "mcp"))]
     let stdio = false;
-    if stdio || review_output {
+    if stdio
+        || review_output
+        || matches!(cli.command, scorchkit::cli::args::Commands::ReviewFindings { .. })
+    {
         subscriber.with_writer(std::io::stderr).init();
     } else {
         subscriber.init();

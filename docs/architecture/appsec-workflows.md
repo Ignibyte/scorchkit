@@ -1,43 +1,17 @@
 # Application-security workflow profiles
 
-TICKET-017 presents ScorchKit's existing application-security capabilities as a versioned,
-provider-neutral workflow without creating a second execution engine. Codex is the preferred host:
-its plugin coordinates semantic review and ScorchKit MCP tools, while ScorchKit remains the only
-authority for deterministic effects, scanner evidence, policy decisions, and durable state.
+TICKET-017 defined provider-neutral context, profiles and inert plans. The
+sections below explain those data structures for readers of existing plans.
 
 ## Boundary
 
-```text
-Codex plugin / another agent host
-        |
-        | operator-selected reasoning model
-        | (Daybreak Blue when separately approved and provisioned)
-        |
-        | application_context + plan_appsec_workflow (read-only)
-        v
-versioned context and inert ordered plan
-        |                              |
-        | labeled host analysis        | existing ScorchKit MCP tools
-        v                              v
-Codex Security / equivalent host       policy-gated source, SCA, artifact,
-semantic review                        runtime, correlation, and pentest work
-        |                              |
-        +-------------+----------------+
-                      v
-          separate analysis and scanner-evidence layers
-```
+The [current MCP catalog](mcp.md#tools) has retired the planning and launch
+operations named in older workflows. A plan can record intent, requirements
+and gaps. Only the engine can authorize effects. Neither a profile nor a
+recorded `ready` state guarantees that an operation is available today.
 
-The workflow plan is not authorization, execution, evidence, target registration, or a scan result.
-It contains exact requirements for later operations, including which steps are broad, which require
-a project or registered target, and which target/capability/effect tuples remain subject to the
-existing execution boundary. A prompt, profile, context identity, project, or plan identity cannot
-supply a missing grant.
-
-The selected reasoning model is also outside the engine contract. Codex is the preferred host and
-can use Daybreak Blue when that model is separately available to the operator's approved identity
-and product surface. ScorchKit neither requests that entitlement nor silently selects or substitutes
-a model. The model can reason about context and results, but only ScorchKit policy can authorize an
-effect and only scanner output enters the scanner-evidence layer.
+The [Codex host](../guide/codex-plugin.md) owns model selection and any
+Daybreak Blue access. Host interpretation stays separate from scanner evidence.
 
 ## Application context
 
@@ -96,9 +70,8 @@ Each `ApplicationSecurityWorkflowStep` records:
 - required capability and exact effect labels where an engine effect is possible; and
 - `ready`, `blocked`, or `unsupported` state plus typed gaps.
 
-The planner never calls the named operation. Execution uses the existing MCP schema and repeats its
-normal validation and policy checks. An absent project, artifact, target, route, change set, or
-enforceable selector remains a gap; the planner does not drop the step or claim clean coverage.
+The planner never calls the named operation. A missing input or unavailable
+operation leaves a gap in coverage.
 
 ## Focused remediation
 
@@ -113,23 +86,14 @@ repair was made, a focused selector is unsupported, or a previous broad scan exi
 
 ## MCP and plugin contract
 
-`application_context` and `plan_appsec_workflow` are read-only MCP tools. Both may perform the same
-bounded, policy-authorized local context discovery; neither contacts a target, launches an external
-tool, writes project state, or runs a scanner. Their structured results use the existing MCP output
-envelope and exact tool inventory.
+The [coordinator skill](../../plugins/scorchkit/skills/run-application-security-workflow/SKILL.md)
+references `application_context` and `plan_appsec_workflow`. Neither appears
+in current discovery. Report the unavailable step and stop. Never substitute
+a terminal command, a different scope or an uncited model conclusion.
 
-The plugin adds `run-application-security-workflow` as the coordinator. It:
-
-1. requests the typed context and inert plan;
-2. checks every gap and asks no effectful tool to compensate for unsupported scope;
-3. invokes the appropriate Codex Security skill only for the labeled semantic step;
-4. invokes ScorchKit MCP only for ready engine steps explicitly covered by the user's request;
-5. treats the engine's policy denial as final; and
-6. reports host analysis, scanner evidence, coverage, gaps, and execution identities separately.
-
-The skill contains no terminal fallback and does not install or force-load another plugin. Codex
-Security is a preferred host capability. If it is unavailable, the semantic step remains
-unavailable; ScorchKit does not impersonate it or broaden deterministic execution.
+Use [saved-run review](mcp.md#tools) to verify supplied records or a dedicated
+[managed session](../guide/managed-review.md) for an inventory question. Neither
+provides general workflow execution.
 
 ## Compatibility and security invariants
 
@@ -142,5 +106,3 @@ unavailable; ScorchKit does not impersonate it or broaden deterministic executio
 - Planning never refreshes providers, resolves persona credentials, launches a process, or sends
   network traffic.
 - Missing and unsupported work remains visible in every projection.
-- Mutation validation for this ticket is diff-scoped only; no full or repository-wide mutation
-  inventory is part of the workflow.

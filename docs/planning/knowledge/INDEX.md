@@ -13,6 +13,9 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-cli-profile-001` | Forward only LLVM_PROFILE_FILE when isolating CLI tests. Check measured lines in each new file. | `AAR-040-imported-reviews` |
+| `PR-scorchkit-external-review-claims-001` | Keep imported checks as hints. Bind each result to a case, change, revision and fresh evidence. | `AAR-040-imported-reviews` |
+| `PR-scorchkit-surface-specific-guidance-001` | Check guidance against the exact published tools and model access on the intended surface. | `AAR-039-documentation-refresh` |
 | `PR-scorchkit-policy-before-effects-001` | Authorize targets and effect classes before creating network clients or subprocesses. | `SECURITY.md` |
 | `PR-scorchkit-gate-sequential-cargo-001` | Run Cargo gates sequentially. | `CONSTITUTION.md` §0 |
 | `PR-scorchkit-integration-profile-scope-001` | Compare clean workspace coverage using both covered and measured lines. Cumulative development profiles may include abandoned runs. | `AAR-036-artex-exploration` |
@@ -169,6 +172,9 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Kind | Source |
 |---|---|---|
+| `BF-scorchkit-cleared-cli-profile-001` | The subprocess lost its coverage destination when the test cleared its environment. | `AAR-040-imported-reviews` |
+| `BF-scorchkit-null-pending-001` | Distinguish an explicit unknown processing flag from false and an omitted field. | `AAR-040-imported-reviews` |
+| `BF-scorchkit-stale-workflow-docs-001` | Workflow instructions outlived published planning operations. | `AAR-039-documentation-refresh` |
 | `BF-scorchkit-scheduler-n-squared-001` | bug | `AAR-001-rustal-quality-workflow` |
 | `BF-scorchkit-websocket-second-resolution-001` | bug | `AAR-001-rustal-quality-workflow` |
 | `BF-scorchkit-test-environment-race-001` | bug | `AAR-001-rustal-quality-workflow` |

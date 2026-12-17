@@ -1,0 +1,32 @@
+{
+  "schema": "scorchkit.daybreak/v1",
+  "engagement_id": "3ec89cb5-2ce2-46fe-a558-ab6ea48d288c",
+  "repository": "sample/checkout",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "fixture": true,
+  "total": 2,
+  "offset": 0,
+  "results_pending": false,
+  "next_cursor": null,
+  "items": [
+    {
+      "id": "commit:demo-one",
+      "repository": "sample/checkout",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source": "commit_scan",
+      "criticality": "high",
+      "status": "closed",
+      "evidence_sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "imported:demo-two",
+      "repository": "sample/checkout",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source": "imported",
+      "criticality": "low",
+      "status": "new",
+      "evidence_sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+  ],
+  "events": []
+}

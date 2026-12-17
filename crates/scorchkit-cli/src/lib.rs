@@ -37,6 +37,22 @@ pub struct Cli {
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand, Debug)]
 pub enum Commands {
+    /// Review saved Daybreak findings on stdin without contacting a target or provider.
+    ReviewFindings {
+        /// Exact owner/name in the saved projection.
+        #[arg(long)]
+        repository: String,
+        /// Full lowercase Git commit ID under review.
+        #[arg(long)]
+        revision: String,
+        /// Accept a labeled synthetic example only.
+        #[arg(long)]
+        fixture: bool,
+        /// Require this previously recorded final digest when reopening a review.
+        #[arg(long)]
+        expect: Option<String>,
+    },
+
     /// Run all default scans against a target
     Run {
         /// Target URL, domain, or IP

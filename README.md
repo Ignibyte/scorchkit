@@ -10,6 +10,10 @@ features rather than default product selections.
 ScorchKit is a testing tool, not an authorization system. Only scan systems you own or have explicit
 permission to test. A project target, prompt, or agent approval does not replace an engagement grant.
 
+[Roadmap and remaining decisions](docs/planning/ROADMAP.md) ·
+[Managed inventory walkthrough](docs/guide/managed-review.md) ·
+[Codex host setup](docs/guide/codex-plugin.md)
+
 ## Current capability census
 
 | Family | Registered modules | Notes |
@@ -26,11 +30,9 @@ inventory.
 
 ## Workspace architecture
 
-The root `scorchkit` package is the public library, binary, and composition layer. Thirteen internal
-packages under `crates/` own stable policy, domain, configuration, execution, subprocess, family,
-storage-model, MCP, CLI, and agent contracts. Existing `scorchkit::...` imports remain compatible,
-and lower packages cannot depend on the root composition package. See the
-[workspace boundary](docs/architecture/workspace.md).
+The root `scorchkit` package provides the public library, binary and composition layer.
+The [workspace guide](docs/architecture/workspace.md) lists the 16 internal packages
+and their boundaries. They cannot depend on the root package.
 
 ## Install
 
@@ -222,19 +224,14 @@ scorchkit analyze report.json --focus prioritize
 
 ## Codex plugin
 
-The repository-owned package at `plugins/scorchkit` gives Codex six focused workflows for
-engagement preparation, planning, execution, reporting, remediation verification, and tiered
-application-security coordination. The coordinator combines Codex Security semantic change or
-repository review with ScorchKit's deterministic MCP evidence while preserving separate
-provenance. Operational skills stop when their required boundary is unavailable. They do not treat
-a prompt, project, target registration, or plan as authorization and do not fall back to a
-terminal-driven scan.
+The six skills in [the plugin](plugins/scorchkit) describe operator workflows.
+Check the connected server's [published operations](docs/architecture/mcp.md#tools)
+before using a skill. Some older instructions refer to retired planning or
+launch operations. Stop at an unavailable step without a terminal fallback.
 
-Codex model selection remains a host concern. Approved defenders can run the same workflows with
-[Daybreak Blue](https://developers.openai.com/api/docs/models/daybreak-blue-latest), a frontier-model
-alias calibrated for defensive cybersecurity work. Daybreak access requires separate approval and
-provisioning for the applicable identity and product surface. ScorchKit does not grant access,
-silently select a model, or promote Codex or Daybreak conclusions into scanner evidence.
+[Daybreak Blue access](docs/guide/codex-plugin.md#model-selection-and-daybreak-blue)
+belongs to the host. ScorchKit cannot grant access or choose a model. Keep host
+interpretation separate from scanner evidence.
 
 The package stores no target, engagement, database URL, or credential. It is a host adapter over the
 same agent-neutral engine and is not installed into a personal marketplace by the repository. See
@@ -247,8 +244,17 @@ of a Cargo or npm lockfile or supplied CycloneDX or SPDX JSON. The dedicated `re
 stdio session offers `review_catalog` and `review_step`. Inspect the
 [sample timeline](tests/fixtures/console/review.html) to see decisions, evidence,
 an out-of-order request and the final count. Installation hints permit no tool launch.
-Use the [isolated Linux deployment](docs/guide/isolated-review.md) to pin one
-module and run the reference client without a shell, network or storage access.
+A count describes records in that input. It cannot establish vulnerability
+status. The [isolated Linux deployment](docs/guide/isolated-review.md) pins one
+module and runs the reference client without a shell, network or storage access.
+
+### Saved Daybreak findings
+
+Use [the offline review guide](docs/guide/saved-findings.md) to import a
+minimal projection of saved findings, review a change and check a supplied
+verification receipt. `scorchkit review-findings` reads stdin and prints an
+ARTEX report. It needs no provider connection or project database. Empty
+exports leave assessment coverage unknown. See the [local readiness review](docs/planning/LOCAL-BETA.md).
 
 ### General MCP tools
 
@@ -345,20 +351,11 @@ Repository changes use a spec-driven, agent-neutral pipeline:
 create → plan → design → implement → inspect → validate → complete → delivery
 ```
 
-`bin/pipeline.sh` owns phase state. `bin/gate.sh` owns the delivery verdict. A green DIFF or FULL
-gate writes a receipt bound to the exact worktree, and the Git hook rejects missing or stale
-receipts. Codex discovers the repository adapter at `.agents/skills/scorchkit-pipeline`; other agents
-and humans use the same scripts and files.
-
-```bash
-bash bin/pipeline.sh doctor
-just status
-just check
-just validate
-```
-
-Read [CONSTITUTION.md](CONSTITUTION.md), [AGENTS.md](AGENTS.md), and the
-[roadmap](docs/planning/ROADMAP.md) before changing code or scan behavior.
+Read [CONSTITUTION.md](CONSTITUTION.md), [AGENTS.md](AGENTS.md),
+[SECURITY.md](SECURITY.md) and the [roadmap](docs/planning/ROADMAP.md).
+Follow the [development guide](docs/guide/development.md#use-the-repository-pipeline)
+for preflight, validation and the post-archive delivery receipt. Codex uses
+`.agents/skills/scorchkit-pipeline` with the same scripts and files as other hosts.
 
 ## Documentation
 

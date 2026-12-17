@@ -32,10 +32,23 @@ const fn should_run_ai(requested: bool, automatic: bool, enabled: bool) -> bool 
 // extraction would scatter dispatch logic
 #[allow(clippy::too_many_lines)]
 pub async fn execute(cli: Cli) -> Result<()> {
-    let config = AppConfig::load(cli.config.as_deref())?;
+    // A supplied-record review does not need a workspace, database or provider.
+    let config = match &cli.command {
+        Commands::ReviewFindings { .. } => AppConfig::default(),
+        _ => AppConfig::load(cli.config.as_deref())?,
+    };
     let config = Arc::new(config);
 
     match cli.command {
+        Commands::ReviewFindings { repository, revision, fixture, expect } => {
+            super::imported::read(
+                &repository,
+                &revision,
+                fixture,
+                expect.as_deref(),
+                cli.output.as_ref(),
+            )
+        }
         Commands::Run {
             target,
             targets_file,

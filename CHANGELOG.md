@@ -5,6 +5,11 @@ All notable changes to ScorchKit will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **[Offline finding review](docs/guide/saved-findings.md) (TICKET-040)** —
+  Review a scoped projection of saved Daybreak findings with
+  `scorchkit review-findings`. Track triage, remediation revisions and
+  supplied check receipts alongside an ARTEX ledger. External claims
+  leave independent assessment coverage open. No database migration.
 - **[Isolated local inventory](docs/guide/isolated-review.md) (TICKET-038)** —
   Count npm installation paths and imported SPDX package records. Pin the
   module, review name and digest. Run a static client over a private systemd
@@ -23,6 +28,10 @@ All notable changes to ScorchKit will be documented in this file.
 
 
 ### Changed
+- **[Roadmap and operator guidance](docs/planning/ROADMAP.md) (TICKET-039)** —
+  Separate the completed platform history from outstanding decisions. Clarify
+  general MCP and managed review capabilities, model-specific Daybreak access
+  and the receipt required after archival.
 - Infrastructure and cloud reviews now report incomplete work when a required
   tool is missing and degraded results when a module fails. Stored errors and
   events use redacted text. Both lockfiles now use serde_json 1.0.157.

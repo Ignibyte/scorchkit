@@ -2,7 +2,7 @@
 
 This directory is the canonical ticket store.
 
-**Next ticket number:** `039`
+**Next ticket number:** `041`
 
 ## Open queue
 
@@ -14,5 +14,8 @@ This directory is the canonical ticket store.
 
 `open` · `in-progress` · `blocked` · `done` · `won't-fix` · `abandoned`
 
-Close a ticket by setting a terminal status and date, moving it from `open/` to `closed/`, removing
-its open-queue row, and archiving its pipeline pair. Filenames and ticket numbers never change.
+Use `bash bin/pipeline.sh status` to find active work. After validation and
+completion updates, `bash bin/pipeline.sh pass complete` closes the ticket
+and archives its spec and notes. Leave the queue and file moves to the script.
+Follow the [delivery steps](../../guide/development.md#documentation-and-completion)
+to verify the archived worktree.

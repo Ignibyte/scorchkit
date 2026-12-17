@@ -69,6 +69,7 @@ pub mod control;
 pub mod engine;
 pub mod extension;
 pub mod facade;
+mod imported;
 #[cfg(feature = "infra")]
 pub mod infra;
 #[cfg(feature = "mcp")]

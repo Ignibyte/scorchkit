@@ -161,6 +161,13 @@ The executable gate and its exact-worktree receipt remain the delivery evidence.
   binds, OAuth/OIDC/password/session ownership, browser-held bearers, row-shared tenants,
   cross-cell superadministration, cloud object credentials, and in-place restore are unsupported.
   See [team-service architecture](docs/architecture/team-service.md).
+- [Saved finding review](docs/guide/saved-findings.md) is an offline
+  transformation over bounded standard input and output. Scope labels and
+  reviewer hashes are supplied metadata. A matching digest establishes
+  consistency with a separately retained value. It cannot authenticate a
+  person, a test result or the issuing service. External claims remain
+  ARTEX hints. This command has no authorized target effects or project
+  mutations. Keep snapshots and trusted digests under separate controls.
 - The dedicated managed review transport can restrict a session to a single
   module, name and retained artifact. Its catalog cannot launch a tool. The
   [Linux deployment profile](docs/guide/isolated-review.md) separately isolates

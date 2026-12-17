@@ -45,7 +45,16 @@ Both transports publish the following 22 tools.
 
 Send the original run and ledger as JSON strings in `run_json` and `ledger_json`, with their previously recorded `run_digest` and `ledger_digest`. The ledger input limit is one MiB. The run verifier applies its existing 16 KiB limit. The tool checks each digest, validates the ledger, and verifies that the run names its goal and ledger. It returns the run and goal IDs, objective, purpose, completion criteria, digests, recorded state and coverage counts. The supplied documents stay in the request. Ownership checks are required separately for access to stored records.
 
-Direct scanner launches, planning, scheduling and resumption have been retired from both MCP transports. Clients should refresh their tool list and report unavailable work. A future managed execution interface is tracked in the [investigation roadmap](../planning/ROADMAP.md#remaining-investigation-tickets).
+Both general transports retired planning, scanner launches, scheduling and
+resumption. Refresh the tool list and report unavailable work.
+
+### Managed inventory session
+
+The dedicated [managed review](../guide/managed-review.md) starts with
+`review --managed`. Its private stdio session exposes only `review_catalog`
+and `review_step` for the bound input. It cannot launch scanners. The
+[isolated client](../guide/isolated-review.md) adds Linux process controls.
+A general MCP connection does not inherit this isolation.
 
 ## Result and caller contract
 

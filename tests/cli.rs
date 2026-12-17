@@ -466,6 +466,8 @@ fn test_cli_infra_help() {
         .stdout(predicate::str::contains("target").or(predicate::str::contains("TARGET")));
 }
 
+#[path = "cli/imported.rs"]
+mod imported;
 #[cfg(unix)]
 #[path = "cli/offline_setup.rs"]
 mod offline_setup;

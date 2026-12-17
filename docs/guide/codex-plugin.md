@@ -1,24 +1,44 @@
 # Codex plugin
 
-ScorchKit ships a Codex-first plugin at `plugins/scorchkit`. The package contains six focused skills
-and a local stdio MCP descriptor. It does not change the engine's authorization model. The new
-application-security workflow consumes provider-neutral MCP contracts that remain usable by another
-host; Codex Security is a preferred semantic-analysis capability at the plugin layer.
+The [ScorchKit package](../../plugins/scorchkit) contains six Codex skills and a
+local stdio MCP descriptor. Check [available operations](#current-workflows)
+before following a skill. The engine owns authorization on every host.
 
 ## Model selection and Daybreak Blue
 
-The plugin does not choose or provision a model. Codex uses the model selected by the operator or
-approved workspace. For authorized defensive work, separately approved users can select
-[Daybreak Blue](https://developers.openai.com/api/docs/models/daybreak-blue-latest), which OpenAI
-documents as a frontier-model alias with safeguards calibrated for defensive cybersecurity.
-[Trusted Access](https://learn.chatgpt.com/docs/cyber-safety) is specific to the approved identity or
-service, workspace or API organization and project, offering, model, and product surface.
+Daybreak Defense Factory connectivity and Daybreak Blue approval are separate.
+Check [Trusted Access](https://help.openai.com/en/articles/20001258-openai-daybreak-trusted-access)
+for the identity and workspace you are using. A connected GitHub account or a
+working Daybreak plugin alone cannot confirm Blue access.
 
-Daybreak Blue can perform the host-analysis steps in the same Codex-first workflow. It does not
-grant an engagement, widen a target, bypass an effect check, execute a scanner outside ScorchKit,
-or turn a model conclusion into scanner evidence. If the selected model or Codex Security
-capability is unavailable, the affected host-analysis step remains unavailable. The plugin does not
-silently switch models or broaden ScorchKit execution to compensate.
+| Sign-in | What to verify |
+|---|---|
+| Individual ChatGPT | Use the approved ChatGPT account in Codex. Individual approval does not carry over to an API key. |
+| Managed workspace | Select the approved workspace. Check **Settings → General → Daybreak Access** and ask the owner to confirm your role and model permissions if it is missing. |
+| API project | Ask the organization owner to confirm the project has Blue enabled. A default project is ineligible. Keep keys outside the repository. |
+
+In the [Codex CLI](https://help.openai.com/en/articles/20001607-using-daybreak-in-codex-cli),
+`codex login status` identifies the sign-in method. Check the Daybreak
+control in the current session. Availability can differ by model within
+the same account. If a general access check disagrees with an approval,
+confirm the active workspace and check a supported model in the picker.
+
+For a connection check in an empty directory, a supported CLI can request
+Blue for one short reply. Check `codex exec --help` for the access option and
+use a model your account lists as eligible. This example leaves the default
+model unchanged.
+
+```sh
+codex exec --skip-git-repo-check --ephemeral --sandbox read-only \
+  --model gpt-6-sol --cyber-access-program daybreak_blue \
+  'Reply only PONG. Do not use tools or read files.'
+```
+
+A reply confirms that request succeeded. It says nothing about access on
+another model, another workspace or a hosted workflow.
+
+ScorchKit cannot grant Blue, silently switch models or extend an engagement.
+Keep host analysis separate from scanner evidence.
 
 ## Package boundary
 
@@ -35,7 +55,14 @@ Codex configuration or store a marketplace entry.
 
 ## Current workflows
 
-The plugin reads the tools published by the connected server. The current stdio and authenticated HTTP servers share the same contract.
+The plugin connects to general MCP. Stdio and authenticated HTTP share
+the [same catalog](../architecture/mcp.md#tools). The older workflow
+coordinator references `application_context` and `plan_appsec_workflow`.
+Neither is published. Stop at missing steps and report the gap.
+
+[Managed inventory](managed-review.md) uses a separate, dedicated stdio
+session with `review_catalog` and `review_step`. It can count retained
+records and cite them. It cannot start an installed scanner.
 
 | Request | Available operations |
 |---|---|
@@ -55,5 +82,5 @@ behavior, phase ownership, safety language, and absence of raw command workflows
 canonical quality gate runs the same repository-owned check. Development also validates the package
 and each skill with Codex's plugin and skill validators.
 
-Automated execution evidence uses only authorized loopback targets. ScorchKit does not ship remote
-MCP transport, and the plugin must not be wrapped in an unauthenticated remote bridge.
+The packaged descriptor uses local stdio. ScorchKit also supports an optional
+authenticated HTTP transport. Never expose the plugin through an unauthenticated bridge.

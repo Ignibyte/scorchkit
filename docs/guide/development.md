@@ -55,8 +55,13 @@ to keep its checkout and data.
 
 ## Source layout
 
+See [workspace boundaries](../architecture/workspace.md) for dependencies and ownership.
+
 ```text
 crates/
+  scorchkit-time/      shared UTC timestamps and v1 encoding
+  scorchkit-control/   versioned control API contracts
+  scorchkit-extension/ portable guest protocol and host contracts
   scorchkit-policy/    engagement and scope contracts
   scorchkit-core/      findings, evidence, targets, results, and events
   scorchkit-config/    configuration and credential contracts
@@ -125,17 +130,18 @@ For an external program, define one bounded invocation and parse its output sepa
 `std::process`, `tokio::process`, or a raw runner from a module. The shared executor owns executable
 resolution, timeout, output caps, exit policy, process-tree cleanup, and authorization.
 
-## Test behavior, not implementation shape
+## Test public behavior
 
-Tests should observe the contract that would break if the code were removed or inverted. Useful
-layers are:
+Use integration and end-to-end checks through public interfaces. The owner
+retired unit and mutation testing on 2026-12-05. Exercise relevant cases from
+the following list.
 
 - pure parser and mapping fixtures;
 - policy denial and authorized-control tests;
 - loopback network tests with explicit scope;
 - injected process execution contracts;
 - profile and registry selection tests;
-- report, CLI, MCP, storage, and schedule integration tests when those surfaces change;
+- report, CLI, MCP, storage, and schedule integration tests when those surfaces change.
 
 Do not use external targets in the automated suite. A timeout against a remote address is not a
 passing test. Database-backed delivery uses a migrated disposable PostgreSQL database through
@@ -173,7 +179,17 @@ Update the architecture or guide that owns the changed public behavior. Avoid co
 snippets into several documents because they drift. Link to a single canonical example and make
 advertised extension crates compile in isolation.
 
-Before completion, record exact commands and outcomes in the active notes, submit the AAR, update
-the knowledge register with reusable lessons, and update `CHANGELOG.md`. Let the pipeline script
-archive the artifacts. Rerun the DIFF gate after archival and verify `bash bin/pipeline.sh receipt`
-before a commit or pull request.
+During validation, run `just validate` and check `bash bin/pipeline.sh receipt`.
+After passing validation, start completion, update the changelog and durable
+documentation, submit the AAR and record reusable lessons. Close the ticket
+and verify the resulting worktree from the repository root.
+
+```sh
+bash bin/pipeline.sh pass complete
+bash bin/pipeline.sh check
+just validate
+bash bin/pipeline.sh receipt
+```
+
+Archival changes the worktree. Any later content change requires a fresh
+delivery receipt. Verify it again before a commit or pull request.
