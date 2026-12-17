@@ -255,6 +255,9 @@ policy questions and expected proof for an exact project revision.
 `scorchkit review-controls` reads JSON on stdin and returns a stable plan ID.
 Compare signed checks, reviewer disagreements and fix history with the
 remaining gaps. Use `--output html` for a self-contained private report.
+The [review workflow](docs/guide/control-reviews.md#follow-the-review-workflow)
+orders the next action, reconciles saved Daybreak history and supports
+optional project-local stop callbacks.
 
 ### Saved Daybreak findings
 

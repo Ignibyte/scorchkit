@@ -5,6 +5,7 @@ All notable changes to ScorchKit will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- [Control reviews](docs/guide/control-reviews.md) (TICKET-048) — coordinate retained evidence, record opt-in project stop events and reconcile read-only Daybreak history by revision.
 - [Control reviews](docs/guide/control-reviews.md) (TICKET-047) — export private HTML or JSON, distinguish inventory counts from proof and trace superseded inputs to affected decisions.
 - [Control reviews](docs/guide/control-reviews.md) (TICKET-046) — Track independently attested fixes and reopen a changed decision without altering provider status.
 - [Control reviews](docs/guide/control-reviews.md) (TICKET-045) — Retain outstanding questions on stop, interruption, timeout and duplicate delivery.

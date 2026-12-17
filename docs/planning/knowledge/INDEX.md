@@ -13,6 +13,7 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-coordinated-review-001` | Prioritize adverse evidence before requesting missing inputs. Replay host events against a pinned snapshot without granting execution authority. | `AAR-048-coordinated-review` |
 | `PR-scorchkit-review-coverage-report-001` | Link every historical citation, but invalidate a current pass only when that decision relied on replaced evidence. | `AAR-047-review-coverage-report` |
 | `PR-scorchkit-review-fix-independence-001` | Verify the original change and attested identities before counting a separate approval. Keep subsequent contradictory results visible. | `AAR-046-review-fix-independence` |
 | `PR-scorchkit-review-stop-records-001` | Bind stop notices to a saved snapshot. Deduplicate identical notifications without completing unresolved controls. | `AAR-045-review-stop-records` |

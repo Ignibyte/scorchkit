@@ -54,6 +54,14 @@ fn inputs(out: &mut String, r: &Value) -> fmt::Result {
             text(&item["kind"]),
             text(&item["reason"])
         )?;
+        if let Some(step) = r["workflow"]["inventory"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|s| s["artifact"] == hash.as_str())
+        {
+            write!(out, "<p>Inventory · {}</p>", text(&step["state"]))?;
+        }
         if let Some(n) = row["packages"].as_u64() {
             write!(out,"<h3>{} <b>{n} recorded entries</b></h3><small>Inventory citation</small><code>{}</code>",text(&row["label"]),text(&row["citation"]))?;
         }
@@ -177,6 +185,8 @@ pub(super) fn render(report: &Report) -> Result<Vec<u8>, fmt::Error> {
     for id in session["disputed"].as_array().into_iter().flatten() {
         write!(out, "<p>Unresolved disagreement · {}</p>", text(id))?;
     }
+    let workflow = &r["workflow"];
+    write!(out,"<h2>Review workflow</h2><article><h3>{}</h3><p>Next review action · {}</p><p>Daybreak history · {}</p><small>History and package counts cannot verify a control.</small></article>",text(&workflow["decision"]),text(&workflow["next"]),text(&workflow["history"]))?;
     control_cards(&mut out, &r)?;
     inputs(&mut out, &r)?;
     results(&mut out, &r)?;

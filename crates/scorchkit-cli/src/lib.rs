@@ -48,6 +48,21 @@ pub enum Commands {
         /// Independently trusted Ed25519 public key for control reports (standard base64).
         #[arg(long)]
         issuer_key: Option<String>,
+        /// Pin the next terminal host event to this session UUID and snapshot.
+        #[arg(long, requires = "expect_plan", conflicts_with = "resume_session")]
+        arm_session: Option<String>,
+        /// Replay this host session's checkpoint against the same document.
+        #[arg(long, requires = "expect_plan")]
+        resume_session: Option<String>,
+    },
+    /// Receive a project-scoped Codex stop event or print a local hook definition.
+    ReviewHook {
+        /// Generate bindings for the current directory and executable.
+        #[arg(long, conflicts_with = "project")]
+        print_config: bool,
+        /// Require this absolute working directory for a callback.
+        #[arg(long, required_unless_present = "print_config")]
+        project: Option<PathBuf>,
     },
     /// Review saved Daybreak findings on stdin without contacting a target or provider.
     ReviewFindings {

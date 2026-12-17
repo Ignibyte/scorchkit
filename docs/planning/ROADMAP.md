@@ -8,6 +8,9 @@ added the review ledger, managed inventory and isolated Linux client. Ticket
 Tickets 041–047 add [offline control reviews](../guide/control-reviews.md)
 with revision-bound plans, evidence matching, signed results, separate
 reviewer notes, stop records, independent fix review and private reports.
+Ticket 048 connects the [review workflow](../guide/control-reviews.md#follow-the-review-workflow)
+to opt-in host stops and a read-only Daybreak handoff. The coordinator
+selects evidence for review without starting agents or scans.
 See [the readiness decision](LOCAL-BETA.md) for scope and limits.
 Check the [open queue](tickets/INDEX.md) for
 current work and the [baseline history](BASELINE.md) for earlier releases.

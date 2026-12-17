@@ -1,6 +1,7 @@
 //! Offline decisions over external evidence. Only the caller can authenticate a report.
 //! No project writes, implicit findings, scanner proof or execution authority.
 
+pub mod history;
 mod ledger;
 pub mod projection;
 

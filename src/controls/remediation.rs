@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[serde(deny_unknown_fields)]
 pub(super) struct Input {
     review: projection::Export,
+    collection: Option<crate::imported::history::Collection>,
     decisions: Vec<Attestation>,
 }
 
@@ -49,6 +50,8 @@ struct Decision {
 
 #[derive(Serialize)]
 pub(super) struct Review {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) collection: Option<crate::imported::history::RunSummary>,
     pub(super) cases: BTreeMap<String, Case>,
     events: Vec<Event>,
     source_head: String,
@@ -144,7 +147,10 @@ pub(super) fn replay(
         history.push(Decision { id, claim, independent, disposition });
     }
     let open_cases = decisions.values().filter(|s| **s != "independently_confirmed").count();
+    let collection =
+        input.collection.map(|c| c.reconcile(&saved.scope, saved.cases.len())).transpose()?;
     Ok(Review {
+        collection,
         cases: saved.cases,
         events: saved.events,
         source_head: saved.head,

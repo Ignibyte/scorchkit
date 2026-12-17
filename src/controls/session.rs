@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 #[derive(Deserialize, Serialize, PartialEq, Eq, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
-enum Reason {
+pub enum Reason {
     Ended,
     Interrupted,
     Timeout,
@@ -14,10 +14,10 @@ enum Reason {
 
 #[derive(Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Notice {
-    id: Uuid,
-    revision: String,
-    reason: Reason,
+pub struct Notice {
+    pub id: Uuid,
+    pub revision: String,
+    pub reason: Reason,
 }
 
 #[derive(Serialize)]
@@ -28,10 +28,10 @@ struct Checkpoint {
 
 #[derive(Serialize)]
 pub(super) struct Status {
-    revision: String,
-    state: &'static str,
+    pub(super) revision: String,
+    pub(super) state: &'static str,
     outstanding: BTreeMap<Control, &'static str>,
-    disputed: BTreeSet<Control>,
+    pub(super) disputed: BTreeSet<Control>,
     checkpoint: Option<Checkpoint>,
     open_cases: usize,
 }

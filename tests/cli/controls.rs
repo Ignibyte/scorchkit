@@ -479,3 +479,192 @@ fn exported_review_preserves_conflicts_and_decision_history() -> TestResult {
     assert!(html.contains("#notes-"));
     Ok(())
 }
+
+#[test]
+fn coordinator_orders_evidence_and_preserves_gaps() -> TestResult {
+    let mut v: Value = serde_json::from_str(INVENTORY)?;
+    let before = run(&v)?;
+    let flow = &before["workflow"];
+    assert_eq!(flow["decision"], "awaiting_evidence");
+    assert_eq!(flow["inventory"].as_array().ok_or("steps")?.len(), 3);
+    assert_eq!(flow["next"], "supply_proof");
+    for key in ["artifacts", "controls", "counts"] {
+        v[key].as_array_mut().ok_or("rows")?.reverse();
+    }
+    assert_eq!(&run(&v)?["workflow"], flow);
+    v["counts"].as_array_mut().ok_or("counts")?.pop();
+    assert_eq!(run(&v)?["workflow"]["next"], "supply_inventory_citation");
+    let stopped: Value = serde_json::from_str(include_str!("../fixtures/controls/stopped.json"))?;
+    assert_eq!(run(&stopped)?["workflow"]["decision"], "ended_with_gaps");
+    let cases: Value = serde_json::from_str(CASES)?;
+    assert_eq!(signed(&cases)?["workflow"]["next"], "review_failure");
+    let mut excluded = example()?;
+    excluded["controls"] = json!([{"id":"TENANT","exclude":"single_tenant"}]);
+    assert_eq!(run(&excluded)?["workflow"]["next"], "confirm_applicable_controls");
+    Ok(())
+}
+
+#[test]
+fn daybreak_history_is_scoped_and_never_certifies_a_control() -> TestResult {
+    let mut v: Value = serde_json::from_str(INVENTORY)?;
+    let collection = json!({
+        "repository":v["project"],"revision":v["revision"], "repository_id_sha256":"1".repeat(64),
+        "history_sha256":"2".repeat(64),"findings_sha256":"3".repeat(64),
+        "findings_total":0, "outside_revision":0, "next_cursor":null,
+        "repository_scans":[],"commit_scans":[]
+    });
+    v["remediation"]["collection"] = collection;
+    assert_eq!(run(&v)?["workflow"]["history"], "no_visible_runs");
+    let row = json!({"revision":v["revision"],"id_sha256":"4".repeat(64),"status":"completed"});
+    for (status, state) in [
+        ("failed", "no_completed_run"),
+        ("running", "pending_or_unknown"),
+        ("completed", "completed_runs"),
+    ] {
+        v["remediation"]["collection"]["repository_scans"] = json!([row]);
+        v["remediation"]["collection"]["repository_scans"][0]["status"] = json!(status);
+        assert_eq!(run(&v)?["workflow"]["history"], state);
+        assert!(compare_html(&v, None)?.contains("4 open controls"));
+    }
+    v["remediation"]["collection"]["repository_scans"][0]["revision"] = json!("b".repeat(40));
+    assert_eq!(run(&v)?["workflow"]["history"], "no_matching_revision");
+    v["remediation"]["collection"]["commit_scans"] = json!([row]);
+    assert!(reject(&v)?.contains("duplicate history"));
+    v["remediation"]["collection"]["commit_scans"] = json!([]);
+    for (k, value) in [
+        ("repository", json!("other/project")),
+        ("revision", json!("b".repeat(40))),
+        ("next_cursor", json!("more")),
+        ("findings_total", json!(2)),
+        ("outside_revision", json!(1)),
+    ] {
+        let mut bad = v.clone();
+        bad["remediation"]["collection"][k] = value;
+        reject(&bad)?;
+    }
+    v["remediation"]["collection"].as_object_mut().ok_or("history")?.remove("next_cursor");
+    reject(&v)?;
+    Ok(())
+}
+
+#[cfg(unix)]
+mod host {
+    use super::{example, run, Command, TestResult};
+    use serde_json::{json, Value};
+    use std::fs;
+    use std::path::Path;
+    const SESSION: &str = "b72abe58-b6aa-45f8-8bef-8055b07c0413";
+
+    fn call(root: &Path, args: &[&str], input: &Value, ok: bool) -> TestResult<Value> {
+        let out = Command::cargo_bin("scorchkit")?
+            .current_dir(root)
+            .args(args)
+            .write_stdin(input.to_string())
+            .output()?;
+        assert_eq!(out.status.success(), ok, "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(!String::from_utf8_lossy(&out.stderr).contains("private-sentinel"));
+        if ok {
+            Ok(serde_json::from_slice(&out.stdout)?)
+        } else {
+            assert!(out.stdout.is_empty());
+            Ok(Value::Null)
+        }
+    }
+
+    fn bind(root: &Path, action: &str, input: &Value, ok: bool) -> TestResult<Value> {
+        let plan = run(input)?;
+        call(
+            root,
+            &[
+                "review-controls",
+                "--fixture",
+                "--expect-plan",
+                plan["plan_id"].as_str().ok_or("plan")?,
+                action,
+                SESSION,
+            ],
+            input,
+            ok,
+        )
+    }
+
+    fn event(root: &Path, name: &str, session: &str, ok: bool) -> TestResult<Value> {
+        let notice = json!({"cwd":root,"session_id":session,"turn_id":"one","hook_event_name":name,
+            "last_assistant_message":"private-sentinel","stop_hook_active":true});
+        call(root, &["review-hook", "--project", root.to_str().ok_or("root")?], &notice, ok)
+    }
+
+    #[test]
+    fn callbacks_are_opt_in_and_replay_once_across_processes() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let root = &dir.path().canonicalize()?;
+        let config = call(root, &["review-hook", "--print-config"], &Value::Null, true)?;
+        for name in ["Stop", "Interrupt", "SubagentStop"] {
+            assert!(config["hooks"][name][0]["hooks"][0]["command"]
+                .as_str()
+                .ok_or("cmd")?
+                .contains("review-hook --project"));
+        }
+        let mut input = example()?;
+        assert_eq!(event(root, "Stop", SESSION, true)?, json!({}));
+        assert!(!root.join(".scorchkit-stops").exists());
+        bind(root, "--resume-session", &input, false)?;
+        let first = bind(root, "--arm-session", &input, true)?;
+        assert_eq!(first["host"]["terminal"], false);
+        event(root, "Interrupt", "36874fef-748c-4765-878f-4249bc1b8496", true)?;
+        event(root, "SubagentStop", SESSION, true)?;
+        let child = bind(root, "--resume-session", &input, true)?;
+        assert_eq!(child["host"]["child_observed"], true);
+        assert_eq!(child["session"], first["session"]);
+        event(root, "Stop", SESSION, true)?;
+        let done = bind(root, "--resume-session", &input, true)?;
+        assert_eq!(done["session"]["state"], "ended_with_gaps");
+        assert_eq!(done["session"]["revision"], first["session"]["revision"]);
+        event(root, "Stop", SESSION, true)?;
+        event(root, "Interrupt", SESSION, false)?;
+        assert_eq!(bind(root, "--arm-session", &input, true)?, done);
+        let file = root
+            .join(".scorchkit-stops")
+            .join(done["host"]["session_sha256"].as_str().ok_or("pin")?);
+        let saved = fs::read_to_string(file)?;
+        assert!(!saved.contains("private-sentinel"));
+        assert!(!saved.contains(SESSION));
+        input["artifacts"] = json!([{"name":"new","kind":"other","sha256":"4".repeat(64)}]);
+        bind(root, "--resume-session", &input, false)?;
+        Ok(())
+    }
+
+    #[test]
+    fn interruptions_expiry_and_private_storage_fail_closed() -> TestResult {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let dir = tempfile::tempdir()?;
+        let root = &dir.path().canonicalize()?;
+        let input = example()?;
+        let path = root.join(".scorchkit-stops");
+        let outside = tempfile::tempdir()?;
+        symlink(outside.path(), &path)?;
+        bind(root, "--arm-session", &input, false)?;
+        assert_eq!(fs::read_dir(outside.path())?.count(), 0);
+        fs::remove_file(&path)?;
+        fs::create_dir(&path)?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755))?;
+        bind(root, "--arm-session", &input, false)?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
+        let report = bind(root, "--arm-session", &input, true)?;
+        let pin = path.join(report["host"]["session_sha256"].as_str().ok_or("pin")?);
+        let mut saved: Value = serde_json::from_slice(&fs::read(&pin)?)?;
+        event(root, "Interrupt", SESSION, true)?;
+        assert_eq!(
+            bind(root, "--resume-session", &input, true)?["workflow"]["decision"],
+            "interrupted"
+        );
+        saved["registered_at"] = json!(1);
+        saved["expires_at"] = json!(3601);
+        fs::write(&pin, serde_json::to_vec(&saved)?)?;
+        assert_eq!(bind(root, "--resume-session", &input, true)?["session"]["state"], "timed_out");
+        fs::remove_file(&pin)?;
+        symlink(outside.path(), &pin)?;
+        event(root, "Stop", SESSION, false)?;
+        Ok(())
+    }
+}

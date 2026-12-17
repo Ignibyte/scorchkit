@@ -198,6 +198,20 @@ The executable gate and its exact-worktree receipt remain the delivery evidence.
   and never performs a destructive down migration. Implementing the workflow does not authorize a
   live tag or publication.
 
+## Local review callback boundary
+
+The optional Unix review checkpoint is a passive, project-local metadata
+capability. Explicit registration requires a matching plan and a nonzero
+session UUID. The host callback can only update an existing registration
+in the pinned working directory. The adapter uses a private owner-checked
+directory, nonblocking exclusive lock, descriptor-relative no-follow file
+access, bounded records and atomic replacement. Session and turn IDs are
+hashed. Registration, the first child observation and terminal state
+provide the local audit record. Event text, transcript paths, credentials
+and raw evidence are never stored by the callback. The host must trust
+the configured executable independently. A local writer with the same
+user identity can replace this data. Retain audit pins separately.
+
 ## Vulnerability reports
 
 Include the affected component and version, reproduction steps using a local or authorized target,

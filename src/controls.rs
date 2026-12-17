@@ -1,11 +1,12 @@
 //! Deterministic offline review of declared requirements. Inputs never authorize effects.
 
+mod coordinator;
 mod evidence;
 mod inputs;
 mod lineage;
 mod notes;
 mod remediation;
-mod session;
+pub mod session;
 
 use scorchkit_core::canonical_json_sha256;
 use serde::{Deserialize, Serialize};
@@ -147,6 +148,9 @@ pub struct Report {
     #[serde(flatten)]
     snapshot: Snapshot,
     session: session::Status,
+    workflow: coordinator::Workflow,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<HostReceipt>,
 }
 
 #[derive(Serialize)]
@@ -277,5 +281,31 @@ pub fn review(
         commentary,
     };
     let session = session::record(&snapshot, req.stops)?;
-    Ok(Report { snapshot, session })
+    let workflow = coordinator::coordinate(&snapshot, &session);
+    Ok(Report { snapshot, session, workflow, host: None })
+}
+
+/// Local audit metadata is separate from the evidence snapshot.
+#[derive(Serialize)]
+pub struct HostReceipt {
+    pub session_sha256: String,
+    pub expires_at: u64,
+    pub child_observed: bool,
+    pub terminal: bool,
+}
+
+#[cfg(unix)]
+impl Report {
+    pub fn open_revision(&self) -> Checked<&str> {
+        if self.session.state != "unfinished" {
+            return Err("cannot combine explicit stops with a host binding");
+        }
+        Ok(&self.session.revision)
+    }
+
+    pub fn with_stop(mut self, notice: session::Notice) -> Checked<Self> {
+        self.session = session::record(&self.snapshot, vec![notice])?;
+        self.workflow = coordinator::coordinate(&self.snapshot, &self.session);
+        Ok(self)
+    }
 }

@@ -34,17 +34,28 @@ const fn should_run_ai(requested: bool, automatic: bool, enabled: bool) -> bool 
 pub async fn execute(cli: Cli) -> Result<()> {
     // A supplied-record review does not need a workspace, database or provider.
     let config = match &cli.command {
-        Commands::ReviewFindings { .. } | Commands::ReviewControls { .. } => AppConfig::default(),
+        Commands::ReviewFindings { .. }
+        | Commands::ReviewControls { .. }
+        | Commands::ReviewHook { .. } => AppConfig::default(),
         _ => AppConfig::load(cli.config.as_deref())?,
     };
     let config = Arc::new(config);
 
     match cli.command {
-        Commands::ReviewControls { fixture, expect_plan, issuer_key } => super::controls::read(
+        Commands::ReviewHook { project, .. } => super::controls::hook(project.as_deref()),
+        Commands::ReviewControls {
+            fixture,
+            expect_plan,
+            issuer_key,
+            arm_session,
+            resume_session,
+        } => super::controls::read(
             fixture,
             expect_plan.as_deref(),
             issuer_key.as_deref(),
             cli.output.as_ref(),
+            arm_session.as_deref(),
+            resume_session.as_deref(),
         ),
         Commands::ReviewFindings { repository, revision, fixture, expect } => {
             super::imported::read(

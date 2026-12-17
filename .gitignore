@@ -8,3 +8,7 @@
 .mcp.json
 reports/
 .claude/worktrees/
+
+# Private review state and generated, machine-specific Codex bindings.
+/.scorchkit-stops/
+/.codex/hooks.json

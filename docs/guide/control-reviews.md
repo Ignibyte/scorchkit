@@ -3,7 +3,8 @@
 Use `scorchkit review-controls` to declare what you need to establish
 before examining saved evidence. The command reads one JSON object on
 stdin. It does not load project configuration, fetch a URL, open a project
-database, invoke a model or start an assessment.
+database, invoke a model or start an assessment. Only explicit host
+registration and replay use local checkpoint storage.
 
 ## First run
 
@@ -138,9 +139,9 @@ if one author is a model. The commentary has no vote in a control decision.
 ## Record a session ending
 
 Without a notice the report always shows `session.state` as unfinished.
-The host supplies a stop record. ScorchKit never installs hooks or
-launches another session. Keep both the source document and returned
-report privately. The reader has no session store.
+The host supplies a stop record. The optional [Codex adapter](#connect-codex-stop-events)
+can capture it across processes. For manual replay keep both the source
+document and returned report privately.
 
 1. Review the report and retain `session.revision` independently. This
    digest covers the normalized evidence, decisions and commentary.
@@ -232,3 +233,106 @@ Both formats include project metadata and reviewer text. Keep them private.
   failure remains visible. Keep that history and start a new review with
   current evidence to establish a fresh result. Recheck the snapshot digest
   before recording a new stop.
+
+## Follow the review workflow
+
+Every report includes `workflow`. The rule version and sorted work lists
+make the next decision reproducible. Each pass evaluates the current
+records once. There is no automatic retry, model call or tool dispatch.
+
+1. Confirm the project, purpose and revision. Pin the accepted plan.
+2. Inspect `inventory` by digest. Keep superseded inputs for history.
+   A compatible format still needs a count and citation.
+3. Read the provider history and each saved case. Check any claimed change
+   against the separate remediation decisions.
+4. Read each control's state and next evidence request. Reopened cases and
+   failed or conflicting checks take priority. The remaining order is missing
+   counts, open cases, disagreements and missing control evidence. Ties use
+   case or artifact digest order and then declared control type order.
+5. Read `decision` together with `next`. An interrupted or timed-out review
+   stops there. The next action describes work for a later review. An
+   unfinished review with complete proof can be ready to close. A terminal
+   session can still have gaps, including an all-excluded policy. Only
+   applicable, declared controls can be satisfied. Source availability,
+   provider coverage and counts are separate observations.
+
+## Connect Codex stop events
+
+On Unix, start from a trusted project root. Run a trusted ScorchKit binary
+from a stable absolute path. Inspect its generated configuration first.
+
+```sh
+scorchkit review-hook --print-config
+```
+
+Add the generated definitions once to the project's `.codex/hooks.json`.
+Preserve other hooks. The command embeds the binary and root paths. Use
+[Codex hook review](https://developers.openai.com/codex/hooks/#review-and-trust-hooks)
+to review and trust those definitions in the host. Regenerate them when
+moving the executable or root. Leave global configuration unchanged.
+
+Within the host session, use the same plan and input for registration
+and replay. For a signed review also supply the same issuer key both times.
+The example uses a saved real review in a private location.
+
+```sh
+scorchkit review-controls --expect-plan "$PLAN_ID" \
+  --arm-session "$CODEX_THREAD_ID" < "$INPUT"
+# After the host turn ends, replay the identical document.
+scorchkit review-controls --expect-plan "$PLAN_ID" \
+  --resume-session "$CODEX_THREAD_ID" < "$INPUT"
+```
+
+- The session UUID pins one snapshot to the next terminal callback. A
+  repeated registration returns the existing state. A different snapshot
+  needs a separate session. Keep the original UUID for later replay.
+- `SubagentStop` records a child observation only. `Stop` records an end.
+  `Interrupt` preserves interruption. Duplicate events have no further
+  effect. A conflicting terminal reason in the same turn is rejected.
+  The callback cannot request another turn. Later turns cannot replace
+  the terminal result.
+- With no callback an open registration remains unfinished. The first
+  access after one hour records a timeout. If the directory is busy, retry
+  the identical event. No worker runs in the background.
+- The local `.scorchkit-stops` directory must be private to its owner.
+  Preserve original review data separately. Store the returned snapshot
+  and checkpoint hashes independently if tampering by a local writer matters.
+  Host event data cannot verify a caller's identity. Do not mix inline
+  stop records with session flags. To disable callbacks remove only these
+  three definitions and reopen the host.
+
+## Reconcile Daybreak history
+
+Use the [read-only host workflow](../../.agents/skills/scorchkit-daybreak-review/SKILL.md)
+for a requested project. The host retrieves results through the signed-in
+Daybreak connector. The review engine reads only the saved projection.
+
+Add optional `remediation.collection` alongside `review` and `decisions`.
+This is a minimal example of the structure for empty pages. Replace all
+illustrative values with verified references from the retained records.
+
+```json
+{
+  "repository": "sample/checkout",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "repository_id_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+  "history_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+  "findings_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+  "findings_total": 0,
+  "outside_revision": 0,
+  "next_cursor": null,
+  "repository_scans": [],
+  "commit_scans": []
+}
+```
+
+Hash the exact UTF-8 repository ID and retained history and findings
+bytes. `findings_total` must equal scoped cases plus findings proven to be
+outside the revision. The finding projection has its own cursor and
+count checks. The history cursor must be explicitly null. Include up to
+256 distinct runs across both arrays. Each has `id_sha256` of its exact
+UTF-8 provider ID, a full `revision` and `status` of completed, queued,
+running, failed, canceled or unknown. Use unknown for unmapped statuses.
+The summary counts only matching revisions and retains all supplied runs.
+Hashes bind supplied records. They cannot authenticate the provider,
+detect an omitted page by themselves or certify security coverage.

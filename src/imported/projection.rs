@@ -35,7 +35,7 @@ struct Item {
 }
 
 // An explicit null is different from a truncated envelope with no field at all.
-fn nullable<'de, D, T>(input: D) -> std::result::Result<Option<T>, D::Error>
+pub(super) fn nullable<'de, D, T>(input: D) -> std::result::Result<Option<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
     T: Deserialize<'de>,

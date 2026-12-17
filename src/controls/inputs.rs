@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 pub(super) struct Matches {
-    source: &'static str,
+    pub(super) source: &'static str,
     inventory: &'static str,
     pub(super) records: BTreeMap<String, Match>,
 }
@@ -15,7 +15,7 @@ pub(super) struct Matches {
 pub(super) struct Match {
     pub(super) kind: Kind,
     name_sha256: String,
-    reader: Option<&'static str>,
+    pub(super) reader: Option<&'static str>,
     reason: &'static str,
     controls: BTreeMap<Control, &'static str>,
 }
