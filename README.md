@@ -1,402 +1,296 @@
 # ScorchKit
 
-ScorchKit is an agent-neutral application-security testing engine written in Rust. It runs
-deterministic SAST, SCA, secret, artifact, web, and API checks behind one engagement policy, then
-preserves findings and evidence for an agent or human to analyze. Codex is the preferred agent host.
-The scanning core does not depend on an agent vendor, and a Claude CLI compatibility adapter remains
-available. General network, enterprise, and cloud-account scanners are explicit compatibility
-features rather than default product selections.
+ScorchKit is a Rust application security engine for running authorized checks
+and reviewing the evidence they produce. It keeps the original observations,
+reviewer opinions and verified results separate, so you can trace a decision
+back to the exact revision and see what still needs proof.
 
-ScorchKit is a testing tool, not an authorization system. Only scan systems you own or have explicit
-permission to test. A project target, prompt, or agent approval does not replace an engagement grant.
+**[Try a review](#try-a-review)** · [Meet the agents](#review-agents) ·
+[Follow a round](#how-a-review-works) · [Build the CLI](#install) ·
+[Roadmap](docs/planning/ROADMAP.md)
 
-[Roadmap and exit criteria](docs/planning/ROADMAP.md) ·
-[Foundation checklist](docs/planning/FOUNDATION.md) ·
-[Synthetic rehearsal](docs/guide/foundation-rehearsal.md) ·
-[Readiness and evidence gaps](docs/planning/LOCAL-BETA.md) ·
-[Specialist workflow](docs/guide/specialist-review.md) ·
-[Managed inventory walkthrough](docs/guide/managed-review.md) ·
-[Codex host setup](docs/guide/codex-plugin.md) ·
-[External tool decisions](docs/research/README.md)
+Use the CLI alone or ask a host such as Codex to coordinate specialists.
+The [local review beta](docs/planning/LOCAL-BETA.md) works with saved records
+and requires no model provider. Running [application checks](#application-checks-and-authorization)
+requires a separate engagement policy.
 
-## Current capability census
+## Try a review
+
+With Rust installed through `rustup`, run this from the repository root in
+a POSIX shell. Cargo uses the [pinned toolchain](rust-toolchain.toml) and may
+download dependencies on the first build. The review itself runs offline.
+It needs no account, database, external scanner or agent session.
+
+```sh
+cargo run --locked --quiet -- review-controls --fixture < tests/fixtures/controls/panel.json
+```
+
+The [sample request](tests/fixtures/controls/panel.json) asks four questions
+about a fictional checkout release. Each question is a **control** with
+specific evidence requirements. Find `handoff` in the JSON report.
+
+| Field | Initial value | What it tells you |
+|---|---|---|
+| `assigned` | `4` | Each applicable control has an assignment ID in `panel.assignments`. |
+| `returned` | `0` | The host has yet to collect any opinions. |
+| `closing` | `blocked` | The closing reviewer needs every specialist reply first. |
+| `verified_controls` | `0` | No signed checks have established a pass. |
+
+Here `workflow.next` is `collect_specialist_replies`. The CLI describes the
+next action. Only the host can open reviewer sessions.
+
+<details>
+<summary>Replay one synthetic reply with jq</summary>
+
+This example takes the SESSION assignment ID from the report and adds an
+illustrative reply to a copy of the original request. It leaves the fixture
+untouched. The author value is a test placeholder.
+
+```sh
+input=tests/fixtures/controls/panel.json
+assignment=$(cargo run --locked --quiet -- review-controls --fixture < "$input" |
+  jq -er '.panel.assignments.SESSION.id')
+jq --arg id "$assignment" '
+  .panel.replies = [{
+    assignment: $id,
+    control: "SESSION",
+    author_sha256: ("1" * 64),
+    opinion: "needs_context",
+    rationale: "The record ends at sign-out. The next access decision is missing."
+  }]' "$input" |
+  cargo run --locked --quiet -- review-controls --fixture |
+  jq '{handoff, coverage}'
+```
+
+Now `returned` is `1`. Three assignments remain outstanding, closing is
+still blocked and all four controls remain `unexamined`. An opinion changes
+the record of who answered. The evidence needed to verify a control is the same.
+
+</details>
+
+## Review agents
+
+A full round has **one manager, four specialists and a separate closing
+reviewer**. A skill gives a host session its instructions. The manager
+uses only the specialists applicable to the approved plan.
+
+With a saved request and an approved plan, try this prompt.
+
+> Use `$scorchkit-manage-review` to review the saved request against the
+> approved plan. Show me the outstanding roles, verified controls and
+> next action. Stop before sharing any observation I haven't approved.
+
+| Role and skill | What the role receives | What it returns |
+|---|---|---|
+| **Manager**<br>[`scorchkit-manage-review`](.agents/skills/scorchkit-manage-review/SKILL.md) | Approved plan, assignment details and permitted redacted observations | Checks assignments, collects replies and reports pending work, disagreements and the next action. |
+| **Tenancy** · `TENANT`<br>[`scorchkit-review-tenancy`](.agents/skills/scorchkit-review-tenancy/SKILL.md) | Comparable allowed and denied operations across organizations | Explains which boundary the records demonstrate and whether a denied change left state intact. |
+| **Session** · `SESSION`<br>[`scorchkit-review-session`](.agents/skills/scorchkit-review-session/SKILL.md) | Access before sign-out, the sign-out record and subsequent activity in the same client context | Identifies what happened to protected access and which client observations are missing. |
+| **Audit** · `AUDIT`<br>[`scorchkit-review-audit`](.agents/skills/scorchkit-review-audit/SKILL.md) | Expected actions and sanitized event records | Evaluates completeness, attribution and redaction separately. |
+| **Build** · `BUILD`<br>[`scorchkit-review-build`](.agents/skills/scorchkit-review-build/SKILL.md) | Source revision, release and inventory digests, build statement and issuer information | Explains whether the inventory belongs to the exact release under review. |
+| **Closing reviewer**<br>[`scorchkit-review-close`](.agents/skills/scorchkit-review-close/SKILL.md) | Sanitized opinions, formal decisions, coverage and disputes | Summarizes supported claims, contrary evidence and missing proof. The manager retains responsibility for the next step. |
+
+The host keeps the private roster, raw records and trusted issuer keys
+outside the model. It gives each reviewer a separate session and enforces
+the [limits on tools, file access and delegation](docs/guide/specialist-review.md).
+Each specialist returns the assignment ID, control, a short rationale and
+one opinion (`supports`, `disputes` or `needs_context`). The closing reviewer
+must be distinct from every current and former specialist in the round.
+
+## How a review works
+
+```mermaid
+sequenceDiagram
+    participant M as Manager and host
+    participant K as ScorchKit CLI
+    participant S as Specialists
+    participant C as Closing reviewer
+    M->>K: Submit plan, saved records and briefs
+    K-->>M: Return coverage and assignment IDs
+    loop Each applicable control
+        M->>S: Send one approved observation and assignment
+        S-->>M: Return opinion and rationale
+        M->>K: Replay request with accumulated replies
+        K-->>M: Return updated handoff
+    end
+    opt All specialists have replied
+        M->>C: Send closing ID, sanitized opinions and decisions
+        C-->>M: Summarize disagreements and gaps
+        M->>K: Replay with closing response
+        K-->>M: Return decision, next action and snapshot
+    end
+```
+
+1. **Agree on the question.** The operator confirms the project, engagement,
+   full revision, policy, applicable controls and any exclusions. The manager
+   runs [`review-controls`](docs/guide/control-reviews.md) and retains the
+   accepted `plan_id` separately. For real records, omit `--fixture`, set
+   `fixture` to false and use `--expect-plan` with the approved ID and the
+   same issuer settings on every panel call.
+2. **Account for the inputs.** Preserve the original bytes privately. Check
+   source counts and revisions before interpreting results. The optional
+   [saved findings reader](docs/guide/saved-findings.md) takes a minimal set
+   of fields from every page of the saved Daybreak findings for that revision.
+   A missing page blocks import. An empty export leaves assessment coverage unknown.
+3. **Establish the formal result.** ScorchKit checks supplied cases against
+   the plan, evidence and independently trusted issuer key. A signed failure
+   is still a failure. Two opinions about the same artifact count as two
+   opinions and one source. See [how evidence is counted](docs/architecture/review-evidence.md).
+4. **Open the round.** The manager supplies a new round ID and one brief per
+   applicable control. The CLI binds each assignment to the review snapshot,
+   briefs and skill version. The host checks the skill and observation hashes
+   before sharing anything. If redaction changes the bytes, register the
+   excerpt separately. Stop if the requested model or approved skill is unavailable.
+5. **Collect and replay.** The host checks the assignment and records a
+   distinct author pseudonym. Append replies to a copy of the **request**,
+   then run the reader again. Keep the generated report separately. The
+   [handoff](docs/guide/specialist-review.md#resume-an-interrupted-round)
+   lists outstanding roles and any interruptions, failures or budget limits.
+6. **Reconcile disagreements.** Once every specialist has replied, the CLI
+   issues a closing assignment. The closing reviewer compares the opinions
+   with formal decisions. A disputed interpretation can go to a
+   [replacement reviewer](docs/guide/specialist-review.md#reassign-a-reviewed-role).
+   Keep the earlier reply and reason, use the new assignment ID and repeat
+   closing. Changed evidence requires a fresh round.
+7. **Save and resume.** Read `workflow.decision` and `workflow.next` alongside
+   `handoff`. A failed check can take priority over missing replies. Retain
+   the request and private JSON or HTML report. An explicit terminal notice
+   or [trusted Stop hook](docs/guide/control-reviews.md#connect-codex-stop-events)
+   records the ending. A child session ending cannot close the manager's session.
+   Replay the same input with the same trust settings to check the checkpoint
+   and snapshot. To continue interrupted work in a new authorized session,
+   preserve the original and remove the terminal notice from a copy.
+8. **Verify the change.** Keep the original report. Link the fix revision
+   and each claimed repair to [independent retest receipts](docs/guide/control-reviews.md#verify-part-of-a-repair).
+   A later contradictory result can reopen one part while preserving the
+   confirmed parts and the earlier decisions.
+
+### What a finished round looks like
+
+In the [synthetic rehearsal](docs/guide/foundation-rehearsal.md), all four
+specialists and the closing reviewer replied. Only **TENANT** passed.
+**SESSION** had a signed failure. **AUDIT** and **BUILD** lacked accepted
+checks. The manager ended with `ended_with_gaps` and two open cases.
+After a two-part fix, a later retest reopened the server-side part while
+the client-side part stayed confirmed. The example demonstrates replay
+and leaves product verification open.
+
+## Other skills and integrations
+
+The [eight repository skills](.agents/skills) include the six roles above,
+[read-only Daybreak retrieval](.agents/skills/scorchkit-daybreak-review/SKILL.md)
+for explicitly requested saved records, and the
+[development pipeline](.agents/skills/scorchkit-pipeline/SKILL.md) for changes
+to ScorchKit itself. Neither supporting skill supplies a panel opinion.
+
+The [Codex plugin](docs/guide/codex-plugin.md) packages six additional
+workflows over the Model Context Protocol (MCP). These names describe tasks.
+They do not start background agents.
+
+| Plugin skill | Current purpose |
+|---|---|
+| `prepare-security-engagement` | Inspect project setup or record explicitly requested inventory changes. |
+| `plan-security-engagement` | Summarize existing scope and available coverage. |
+| `run-application-security-workflow` | Reconcile a saved application run with its ledger and evidence. |
+| `run-security-engagement` | Read existing job progress or cancel a specific job on request. |
+| `report-security-findings` | Explain recorded findings and cite their evidence. |
+| `verify-security-remediation` | Compare saved retest evidence and identify unresolved questions. |
+
+[General MCP](docs/architecture/mcp.md#tools) publishes 22 operations over
+stdio or authenticated HTTP. Direct scan launches, scheduling and resumption
+are retired. The separate [managed inventory session](docs/guide/managed-review.md)
+publishes only `review_catalog` and `review_step`. It can count retained
+Cargo, npm, CycloneDX or SPDX records and cite the input. A count alone
+cannot establish release provenance.
+
+### Models and hosts
+
+Codex is the preferred host. The [CLI adapters](docs/architecture/ai.md)
+also support Claude for compatibility. Check [host readiness](docs/guide/host-readiness.md)
+and [sharing permissions](docs/guide/private-review-context.md) before sending
+any records to a reviewer. The host controls model access and session identity.
+
+The optional [model analysis](docs/architecture/model-analysis.md) feature
+has six tasks of its own. They cover planning, finding validation,
+correlation, attack-path reasoning, remediation and verification. This
+feature starts disabled. Each task uses one configured provider and model.
+Its output is labeled interpretation and cannot change a finding's status.
+
+## Install
+
+ScorchKit supports Linux, macOS and Windows. Install `rustup` and build
+the core CLI from source.
+
+```sh
+git clone https://github.com/Ignibyte/scorchkit.git
+cd scorchkit
+cargo build --locked --release
+./target/release/scorchkit --help
+```
+
+Cargo writes the binary to `target/release` by default (`scorchkit.exe` on
+Windows). Use its path or put it on your `PATH`. The default build includes
+`review-controls` and `review-findings`. Add features with Cargo's `--features`
+option as needed.
+
+| Feature | Adds |
+|---|---|
+| `storage` | PostgreSQL-backed projects, schedules and durable jobs. |
+| `mcp` | MCP server and host readiness checks. Includes storage support. |
+| `control-api` | Authenticated loopback control service for clients such as the [local console](apps/scorchkit-console/README.md). Includes storage support. |
+| `team` | [Team service](docs/architecture/team-service.md) with a separate database and encrypted object store per project cell. |
+| `infra`, `cloud` | Optional compatibility families. |
+
+The [release guide](docs/guide/releases.md) covers the qualified
+`infra,cloud,mcp` build. Reserve `--all-features` for repository validation.
+See [getting started](docs/guide/getting-started.md) for configuration and
+the [tool checklist](docs/tools-checklist.md) for optional dependencies.
+
+## Application checks and authorization
+
+ScorchKit covers source, secrets, dependencies, artifacts, web applications
+and APIs. Only test systems you own or have explicit permission to assess.
+Before any scan, the engine requires an engagement covering the exact target,
+capability and effect class. Registering a project, installing a tool or
+approving an agent prompt grants no permission. Read the
+[security policy](SECURITY.md) for enforcement and reporting.
+
+After an authorized check, you can follow a finding through three records.
+
+1. **Observation.** The [finding record](docs/architecture/application-security-evidence.md)
+   identifies what the scanner reported, where it occurred and which
+   redacted evidence supports it.
+2. **Review history.** [Triage](docs/architecture/finding-triage.md) appends
+   the actor, reason and evidence for each decision. Related observations
+   keep their original identities when [correlated](docs/architecture/source-runtime-correlation.md).
+3. **Report.** [Scan reports](docs/architecture/report.md) present findings
+   in the terminal, JSON, HTML, PDF or SARIF. The offline control workflow
+   above has its own [request format](docs/guide/control-reviews.md#policy-contract).
+
+### Current capability census
 
 | Family | Registered modules | Notes |
 |---|---:|---|
 | DAST and recon | 89 | 67 application modules by default; 22 explicit compatibility modules |
 | SAST | 22 | 21 application modules by default; ScoutSuite is explicit cloud-account compatibility |
-| Infrastructure | Up to 5 | Explicit compatibility family: 4 core probes plus optional CVE correlation |
-| Cloud | 5 | Explicit compatibility family of bounded tool adapters; native provider SDK modules remain quarantined |
-| Maximum | 122 | All production registries, including optional CVE correlation |
-
-The [application-security catalog](docs/architecture/application-security-catalog.md) explains the
-default and compatibility split. The source registries remain authoritative for the complete
-inventory.
-
-## Workspace architecture
-
-The root `scorchkit` package provides the public library, binary and composition layer.
-The [workspace guide](docs/architecture/workspace.md) lists the 16 internal packages
-and their boundaries. They cannot depend on the root package.
-
-## Install
-
-ScorchKit supports Linux, macOS, and Windows. External tools are owned as Unix process groups on
-Linux/macOS and kill-on-close Job Objects on Windows, with the same bounded descendant cleanup
-contract on every supported host. Individual scanner binaries may have narrower platform support.
-
-The repository also owns a reproducible release path for raw Linux x86-64, macOS x86-64/Arm64,
-and Windows x86-64 binaries. It double-builds each native target with pinned Rust and production
-features, then binds exact binary headers/digests, per-binary CycloneDX SBOMs, SLSA provenance,
-checksums, and keyless Sigstore bundles before draft publication. See the
-[release qualification and recovery guide](docs/guide/releases.md). No release workflow grants
-target authorization or changes scanner effects.
-
-Install `rustup`; the checkout selects its exact pinned Rust toolchain. Then build the smallest
-binary that fits the workflow:
-
-```bash
-git clone https://github.com/Ignibyte/scorchkit.git
-cd scorchkit
-cargo build --locked --release
-```
-
-The core binary at `target/release/scorchkit` supports web, code, supply-chain, reporting, and local
-AI-adapter commands. Build the supported production feature set when you also need infrastructure,
-cloud compatibility, PostgreSQL-backed state, local/remote MCP, or the loopback control API:
-
-```bash
-cargo build --locked --release --features "infra cloud mcp control-api"
-target/release/scorchkit --help
-target/release/scorchkit doctor --deep
-```
-
-The `mcp` and `control-api` features include storage. PostgreSQL is required for projects, schedules, durable jobs,
-and MCP persistence; direct scans do not need a database. `--all-features` is a repository-validation
-mode, not the recommended operator build, because it also compiles quarantined native cloud SDK
-modules that are not in the production registry.
-
-Authenticated multi-user deployments are separately opt-in. Build with `--features team`, prepare
-one PostgreSQL database and exact-authorized encrypted object root per project cell, then start the
-loopback backend with `scorchkit team-api --config /path/to/team.toml` behind a trusted same-host TLS
-proxy. See the [team-service architecture](docs/architecture/team-service.md).
-
-### Optional scanner integrations
-
-Built-in checks work without external scanners. Install only the integrations used by the selected
-profile, then run `scorchkit doctor --deep` to verify executable paths and reviewed versions.
-
-| Workflow | Common integrations | Version rule |
-|---|---|---|
-| Fast source analysis | Semgrep, Gitleaks, language-specific analyzers | Minimum or project-specific versions reported by `doctor` |
-| Deep source analysis | CodeQL CLI bundle, Psalm, PHPStan | Complete local bundles or project-local tools; no scan-time downloads |
-| Supply chain | OSV Scanner 2.3.8, Syft 1.50.0, Grype 0.116.1, Trivy 0.74.0 | Exact reviewed versions |
-| Runtime application testing | OWASP ZAP 2.17.0, Nuclei 3.11.1, matching browser driver | Exact reviewed runtime plus required add-ons or signed local collection |
-| Compatibility families | Network, enterprise, infrastructure, and cloud tools | Explicit selection and matching engagement grants |
-
-See the [external tool checklist](docs/tools-checklist.md) for every supported binary and install
-method. Installing a tool never adds it to an implicit application profile or grants permission to
-run it.
-
-## Safe first scan
-
-`init <target>` validates the URL, performs a bounded DNS lookup, pins the current addresses, and
-writes `scorchkit.toml` with a quick-profile engagement. It sends no HTTP request to the target.
-ScorchKit discovers `scorchkit.toml` automatically before the legacy `config.toml` name.
-
-```bash
-scorchkit init https://owned.example
-scorchkit run https://owned.example --profile quick
-```
-
-Without `[engagement]`, every scan family fails closed before creating its effectful resources.
-Running `scorchkit init` without a target still writes a default `config.toml`, but that file contains
-no authorization and cannot start a scan until an engagement is added.
-
-## Profiles and grants
-
-| Profile | Selection | Required effect |
-|---|---|---|
-| `quick` | `headers`, `tech`, `ssl`, `misconfig` | `active-safe` |
-| `standard` | Built-in application DAST modules | `intrusive` |
-| `thorough` | Application modules except credential-test and exploit effects | `intrusive` plus `external-tool` capability |
-| `pentest` | All 67 application modules, including `commix` | Explicit intrusive, external-tool, and exploit grants |
-
-Broader profiles are never inferred from installed tools. Expand the engagement deliberately and
-review the resulting scope before using them.
-
-Code scans use the same profile names with code-specific selection:
-
-| Code profile | Selection |
-|---|---|
-| `quick` | Secret and source-dependency analysis |
-| `standard` | Fast application source, correctness, secret, dependency, IaC, and artifact modules |
-| `thorough` | Standard modules plus CodeQL and Psalm where their languages apply |
-| `pentest` | The same deep code selection; runtime effects remain separately authorized |
-
-CodeQL supports JavaScript/TypeScript, Python, and Ruby in no-build mode. Psalm supplies PHP taint
-analysis. Unsupported languages, missing tools, successful runs, and failures remain distinct in
-the returned module outcomes. Semgrep uses an embedded digest-identified rule pack and never selects
-`--config auto`.
-
-Application supply-chain work is an ordered offline pipeline rather than three independent scanner
-modules. Quick scans run OSV Scanner against declared source lockfiles. Standard adds one exact
-CycloneDX 1.6 SBOM from Syft and Grype analysis of those same bytes. Thorough and pentest add Trivy
-as a second consumer of the same SBOM. Missing tools or provider snapshots make coverage incomplete;
-attempted producer, consumer, or parser failures make it degraded.
-
-The cache root must already exist with owner-only permissions and be separately authorized as local
-state. Scans cannot refresh databases, pull registry images, use a container daemon, run target
-builds or package managers, or inherit ambient credentials. Provider refresh is a separate explicit
-operation. See [application supply-chain evidence](docs/architecture/application-supply-chain.md).
-
-Nuclei execution is also explicit and local. ScorchKit accepts only a configured manifest of exact,
-signed HTTP template bytes; classifies each template before authorization; and runs the pinned
-Nuclei 3.11.1 executable without ambient templates, updates, credentials, protocols, or redirects.
-Missing, rejected, failed, clean, and finding-producing runs remain distinct in every report. See
-[the trusted Nuclei runtime contract](docs/tools/nuclei.md).
-
-Common commands:
-
-```bash
-scorchkit doctor
-scorchkit doctor --deep
-scorchkit modules --check-tools
-scorchkit modules --include-compatibility
-scorchkit code ./src --profile standard
-scorchkit code ./src --profile thorough
-scorchkit supply-chain scan ./src --kind source-directory --profile standard
-scorchkit supply-chain cache-status
-scorchkit infra 192.0.2.10
-scorchkit assess --url https://owned.example --code ./src --infra 192.0.2.10
-scorchkit diff baseline.json current.json
-```
-
-Feature-specific commands require the corresponding Cargo feature. Run `scorchkit --help` for the
-compiled binary's exact command surface.
-
-## AI analysis
-
-AI is optional and separate from scanner evidence. If the configured host is unavailable,
-deterministic scanning and reporting continue without it. Codex is the default adapter:
-
-```toml
-[ai]
-enabled = true
-provider = "codex"
-# binary = "codex"
-# model = "your-approved-model"
-auto_analyze = false
-```
-
-The Codex adapter runs non-interactively with no approval prompts, a read-only sandbox, an ephemeral
-session, and prompts on standard input. Set `provider = "claude"` for the compatibility adapter.
-Legacy `claude_binary` configuration is still read and selects that adapter, but new configuration
-should use `provider` and `binary`.
-
-Planning, analysis, correlation, and remediation use the same typed `scorchkit.ai/v1` request and
-response contract for both adapters. Invalid or mismatched provider output is rejected. AI failure
-does not alter deterministic scan evidence, rule-based correlation, or local remediation guidance.
-
-Provider-neutral model roles are a separate disabled-by-default layer. `[model_analysis]` binds one
-exact provider/model to each configured planning, finding-validation, correlation, attack-path,
-remediation, or verification role. Host, service, and local adapters share one typed contract;
-service calls add exact policy and credential-use authorization, no redirects, redaction,
-no-retention declaration, and hard resource bounds. A role remains unavailable until its exact
-binding passes all five built-in AppSec evaluation cases. Successful output is labeled with full
-provider/model/role/location provenance and never becomes scanner evidence or execution authority.
-See [model analysis](docs/architecture/model-analysis.md).
-
-Canonical source-to-runtime correlation is deterministic and separate from AI. It links typed
-finding-v2 identities into versioned application attack paths, requires source flow, redacted HTTP
-proof, a shared weakness and precise application facet, and comparable deployment provenance before
-using the `reproduced` state. Focused verification output is inert selector data; it never sends a
-request or runs a test. Legacy title/module chains are compatibility-only and labeled unverified.
-See [source/runtime correlation](docs/architecture/source-runtime-correlation.md).
-
-Durable findings use an append-only validation and triage lifecycle. Human and deterministic system
-transitions preserve the prior state, actor, reason, evidence references, time, and optional
-same-finding model-analysis provenance without changing scanner output. Correlation decisions keep
-every contributing finding/scanner/evidence identity, and suppressions are exact, project-scoped,
-time-bounded visibility metadata rather than deletion. Fixed rediscovery becomes `regressed`;
-materially changed proof returns the finding to `needs_context`. Control, CLI, MCP, and project
-reports consume the same validated projection. See [finding triage](docs/architecture/finding-triage.md).
-
-```bash
-scorchkit run https://owned.example --profile quick --analyze
-scorchkit analyze report.json --focus prioritize
-```
-
-## Codex plugin
-
-The six skills in [the plugin](plugins/scorchkit) describe operator workflows.
-Check the connected server's [published operations](docs/architecture/mcp.md#tools)
-and [compare the host installation](docs/guide/host-readiness.md) before
-using a skill. Retired planning and launch requests stop at the catalog boundary.
-
-[Daybreak Blue access](docs/guide/codex-plugin.md#model-selection-and-daybreak-blue)
-belongs to the host. ScorchKit cannot grant access or choose a model. Keep host
-interpretation separate from scanner evidence.
-
-The package stores no target, engagement, database URL, or credential. It is a host adapter over the
-same agent-neutral engine and is not installed into a personal marketplace by the repository. See
-[the Codex plugin guide](docs/guide/codex-plugin.md).
-
-### Managed inventory review
-
-The [local beta guide](docs/guide/managed-review.md) walks through a named review
-of a Cargo or npm lockfile or supplied CycloneDX or SPDX JSON. The dedicated `review --managed`
-stdio session offers `review_catalog` and `review_step`. Inspect the
-[sample timeline](tests/fixtures/console/review.html) to see decisions, evidence,
-an out-of-order request and the final count. Installation hints permit no tool launch.
-A count describes records in that input. It cannot establish vulnerability
-status. The [isolated Linux deployment](docs/guide/isolated-review.md) pins one
-module and runs the reference client without a shell, network or storage access.
-
-### Control review
-
-Use [the offline control review](docs/guide/control-reviews.md) to declare
-policy questions and expected proof for an exact project revision.
-`scorchkit review-controls` reads JSON on stdin and returns a stable plan ID.
-Compare signed checks, reviewer disagreements and fix history with the
-remaining gaps. Use `--output html` for a self-contained private report.
-The [review workflow](docs/guide/control-reviews.md#follow-the-review-workflow)
-orders the next action, reconciles saved Daybreak history and supports
-optional project-local stop callbacks.
-
-For [specialist reviews](docs/guide/specialist-review.md), ask the host to use
-`$scorchkit-manage-review` on a saved control request. Dedicated skills cover
-sessions, tenancy, audit records and build provenance. A closing
-reviewer summarizes the remaining gaps. The CLI binds assignments and
-responses to the evidence and skill versions. The host manages sessions.
-
-### Saved Daybreak findings
-
-Use [the offline review guide](docs/guide/saved-findings.md) to import a
-minimal projection of saved findings, review a change and check a supplied
-verification receipt. `scorchkit review-findings` reads stdin and prints an
-ARTEX report. It needs no provider connection or project database. Empty
-exports leave assessment coverage unknown. See the [local readiness review](docs/planning/LOCAL-BETA.md).
-
-### General MCP tools
-
-Both general MCP transports publish 22 record, catalog and evidence operations. Codex can use
-`review_saved_run` to verify the goal and progress recorded in a supplied run and ledger.
-Direct scan launches, scheduling and resumption have been retired from MCP. Each published
-tool advertises a versioned output schema, annotations and its behavior class. Routed calls return native structured success/error
-content; successful calls also retain the unchanged legacy text payload. Local stdio calls use the
-local-process principal. The optional remote host derives `authenticated_bearer` subjects from
-environment-backed credentials and binds them to the exact configured engagement. Self-asserted
-client names remain untrusted trace context; ScorchKit engagement policy remains the sole target,
-capability, and effect authorization source.
-
-## Optional conversation workbench
-
-MCP clients that negotiate the stable `io.modelcontextprotocol/ui` extension and
-`text/html;profile=mcp-app` can render a self-contained ScorchKit workbench for `project_status`,
-`finding_show`, and `correlate_findings`. The view presents posture, scanner evidence, separately
-labeled model analysis, triage history, canonical attack paths, and evidence gaps. Finding status
-actions call the existing `finding_update_status` tool and therefore repeat the normal engagement,
-target, capability, effect, control-service, and audit checks.
-
-The component has no external assets, browser permissions, direct HTTP client, database access, or
-host-name branch. Clients without the extension continue receiving the complete existing text and
-`scorchkit.mcp.tool-result/v1` structured response. See the
-[MCP architecture](docs/architecture/mcp.md#conversation-native-workbench).
-
-## Optional local console
-
-`apps/scorchkit-console` is a separately locked Rustal application for local browser navigation of
-engagement posture, projects, registered targets, jobs, canonical findings/evidence, triage, and
-bounded live job updates. It talks only to the bearer-authenticated loopback v1 control API. The
-browser receives neither that bearer nor a database handle, and every target, job, cancellation, or
-triage action is reauthorized by the control service. Engagement authority is intentionally
-read-only.
-
-The console is not part of the root Cargo workspace. Its helper verifies the exact reviewed sibling
-Rustal revision before building or running it. Start with the environment described in
-[the console guide](apps/scorchkit-console/README.md), then use `bash bin/console.sh run`. Headless
-CLI and MCP operation remain complete without Rustal. See the
-[console architecture](docs/architecture/rustal-console.md).
-
-## Network and integration boundaries
-
-- HTTP requests use one policy-bound client that checks the requested URL, every redirect,
-  hostname, and every resolved IPv4 or IPv6 address before connection.
-- Scheduled scans persist the exact engagement snapshot used at creation. A missing or changed
-  snapshot denies execution.
-- Project registration is inventory only. A project scan still requires a matching engagement.
-- NVD and OSV backends require grants for their provider endpoint and existing cache directory.
-- Native AWS, GCP, and Azure SDK modules remain outside the production registry until provider
-  authentication and service requests use ScorchKit's policy-owned transport.
-- External processes have bounded time and output and are owned as Unix process groups or Windows
-  Job Objects so timeout, cancellation, error, success, and drop clean up descendants.
-- Standard DAST and code runs can use versioned local lifecycle processors for preprocessing,
-  immutable finding proposals, and reporting. Processor output may only narrow the policy-sealed
-  run, never grants authority or replaces scanner evidence, and crosses reports/control/MCP/jobs as
-  bounded redacted outcomes. Legacy hook arrays remain compatible through the same proposal model.
-- Durable CLI and MCP job hosts can enqueue redacted lifecycle events in PostgreSQL and deliver
-  them through the same policy-owned hostname, DNS-answer, connection, and redirect boundary.
-  Delivery requires a separate `webhook-delivery`/`active-safe` grant and cannot change scan
-  success. Authorization values are resolved from environment references only for claimed attempts.
-- Authenticated remote MCP is opt-in through `scorchkit serve --remote`. Its supported profile is a
-  loopback-only backend behind a same-host TLS reverse proxy with exact Host/Origin and HTTPS
-  forwarding assertions, bounded requests/sessions, and bearer principal-to-engagement bindings.
-  Direct TLS, public backend listeners, OAuth/OIDC, tenants, and RBAC remain unsupported.
-- The provider-neutral control API is opt-in through `scorchkit control-api`. It requires an
-  environment-backed bearer and exact engagement binding, accepts only a loopback bind and Host,
-  and exposes bounded v1 description, command/query, and replayable SSE event routes. Remote or
-  public control hosting is not supported.
-- The authenticated team profile is opt-in through the `team` feature and `scorchkit team-api`.
-  Static environment-backed credentials bind one subject and RBAC role to one database-isolated
-  organization/project cell and engagement. Each cell owns its queues, journal, encrypted object
-  root/key ring, quotas, immutable audit, retention, and distinct-destination recovery evidence.
-  Direct public binds, built-in identity-provider flows, row-shared tenants, and in-place restore
-  remain unsupported.
-- Finding triage mutations require `local-state`/`active-safe` grants for the exact canonical
-  runtime, source, artifact, network, or cloud target before append-only storage changes. A project,
-  model recommendation, or stored compatibility status is never sufficient authority.
-- The optional conversation workbench is a capability-negotiated, self-contained MCP Apps
-  resource. It consumes the same canonical tool envelopes, makes lifecycle changes only through
-  the existing MCP tool path, loads no remote assets, and is never required for headless operation.
-- The optional Rustal console uses a distinct loopback listener and a server-held control bearer.
-  Exact Host, Origin, CSRF, engagement, response-envelope, body, page, render, event, and reconnect
-  bounds apply; public hosting and multi-user identity remain unsupported.
-
-See [SECURITY.md](SECURITY.md) for the enforced boundary and current limitations.
-
-## Development workflow
-
-Repository changes use a spec-driven, agent-neutral pipeline:
-
-```text
-create → plan → design → implement → inspect → validate → complete → delivery
-```
-
-Read [CONSTITUTION.md](CONSTITUTION.md), [AGENTS.md](AGENTS.md),
-[SECURITY.md](SECURITY.md) and the [roadmap](docs/planning/ROADMAP.md).
+| Infrastructure | Up to 5 | Four modules plus optional CVE correlation |
+| Cloud | 5 | External adapters only |
+| Maximum | 122 | All production registries including optional CVE correlation |
+
+The [catalog](docs/architecture/application-security-catalog.md) explains
+default and compatibility selections. The [registry checks](tests/module_census.rs)
+verify the counts. See also [supply-chain evidence](docs/architecture/application-supply-chain.md)
+and [isolated extensions](docs/architecture/extensions.md).
+
+## Development
+
+Start with the [constitution](CONSTITUTION.md), [agent instructions](AGENTS.md),
+[security policy](SECURITY.md) and [roadmap](docs/planning/ROADMAP.md).
+The [workspace guide](docs/architecture/workspace.md) maps the Rust packages.
 Follow the [development guide](docs/guide/development.md#use-the-repository-pipeline)
-for preflight, validation and the post-archive delivery receipt. Codex uses
-`.agents/skills/scorchkit-pipeline` with the same scripts and files as other hosts.
-
-## Documentation
-
-- [Getting started](docs/guide/getting-started.md)
-- [Architecture overview](docs/architecture/overview.md)
-- [Cargo workspace boundaries](docs/architecture/workspace.md)
-- [Application-security adapter catalog](docs/architecture/application-security-catalog.md)
-- [Isolated WebAssembly extensions](docs/architecture/extensions.md)
-- [Application supply-chain evidence](docs/architecture/application-supply-chain.md)
-- [Agent integration](docs/architecture/agent.md)
-- [Codex plugin](docs/guide/codex-plugin.md)
-- [AI adapters](docs/architecture/ai.md)
-- [Model analysis](docs/architecture/model-analysis.md)
-- [Finding triage lifecycle](docs/architecture/finding-triage.md)
-- [MCP and conversation-native views](docs/architecture/mcp.md)
-- [Module development](docs/architecture/modules.md)
-- [External tool inventory](docs/tools-checklist.md)
-- [Tutorials](docs/tutorials/README.md)
+from ticket creation through inspection and delivery. Run `just check` during
+development and `just validate` before and after archival. Verify the final
+receipt with `bash bin/pipeline.sh receipt` before committing.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE)

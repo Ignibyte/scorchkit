@@ -13,6 +13,7 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-readme-round-001` | Exercise the published review example from a checkout and compare reviewer progress with verified controls after a single reply. | `AAR-060-readme-quickstart` |
 | `PR-scorchkit-foundation-replay-001` | Replay the retained decision after a closeout, after independent verification and after one contradictory retest. Assert each affected part, the open count and the older checkpoint separately. | `AAR-059-foundation-rehearsal` |
 | `PR-scorchkit-reader-admission-001` | Compare supplied records and their exact coverage against the current workflow before admitting an optional reader. Exercise empty and contradictory controls alongside the positive case. | `AAR-058-standalone-decisions` |
 | `PR-scorchkit-host-release-001` | Bind the approved files and role mappings to a separate release ID. Measure effective files and each catalog independently. Keep operational authority separate. | `AAR-057-host-readiness` |
@@ -191,6 +192,7 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Kind | Source |
 |---|---|---|
+| `BF-scorchkit-readme-path-001` | The first CLI example assumed a binary on PATH after a source build. | `AAR-060-readme-quickstart` |
 | `BF-scorchkit-cleared-cli-profile-001` | The subprocess lost its coverage destination when the test cleared its environment. | `AAR-040-imported-reviews` |
 | `BF-scorchkit-null-pending-001` | Distinguish an explicit unknown processing flag from false and an omitted field. | `AAR-040-imported-reviews` |
 | `BF-scorchkit-stale-workflow-docs-001` | Workflow instructions outlived published planning operations. | `AAR-039-documentation-refresh` |

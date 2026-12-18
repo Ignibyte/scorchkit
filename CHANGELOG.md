@@ -47,6 +47,7 @@ All notable changes to ScorchKit will be documented in this file.
 
 
 ### Changed
+- [README](README.md#how-a-review-works) (TICKET-060) — follow an offline review from the first assignment through specialist replies, closing, restart and independent retest.
 - **[Roadmap and operator guidance](docs/planning/ROADMAP.md) (TICKET-039)** —
   Separate the completed platform history from outstanding decisions. Clarify
   general MCP and managed review capabilities, model-specific Daybreak access
