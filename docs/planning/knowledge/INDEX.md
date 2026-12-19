@@ -13,6 +13,7 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-status-windows-001` | Use the actual foreground terminal, compare both live captures and cleared histories, and require each rejection to match the intended reason. | `AAR-071-status-windows` |
 | `PR-scorchkit-review-status-001` | Bind approval to the private snapshot and both public renderings. Compare each cumulative subset and its remainder before reporting a change. | `AAR-070-review-status` |
 | `PR-scorchkit-saved-reconciliation-001` | Check the open cases and every outstanding control reason separately before and after a terminal event. | `AAR-069-saved-reconciliation` |
 | `PR-scorchkit-private-baseline-001` | Check the reader binary and input digests independently of the control plan, saved review head and stopped snapshot. | `AAR-068-private-baseline` |

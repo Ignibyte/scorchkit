@@ -243,3 +243,42 @@ The OS profile permits Unix sockets and normal filesystem access. It is
 essential to trust the executable, launcher, operator account and local
 machine. Never introduce real records, provider settings or credentials
 into this rehearsal. Treat residue after an abrupt process death as private.
+
+## Read-only tmux status
+
+The [viewer](integrations/status/view.py) is an operator-owned local
+adapter. It accepts the terminal rendering of an approved
+[offline summary](docs/guide/review-status.md). Feed only that rendering
+to stdin. A separately supplied SHA-256 binds the selected screen. The
+CLI checks the private version and approval before the pipe. The viewer
+checks the byte digest, display frame, length and printable character set.
+It cannot authenticate a self-supplied pin or infer consent.
+
+- **Passive local input** covers the bounded screen, terminal dimensions
+  and measurement of a trusted tmux executable. The screen limit is
+  8 KiB, 80 lines and 80 columns. Initial input must finish within ten
+  seconds. The executable must be an absolute resolved regular file,
+  owned by the user or root, with no group or other write permission.
+- **Local state** is confined to a fresh private temporary directory
+  containing a dedicated tmux socket. The viewer selects no existing
+  server. It creates two empty panes and checks their names, IDs and
+  absence of any process or tty. It uses a read-only client, an isolated
+  environment, no user configuration, no clipboard and zero history.
+- **External tool execution** is limited to the pinned tmux and a
+  temporary system sleep during server creation. The bootstrap process
+  ends before any display. No model, provider, target, credential,
+  application session or shell input is involved. No user-supplied
+  command is accepted. Fixed tmux operations have five-second timeouts.
+- **Approval and audit** apply to both windows on every attachment.
+  The viewer emits local status events on stderr before startup and
+  display, on clearing, withdrawal, failure and close. These events omit
+  records and comparison values. Capture them privately if required.
+  Detach clears the screen and history before the next approval. Ordinary
+  interruption, refusal and the five-minute lifetime trigger cleanup.
+
+Trust the local OS, operator account, interpreter, viewer, approved CLI,
+terminal and binary installation. A writer with the same privileges
+can interfere with these processes or replace stored pins. Abrupt machine
+failure or an uncatchable kill can leave private local residue. Treat
+terminal recordings and retained copies as sensitive. Reconfirm source
+identity, current status and sharing permission outside the viewer.

@@ -314,12 +314,14 @@ offline_review_gate() {
     if [ "$(uname -sm)" = "Darwin arm64" ]; then
         need node "install Node.js 24 or newer" || return 1
         need tmux "install tmux" || return 1
+        need python3 "install Python 3.9 or newer" || return 1
         if [ -z "${OMP_BIN:-}" ]; then
             echo "OMP_BIN must name the pinned macOS arm64 binary" >&2
             return 1
         fi
         cargo build --locked --all-features --bin scorchkit || return 1
-        node integrations/omp/test.ts "$OMP_BIN" "${CARGO_TARGET_DIR:-target}/debug/scorchkit"
+        node integrations/omp/test.ts "$OMP_BIN" "${CARGO_TARGET_DIR:-target}/debug/scorchkit" || return 1
+        python3 -I integrations/status/test.py "${CARGO_TARGET_DIR:-target}/debug/scorchkit"
     else
         echo "Portable Rust replay only. OMP qualification requires the macOS arm64 CI job."
     fi

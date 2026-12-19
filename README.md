@@ -7,7 +7,7 @@ back to the exact revision and see what still needs proof.
 
 **[Try a review](#try-a-review)** · [Meet the agents](#review-agents) ·
 [Follow a round](#how-a-review-works) · [Build the CLI](#install) ·
-[Defensive test plan](docs/guide/defensive-review.md) · [Roadmap](docs/planning/ROADMAP.md) · [Planned tmux roles](docs/planning/ROADMAP.md#proposed-defensive-review-in-tmux)
+[Defensive test plan](docs/guide/defensive-review.md) · [Roadmap](docs/planning/ROADMAP.md) · [Read-only tmux view](docs/guide/tmux-status.md)
 
 [Open a review in OMP](docs/guide/omp.md) on Apple silicon, or
 [try the CLI](#try-a-review) on any supported platform. OMP is the
@@ -86,18 +86,18 @@ For a saved review, [check the product and revision](docs/guide/private-baseline
 before interpreting the counts. An empty export can leave
 [all four controls unanswered](docs/guide/private-baseline.md#when-the-saved-review-is-empty).
 
-### Planned review in tmux
+### View a review in tmux
 
-The current OMP panel uses simulated replies. The
-[roadmap](docs/planning/ROADMAP.md#proposed-defensive-review-in-tmux)
-puts **DeepSeek in OMP** in charge of the conversation. The operator
-would open a separate Codex session with Daybreak enabled for a second
-reading of an approved summary. Both windows would show the same
-read-only status. ScorchKit keeps the evidence and the decision.
+[Preview a saved summary](docs/guide/review-status.md), then
+[open Manager and Reader in tmux](docs/guide/tmux-status.md). Both windows
+show the same approved facts. Detaching clears them. Confirm permission
+again to see the same review. The viewer works with both models offline.
 
-See [two example views](docs/planning/REVIEW-ACCEPTANCE.md#what-the-operator-should-see)
-and the [remaining milestones](docs/planning/ROADMAP.md#remaining-software-work).
-The shared view and a live comparison between hosts remain planned.
+The [roadmap](docs/planning/ROADMAP.md#proposed-defensive-review-in-tmux)
+assigns the conversation to **DeepSeek in OMP** and an optional second
+reading to a separate Codex session with Daybreak enabled. The operator
+controls sharing. The [acceptance plan](docs/planning/REVIEW-ACCEPTANCE.md)
+distinguishes a live reading from the OMP panel's simulated replies.
 
 ## Review agents
 

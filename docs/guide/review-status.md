@@ -57,6 +57,9 @@ printf '%s\n' '{"schema":"scorchkit.review-status/v1","record":null,"observed_at
   "$SK" review-status --fixture --preview | jq -r .screen
 ```
 
+For two windows, follow [the tmux walkthrough](tmux-status.md). Each
+attachment requires a fresh sharing decision.
+
 ## Establish identity privately
 
 Use only permitted records. Before sharing, reconcile the original

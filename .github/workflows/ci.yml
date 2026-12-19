@@ -166,3 +166,4 @@ jobs:
             https://github.com/can1357/oh-my-pi/releases/download/v19.8.4/omp-darwin-arm64 -o "$RUNNER_TEMP/omp"
           cargo build --locked --all-features --bin scorchkit
           node integrations/omp/test.ts "$RUNNER_TEMP/omp" target/debug/scorchkit
+          python3 -I integrations/status/test.py target/debug/scorchkit
