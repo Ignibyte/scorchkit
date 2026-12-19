@@ -12,6 +12,7 @@ All notable changes to ScorchKit will be documented in this file.
 - The engine accepts specialists and an independent closer through a [vendor-neutral host contract](docs/guide/review-host.md). Replace old plugin pins and remove retired AI adapter settings. Built-in inference defaults to disabled. New saved findings use `scorchkit.saved-findings/v1`. Historical snapshots retain their original provenance (TICKET-061).
 
 ### Added
+- The [empty review example](docs/guide/private-baseline.md#when-the-saved-review-is-empty) keeps every control gap visible through Stop. The [tmux acceptance plan](docs/planning/REVIEW-ACCEPTANCE.md) distinguishes this review from a completed conversation (TICKET-069).
 - The [private review guide](docs/guide/private-baseline.md) checks product, plan and input identity separately and demonstrates rejection of a changed revision or policy (TICKET-068).
 - The [host callback trial](docs/guide/host-callback-trial.md) records real Stop, SubagentStop and Interrupt events. A local regression covers distinct turn IDs and late events (TICKET-067).
 - A [defensive reading](docs/guide/blue-rehearsal.md) compares a Daybreak Blue request with two fictional saved reviews. The [roadmap](docs/planning/ROADMAP.md#proposed-defensive-review-in-tmux) records the proposed tmux roles (TICKET-066).

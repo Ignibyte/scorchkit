@@ -504,16 +504,57 @@ fn coordinator_orders_evidence_and_preserves_gaps() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn daybreak_history_is_scoped_and_never_certifies_a_control() -> TestResult {
+fn empty_history_review() -> TestResult<Value> {
     let mut v: Value = serde_json::from_str(INVENTORY)?;
-    let collection = json!({
+    v["remediation"]["collection"] = json!({
         "repository":v["project"],"revision":v["revision"], "repository_id_sha256":"1".repeat(64),
         "history_sha256":"2".repeat(64),"findings_sha256":"3".repeat(64),
         "findings_total":0, "outside_revision":0, "next_cursor":null,
         "repository_scans":[],"commit_scans":[]
     });
-    v["remediation"]["collection"] = collection;
+    Ok(v)
+}
+
+#[test]
+fn empty_saved_review_keeps_every_control_open_after_stop() -> TestResult {
+    let mut v = empty_history_review()?;
+    assert_eq!(v["remediation"]["review"].get("results_pending"), Some(&Value::Null));
+    let before = run(&v)?;
+    assert_eq!(before["session"]["state"], "unfinished");
+    assert_eq!(before["workflow"]["decision"], "awaiting_evidence");
+    v["stops"] = json!([{
+        "id": "26f82b87-89b8-48f1-b7c9-71421ca503ad",
+        "revision": before["session"]["revision"],
+        "reason": "ended"
+    }]);
+    let stopped = run(&v)?;
+    for report in [&before, &stopped] {
+        assert_eq!(report["workflow"]["history"], "no_visible_runs");
+        assert_eq!(report["workflow"]["next"], "supply_proof");
+        assert_eq!(report["remediation"]["cases"], json!({}));
+        assert_eq!(report["session"]["open_cases"], 0);
+        let gaps = report["session"]["outstanding"].as_object().ok_or("gaps")?;
+        assert_eq!(gaps.len(), 4);
+        for id in ["SESSION", "TENANT", "AUDIT", "BUILD"] {
+            assert!(gaps.contains_key(id));
+            assert_eq!(report["coverage"][id], "unexamined");
+        }
+    }
+    assert_eq!(stopped["remediation"], before["remediation"]);
+    assert_eq!(stopped["session"]["outstanding"], before["session"]["outstanding"]);
+    assert_eq!(stopped["session"]["checkpoint"]["notice"], v["stops"][0]);
+    assert_eq!(stopped["session"]["state"], "ended_with_gaps");
+    assert_eq!(stopped["workflow"]["decision"], "ended_with_gaps");
+    assert_eq!(run(&v)?, stopped);
+    v["stops"] = json!([]);
+    v["remediation"]["review"]["results_pending"] = json!(true);
+    assert!(reject(&v)?.contains("incomplete export"));
+    Ok(())
+}
+
+#[test]
+fn daybreak_history_is_scoped_and_never_certifies_a_control() -> TestResult {
+    let mut v = empty_history_review()?;
     assert_eq!(run(&v)?["workflow"]["history"], "no_visible_runs");
     let row = json!({"revision":v["revision"],"id_sha256":"4".repeat(64),"status":"completed"});
     for (status, state) in [

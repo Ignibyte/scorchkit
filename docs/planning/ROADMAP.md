@@ -1,91 +1,81 @@
 # ScorchKit roadmap
 
-**Local review beta · Reviewed 2026-12-19**
+**Local review beta · 19 December 2026**
 
-**The synthetic review is complete.** The [rehearsal report](../guide/foundation-rehearsal.md)
-shows what the manager retained, what changed on retest and which inputs
-were rejected. Check the [release receipt](FOUNDATION.md#6-foundation-rehearsal)
-before starting the [private PHP evidence review](#after-the-foundation).
-Product verification remains open.
+An operator can already review saved records offline and rehearse a
+synthetic round in OMP. The next goal is to let the operator ask DeepSeek
+in OMP what remains open and compare its answer with a separate defensive
+reading in Codex. Both answers must refer to the same approved record.
 
-For the current operator workflow, [open the OMP panel](../guide/omp.md)
-and compare its [synthetic results](../guide/omp-rehearsal.md) with the
-earlier foundation rehearsal.
+| Area | Where we are | What remains |
+|---|---|---|
+| [Foundation](#milestones-in-order) | Steps 1–6 complete on fictional data. | Preserve the [rehearsal results](../guide/foundation-rehearsal.md) as the comparison for future changes. |
+| [Saved reviews](../guide/private-baseline.md#when-the-saved-review-is-empty) | [Ticket 069](tickets/closed/TICKET-069-saved-reconciliation.md) preserves zero cases and four open controls across Stop. | Use this example alongside a nonempty record in the shared view. |
+| [Defensive review in tmux](#proposed-defensive-review-in-tmux) | The OMP panel, Codex callbacks and one model comparison have separate evidence. | Build the read-only view and assess the combined experience on synthetic records. |
+| [PHP Lotline](#after-the-foundation) | Step 7 remains open. An earlier review has a pinned baseline. | Confirm the release scope, obtain independent control evidence and verify a genuine repair. |
+
+The software work can proceed with fictional data. A release decision
+for Lotline requires evidence from that product.
 
 ## Proposed defensive review in tmux
 
-**Direction confirmed 2026-12-19.** Use OMP with DeepSeek as the
-conversational manager for defensive evidence review. Give the operator
-one place to ask what has been reviewed, what is missing and which records
-support the answer. Keep the [existing OMP rehearsal](../guide/omp.md)
-synthetic and separate from this proposal.
+**DeepSeek is the proposed manager in OMP.** The operator decides when
+to open a separate Codex session with Daybreak enabled and what summary
+to share. ScorchKit owns the recorded decision. The current
+[OMP extension](../guide/omp.md) uses simulated responses and has no live
+connection to Codex.
 
 | Participant | Responsibility | Limit |
 |---|---|---|
-| OMP and DeepSeek | Organize the review, track questions and explain approved summaries. | No direct access to private records or authority to change a decision. |
-| Operator | Choose the approved data and open a separate Codex session in tmux with Daybreak enabled on a supported model. | A model listed as available still needs a successful turn. |
-| Codex with Daybreak Blue | Offer a second reading of a permitted summary and explain gaps in supporting records. | Keep interpretation separate from evidence and retain disagreements. |
-| ScorchKit | Reconcile original inputs, decisions and independent verification. | A completed conversation or a stopped process cannot establish a pass. |
+| Operator | Approve the record, the audience and the scope of the second reading. Control startup and sharing. | Approval applies to one version of the summary. |
+| OMP with DeepSeek | Track unanswered questions and explain saved cases, control coverage, disagreements and the next evidence needed. | Describe the approved summary only. Preserve denials and missing results. |
+| Codex with Daybreak Blue | Give an independent interpretation of the same permitted facts on a supported model. | Report whether a response was observed. A second opinion cannot substitute for a specialist reply, a closing review or a signed result. |
+| ScorchKit | Compare original records with the accepted plan and retain the history of decisions. | Determine formal status independently of either conversation. |
+| tmux | Keep the operator's views available across detach and reattach. | A visible pane or a terminated process says nothing about verification. |
 
-**Communication milestone.** Show the manager and the operator the same
-redacted progress and completed results across tmux windows. Begin with
-an operator-approved, read-only status view. Show which revision a result
-belongs to, when it was observed, whether it is synthetic, which questions
-remain open and whether usage was reported. Keep private IDs and raw
-transcripts out of shared views. The operator controls startup and sharing.
-Automatic session control, prompt forwarding and retries through another
-provider are outside this milestone.
+### Remaining software work
 
-**Acceptance test.** Use two fictional records. Compare the manager's
-summary with the [independent reading](../guide/blue-rehearsal.md).
-Detach and reattach, then check a stale result, a missing session,
-an interruption and a refusal. Preserve completed work and the original
-reason for each gap. No message, category label or terminal event can
-authorize an action. Changes to the reviewed revision invalidate old
-conclusions. Keep formal decisions reproducible without either model.
+Work in this order, with one active [ticket](tickets/INDEX.md) at a time.
+The entries below describe deliverables. They do not reserve ticket
+numbers or report completed integration work.
 
-This direction is planned. The [current test plan](../guide/defensive-review.md)
-covers local replay, and the recorded model comparison covers one reading.
-Neither demonstrates a live connection between the two hosts.
+| Order | Owner and deliverable | Exit criterion |
+|---|---|---|
+| 1 | **Saved-review baseline complete** in 069. | The [empty example](../guide/private-baseline.md#when-the-saved-review-is-empty) preserves every reason after Stop. Delivery evidence matches the archived tree. |
+| 2 | **Reporting maintainer** provides one operator-approved, read-only summary. | A reader can distinguish a missing record, an empty record and a record with open cases. The [two examples](REVIEW-ACCEPTANCE.md#what-the-operator-should-see) are understandable with both models absent. |
+| 3 | **Host maintainer** presents the same summary in both tmux windows. | Detach, interruption, a missing session and a newer snapshot preserve earlier observations. An outdated summary cannot appear current. |
+| 4 | **Review coordinator** compares the manager's explanation and the optional independent reading. | Both refer to the approved snapshot. The view preserves disagreements, refusals and missing responses, and keeps [usage and billing](REVIEW-ACCEPTANCE.md#usage-and-cost) separate. |
+| 5 | **Release maintainer and independent reviewer** assess the combined experience. | Every [acceptance case](REVIEW-ACCEPTANCE.md#acceptance-cases) meets its expected result. The formal result still reproduces without either model. A matching delivery receipt covers the shipped revision. |
+
+The communication milestone covers **shared status only**. It excludes
+automatic session control, prompt forwarding and retries through another
+provider. Nothing in a summary, a category label or a callback can
+authorize an action. If a reader is unavailable, retain the gap and keep
+the original offline report accessible.
+
+The [acceptance plan](REVIEW-ACCEPTANCE.md) separates prior observations
+from future checks. The [current test plan](../guide/defensive-review.md)
+covers the reader and individual host behaviors.
 
 ## Delivered
 
-The original SK series is complete through SK-057. The repository ticket
-numbers below follow a separate sequence. Tickets 036–038
-added the review ledger, managed inventory and isolated Linux client. Ticket
-040 adds [offline review of saved findings](../guide/saved-findings.md).
-Tickets 041–047 add [offline control reviews](../guide/control-reviews.md)
-with revision-bound plans, evidence matching, signed results, separate
-reviewer notes, stop records, independent fix review and private reports.
-Ticket 048 connects the [review workflow](../guide/control-reviews.md#follow-the-review-workflow)
-to opt-in host stops and a read-only Daybreak handoff. The coordinator
-selects evidence for review without starting agents or scans.
-Ticket 049 adds a [host-managed specialist round](../guide/specialist-review.md)
-with skill-bound assignments, a separate closing review and explicit gaps on early stop.
-Ticket 050 evaluated [33 sources](../research/source-register.md) and tested two
-standalone readers on synthetic data. Ticket 051 schedules the resulting work.
-Tickets 052–056 cover [saved evidence](../architecture/review-evidence.md),
-handoffs, dated retests and [private context](../guide/private-review-context.md).
-Ticket 057 checks [the host release](../guide/host-readiness.md) and reconciles
-the packaged instructions with the published operations.
-Ticket 058 closes [both standalone comparisons](../research/standalone-decisions.md).
-Neither program is a prerequisite or part of the release.
-Ticket 059 joins the specialist round, trusted Stop, repeated replay and
-signed repair checks in a [single scenario](../guide/foundation-rehearsal.md#repeat-the-checks).
-Ticket 062 adds [an OMP operator interface](../guide/omp.md) on Apple silicon.
-Its [restart and replay rehearsal](../guide/omp-rehearsal.md) covers synthetic
-records only. Live provider qualification and private product evidence remain open.
-Tickets 064–065 fix input handling in the offline panel and add
-[`just review-check`](../guide/defensive-review.md). Ticket 066 compares
-a text-only Daybreak response with two synthetic saved snapshots.
-Ticket 067 confirms [three installed host callbacks](../guide/host-callback-trial.md)
-against the passive registration and independent restart checks.
-Ticket 068 documents [how to pin a private review](../guide/private-baseline.md)
-to one implementation. Replaying an earlier record leaves the current
-release decision open.
-See [the readiness decision](LOCAL-BETA.md) for scope and limits.
-Check the [open queue](tickets/INDEX.md) for
-current work and the [baseline history](BASELINE.md) for earlier releases.
+The original SK series is complete through SK-057. Repository tickets
+use a separate sequence. The [readiness decision](LOCAL-BETA.md) defines
+the beta's operating limits. The [baseline history](BASELINE.md) records
+earlier releases.
+
+| Tickets | Delivered work | Evidence and limits |
+|---|---|---|
+| 036–038 | Review ledger, managed inventory and isolated Linux client | [Inventory workflow](#investigation-review-loop) |
+| 040–047 | Saved reports, signed control results, independent repair review and private reports | [Saved findings](../guide/saved-findings.md) and [control reviews](../guide/control-reviews.md) |
+| 048–049 | Optional host stops, read-only handoff of saved Daybreak records, specialist assignments and closing review | [Review workflow](../guide/control-reviews.md#follow-the-review-workflow) and [specialist rounds](../guide/specialist-review.md) |
+| 050–059 | Research, evidence reconciliation, private reporting, host readiness and the foundation rehearsal | [33 source decisions](../research/source-register.md), [work log](FOUNDATION.md#work-log) and [synthetic outcome](../guide/foundation-rehearsal.md) |
+| 060–063 | Operator guide, host-neutral roles and the OMP panel on Apple silicon | [OMP guide](../guide/omp.md) and [restart with simulated replies](../guide/omp-rehearsal.md) |
+| 064–065 | Local handling of ordinary text and a focused offline review suite | [Panel behavior](../guide/omp.md#rehearse-a-refusal-and-restart) and [defensive test plan](../guide/defensive-review.md) |
+| 066 | One text comparison on two synthetic snapshots | [Nine fields matched](../guide/blue-rehearsal.md). The client requested Daybreak Blue. The event stream did not independently confirm the server's selection. |
+| 067 | Stop, SubagentStop and Interrupt observations on one installation | [Callback trial](../guide/host-callback-trial.md). Separate turn records distinguish a child finish from a terminal parent event. |
+| 068 | Private records pinned to an implementation, revision and policy | [Baseline procedure](../guide/private-baseline.md). A matching historical report leaves the current release decision open. |
+| 069 | Empty review and terminal replay | [Four unanswered controls](../guide/private-baseline.md#when-the-saved-review-is-empty) retain their reasons despite zero cases. |
 
 ## Milestones in order
 
@@ -99,7 +89,7 @@ active at a time.
 | 1 | [Evidence and replay](FOUNDATION.md#1-evidence-and-replay) | Consistent replay can still show incomplete coverage. Duplicate summaries count once. A changed artifact or wrong signature cannot satisfy a case. |
 | 2 | [Manager and specialist handoffs](FOUNDATION.md#2-manager-and-specialist-handoffs) | Interrupted rounds retain pending work, disagreements and reassignment history. A partial handoff explains exactly what is missing. |
 | 3 | [Fix decisions, privacy and advisory context](FOUNDATION.md#3-fix-decisions-privacy-and-advisory-context) | Reports preserve original evidence and unverified scope. Retests, redaction, retention and dated advisory changes survive replay. |
-| 4 | [Host and skill readiness](FOUNDATION.md#4-host-and-skill-readiness) | A second host reconciles skills and MCP operations, rejects stale assignments and reproduces a trusted Stop. |
+| 4 | [Host and skill readiness](FOUNDATION.md#4-host-and-skill-readiness) | The second host reconciles skills and MCP operations, rejects stale assignments and replays the saved Stop. Only the [original host](../architecture/host-readiness.md#cross-host-check-on-17-december-2026) observed the callback. |
 | 5 | [Standalone tool decisions](FOUNDATION.md#5-standalone-tool-decisions) | Compare Guardana and AgentShield separately against native checks. Deliver any admitted adapter or document the reason to exclude it. |
 | 6 | [Foundation rehearsal](FOUNDATION.md#6-foundation-rehearsal) | Run the entire synthetic review through fix, independent verification, Stop, restart and reopening. Keep negative cases unresolved or rejected and retain the delivery receipt. |
 | 7 | [Private PHP product review](#after-the-foundation) | Pin the product boundary, confirm independent evidence and verify a genuine case. Preserve any unmet requirement. |
@@ -111,26 +101,33 @@ stay outside the build. Neither group delays the foundation rehearsal.
 
 ## After the foundation
 
-**Step 7 · PHP Lotline.** Once the milestone 6 receipt matches, review saved
-evidence privately in this order. Keep application data and case identifiers
-outside this repository. The foundation check confers no target permissions.
+**Step 7 · PHP Lotline remains open.** The [earlier review](LOCAL-BETA.md#control-and-specialist-review)
+established a historical reference. The saved export showed no visible
+cases or runs and processing status was unknown. SESSION lacked a signed
+result. TENANT, AUDIT and BUILD remained unexamined. Those observations
+apply only to the retained record.
 
-1. **Agree on product scope.** The product owner and manager pin the PHP revision,
-   organization boundary, deployment isolation, role matrix, sensitive actions
-   and required cases. Identify an owner for each gap. Keep Rustal evidence separate.
-2. **Connect independent product evidence.** The CI maintainer and verifier
-   start with session termination, then cover applicable isolation decisions,
-   audit events and release inventory. Authenticate the issuer and retain the
-   signed results, unresolved controls and redacted report.
-3. **Verify one genuine case.** Reconcile a complete nonempty saved review,
-   original evidence, fix revision and independent receipt. Replay after restart
-   and check that contradictory evidence reopens the decision. If a genuine
-   case is unavailable, keep this step open.
+Before considering a product decision, confirm the
+[foundation receipt](FOUNDATION.md#6-foundation-rehearsal) and keep product
+records, identities and supporting evidence outside this repository.
+A foundation receipt grants no target permissions.
 
-Future specialist roles may cover dependencies, effective configuration, data
-privacy or fix verification. Add a role only when its question, inputs, adverse
-evidence and completion rule are distinct. Broader shared use also requires
-authenticated custody, concurrent edit handling and a retention policy.
+| Decision | Responsible role | Evidence needed to close it |
+|---|---|---|
+| Which release is in scope? | Product owner and review manager | Confirm the PHP commit, organization and deployment boundaries, roles, sensitive actions, required cases, exclusions, policy and owner for each gap. Keep Rustal records separate. |
+| Is session termination verified? | CI maintainer and independent verifier | Authenticate the issuer and match the signed result to the approved plan, original evidence and required session cases. A previous unsigned claim stays unverified. |
+| Are the other controls supported? | Product owner and control reviewers | Retain independent results for applicable isolation decisions, attributable audit events and the release inventory. Record missing proof and any approved exclusions separately. |
+| Has a real repair been verified? | Change owner and a separate verifier | Reconcile a complete nonempty saved review, the original case, change revision and an independently authenticated receipt. Preserve the original checkpoint and the outcome for each affected part. |
+| Is the decision reproducible? | Release reviewer | Reopening the retained records reproduces the decision. Later contradictory evidence reopens only the affected decision. The private report records remaining limitations and reviewer sign-off. |
+
+If no genuine case is available, leave repair verification open. Use the
+[fictional repair history](../guide/foundation-rehearsal.md#what-the-manager-saw)
+for software acceptance only. Wider shared use also requires authenticated
+custody, concurrent edit handling and a retention policy.
+
+Future specialist roles may cover dependencies, effective configuration,
+data privacy or fix verification. Add a role only when its question,
+inputs, adverse evidence and completion rule are distinct.
 
 ## Tool and design policy
 

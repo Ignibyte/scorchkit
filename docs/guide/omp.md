@@ -8,6 +8,11 @@ separate closing review on the bundled synthetic records. Rust determines the
 formal outcome. The panel simulates reviewer replies locally. It never
 contacts a live model or runs a target check.
 
+The [planned tmux workflow](../planning/ROADMAP.md#proposed-defensive-review-in-tmux)
+would use DeepSeek as the conversational manager. The
+[example views](../planning/REVIEW-ACCEPTANCE.md#what-the-operator-should-see)
+show why a completed conversation can still leave cases open.
+
 ## Install in a private directory
 
 Use Node 24 or newer, macOS with sandbox-exec, tmux, jq and a trusted checkout.

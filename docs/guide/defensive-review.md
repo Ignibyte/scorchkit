@@ -7,6 +7,11 @@ with Rust, Cargo and `just`. Cargo may download missing dependencies.
 The review uses saved files and disposable directories. No model, target,
 account, database or installed callback is needed for this check.
 
+For the proposed two-window workflow, see the
+[tmux acceptance plan](../planning/REVIEW-ACCEPTANCE.md). It describes
+what the operator should see when a record is absent, empty or has open
+cases. The local checks below cover individual components.
+
 ## Run the local checks
 
 ```sh
@@ -14,16 +19,19 @@ just review-check
 ```
 
 This recipe selects the CLI integration tests for controls, saved findings
-and host readiness. Check that the output includes
-`denied_review_survives_child_and_terminal_callbacks` and
-`foundation_rehearsal_keeps_the_stopped_review_separate_from_later_retests`.
-An empty selection is inconclusive. The [delivery gate](../../CONSTITUTION.md)
-also runs these tests.
+and host readiness. The [delivery gate](../../CONSTITUTION.md) also runs
+these tests. Check for all three scenarios in the output. An empty
+selection is inconclusive.
+
+- `empty_saved_review_keeps_every_control_open_after_stop`
+- `denied_review_survives_child_and_terminal_callbacks`
+- `foundation_rehearsal_keeps_the_stopped_review_separate_from_later_retests`
 
 | Stage | Expected observation | What should stop the review |
 |---|---|---|
 | [Skills and release](host-readiness.md) | Eight repository skills and six packaged skills match the release and their respective roles. | A missing or changed file, wrong release pin or mismatched catalog. |
 | [Saved records](saved-findings.md) | Two records are accepted. Both initially need triage, including the row marked closed by the source. | An incomplete page, pending export or revision mismatch. An empty export leaves coverage unknown. |
+| [Empty review](private-baseline.md#when-the-saved-review-is-empty) | Zero cases and four unexamined controls. The end notice preserves all four reasons. | A missing gap, a changed reason, a reported pass or acceptance of an explicitly pending export. |
 | [Partial review](../../tests/cli/controls.rs) | Three opinions survive. SESSION remains `policy_denied`, closing stays blocked and zero controls are verified. | Any change to the denied reason, assignment or accepted evidence during replay. |
 | [Host events](control-reviews.md#connect-host-stop-events) | A child stop leaves the parent open. A parent Stop ends with gaps. A separate interrupted run remains interrupted. | Reject conflicting events or a changed snapshot. A missing callback leaves the review unfinished until timeout. Duplicate notices preserve the result. |
 | [Repair history](foundation-rehearsal.md#repeat-the-checks) | The later repair has independent evidence for each part. The original stopped report stays reproducible. | Reject stale or wrong-revision receipts. Reopen the affected decision when valid evidence contradicts it. |
@@ -74,8 +82,12 @@ Keep a private record of the revision, input and report digests, accepted
 record count, returned opinions, open cases, verified controls, terminal
 state, unresolved reasons, owner and next evidence needed. Label each
 observation as synthetic, observed locally or independently verified.
-Record model usage and cost only if supplied by the provider. Unknown usage
-is different from a recorded charge of zero.
+Separate estimated tokens, provider-reported usage and billed charges.
+The [OMP rehearsal](omp-rehearsal.md) uses estimates from serialized
+bytes. The [text comparison](blue-rehearsal.md) reports tokens but no
+dollar amount. Leave a missing charge unknown. The
+[usage example](../planning/REVIEW-ACCEPTANCE.md#usage-and-cost)
+shows how to reconcile the totals across a restart.
 
 For a [private product review](../planning/ROADMAP.md#after-the-foundation),
 [pin one implementation and revision](private-baseline.md) outside this

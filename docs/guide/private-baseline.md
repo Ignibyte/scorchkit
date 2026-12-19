@@ -18,9 +18,9 @@ what happened at that revision. It cannot clear today's release.
 Keep the material outside the checkout in an access-controlled location.
 Record the date, reader version and executable digest. Check the digest
 again before replay. Different builds can reuse the same executable path.
-Leave the original files intact
-and save each comparison separately. If an input is missing, disputed or
-from another revision, record the gap before interpreting any result.
+Leave the original files intact and save each comparison separately.
+If an input is missing, disputed or from another revision, record
+the gap before interpreting any result.
 Keep credentials, raw evidence, personal details, paths, provider IDs
 and source text out of shared reports and model prompts.
 
@@ -54,3 +54,35 @@ Do not accept a replacement pin just because the new document supplied it.
 Apply the [issuer and producer checks](control-reviews.md#pin-producer-measurements)
 where required. A matching plan establishes the scope of the questions.
 Each answer still needs its own evidence.
+
+## When the saved review is empty
+
+Zero open cases can coexist with four unanswered controls. A case count
+describes the supplied rows. A control describes an obligation in the
+accepted plan. Ending the session preserves both.
+
+Run `just review-check` from the repository root on macOS or Linux. Find
+`empty_saved_review_keeps_every_control_open_after_stop` in the output.
+The [test](../../tests/cli/controls.rs) combines the fictional
+[inventory](../../tests/fixtures/controls/inventory.json) with the
+[empty history example](control-reviews.md#reconcile-review-history).
+
+| Observation | On first read | After the end notice |
+|---|---|---|
+| Saved cases | 0 | 0 |
+| Visible history | `no_visible_runs` | `no_visible_runs` |
+| Unexamined controls | 4 | 4 |
+| Session | `unfinished` | `ended_with_gaps` |
+| Next step | `supply_proof` | `supply_proof` |
+
+Both supplied cursors are null. The reader cannot tell whether anyone
+omitted a page. Processing status is unknown, which the
+[reader](saved-findings.md#prepare-a-real-import) accepts only for zero
+rows. An explicitly pending export fails. With no visible history,
+the records cannot establish whether any checks ran.
+
+Keep the stopped snapshot. To verify a real repair, obtain a complete,
+nonempty saved review, the original case evidence, the change revision
+and an independently authenticated [result for that repair](control-reviews.md#verify-part-of-a-repair).
+If any part is missing, leave that decision open. A simulated repair
+can demonstrate the workflow only.

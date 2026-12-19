@@ -78,9 +78,26 @@ The [end-to-end test plan](docs/guide/defensive-review.md) covers saved
 Daybreak examples, skill inventory, Stop callbacks and repair history.
 No live model or target is required.
 
-The fixture supplies three opinions and a denial. SESSION stays
+In the partial review, three specialists return opinions. SESSION stays
 `policy_denied` after restart, closing stays blocked and **zero controls
 are verified**. A passing test means ScorchKit preserved the gap.
+
+For a saved review, [check the product and revision](docs/guide/private-baseline.md)
+before interpreting the counts. An empty export can leave
+[all four controls unanswered](docs/guide/private-baseline.md#when-the-saved-review-is-empty).
+
+### Planned review in tmux
+
+The current OMP panel uses simulated replies. The
+[roadmap](docs/planning/ROADMAP.md#proposed-defensive-review-in-tmux)
+puts **DeepSeek in OMP** in charge of the conversation. The operator
+would open a separate Codex session with Daybreak enabled for a second
+reading of an approved summary. Both windows would show the same
+read-only status. ScorchKit keeps the evidence and the decision.
+
+See [two example views](docs/planning/REVIEW-ACCEPTANCE.md#what-the-operator-should-see)
+and the [remaining milestones](docs/planning/ROADMAP.md#remaining-software-work).
+The shared view and a live comparison between hosts remain planned.
 
 ## Review agents
 

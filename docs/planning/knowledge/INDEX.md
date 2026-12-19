@@ -13,6 +13,7 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-saved-reconciliation-001` | Check the open cases and every outstanding control reason separately before and after a terminal event. | `AAR-069-saved-reconciliation` |
 | `PR-scorchkit-private-baseline-001` | Check the reader binary and input digests independently of the control plan, saved review head and stopped snapshot. | `AAR-068-private-baseline` |
 | `PR-scorchkit-callback-trial-001` | Match a child callback to its activity and stored turn digest. Inspect parent termination independently. | `AAR-067-callback-trial` |
 | `PR-scorchkit-blue-rehearsal-001` | Record model availability, observed output and data access separately. | `AAR-066-blue-rehearsal` |
