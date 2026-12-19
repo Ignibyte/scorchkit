@@ -2,8 +2,7 @@
 
 ## Mission
 
-ScorchKit is an agent-neutral security testing engine. Codex is the preferred development and
-operation host, but core code must not depend on an agent vendor.
+ScorchKit is an agent-neutral security testing engine. The host coordinates subagents. Core code stays independent of agent vendors.
 
 Read `CONSTITUTION.md` and `SECURITY.md` before changing code or scan behavior. Read
 `docs/planning/ROADMAP.md` before structural work.
@@ -16,7 +15,7 @@ All implementation work uses the repository-owned ticket pipeline:
 
 Run `bash bin/pipeline.sh doctor` and `bash bin/pipeline.sh status` before starting. Resume the one
 active pipeline when present; never create a second. Use the `scorchkit-pipeline` repository skill
-when Codex is the host. Other agents and humans use the same `bin/pipeline.sh` transitions and files.
+when available. All hosts and humans use the same `bin/pipeline.sh` transitions and files.
 Do not hand-edit phase status or move active artifacts manually.
 
 Validate with `just validate`. Completion archives the pipeline and changes the worktree.

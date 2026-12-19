@@ -8,6 +8,10 @@ pipeline_spec:
 
 # Restore saved-evidence compatibility with the locked MCP SDK
 
+> This proposal predates the [OMP panel](../../guide/omp.md). The current
+> integration supports synthetic review only. Proposed features below
+> describe separate engine or host work.
+
 ## Problem
 
 The locked rmcp 3.12.1 SDK changed the types for prompt roles, prompt and tool replies,
@@ -26,7 +30,7 @@ for TICKET-036, including checks for code outside MCP.
 
 TICKET-036 covers the saved-evidence prompts, assessment intake, finding review, and prompt list response during validation.
 The owner selected the agent host as the primary operator. The user should be able to
-request defensive work through Codex and have the host call ScorchKit, inspect the returned
+request defensive work through a host and have it call ScorchKit, inspect the returned
 evidence, and report the result. The CLI remains available for direct operation. Keep
 authorization and evidence checks in ScorchKit for requests from either entry point.
 

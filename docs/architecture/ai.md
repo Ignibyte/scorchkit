@@ -1,10 +1,12 @@
 # AI adapters
 
+For the [OMP panel](../guide/omp.md), leave built-in AI disabled. Its local simulator runs outside these CLI adapters.
+
 The `src/ai` module provides optional planning, finding analysis, attack-chain correlation, and
 remediation. Scanner evidence remains the source record. Provider output is a separate, labeled
 interpretation and cannot overwrite findings, evidence, workflow state, or authorization policy.
 
-This page documents the existing `scorchkit.ai/v1` Codex-first compatibility path. The separate
+This page documents the existing `scorchkit.ai/v1` optional CLI compatibility path. The separate
 [model-analysis architecture](model-analysis.md) adds exact provider/model role bindings,
 host/service/local execution, readiness, complete provenance, and deterministic eligibility without
 changing this behavior.
@@ -50,22 +52,21 @@ identifier and compatibility policy. Existing `scorchkit.ai/v1` behavior does no
 
 | Provider | Status | Invocation properties |
 |---|---|---|
-| Codex CLI | default | non-interactive, approval disabled, read-only sandbox, ephemeral session, user config/rules ignored, prompt on stdin |
 | Claude CLI | compatibility | one-turn print mode, JSON envelope normalization, optional cost ceiling |
-| Disabled | supported | deterministic scanning continues and AI requests return an explicit unavailable result |
+| Disabled | default | deterministic scanning continues and AI requests return an explicit unavailable result |
 
-Both CLI adapters use the same task renderer and decoder. Codex consumes the combined contract on
-standard input. Claude receives the same system and user contract through its one-turn CLI and may
-wrap the result in its outer JSON envelope. The adapters use canonical binary resolution, a
+The optional Claude adapter receives system and user input as command arguments. Consider local process visibility before authorizing it. The adapter uses canonical binary resolution, a
 five-minute timeout, 8 MiB output limits, and Unix process-tree cleanup.
 
 ## Configuration
 
+Built-in inference is off by default. This example opts in.
+
 ```toml
 [ai]
 enabled = true
-provider = "codex"
-# binary = "codex"
+provider = "claude"
+# binary = "claude"
 # model = "your-approved-model"
 auto_analyze = false
 ```

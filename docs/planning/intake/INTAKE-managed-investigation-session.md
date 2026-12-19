@@ -8,9 +8,13 @@ pipeline_spec:
 
 # Drive a managed defensive investigation through the agent interface
 
+> This proposal predates the [OMP panel](../../guide/omp.md). The current
+> integration supports synthetic review only. Proposed features below
+> describe separate engine or host work.
+
 ## Dependency and purpose
 
-Enforced investigation transitions and a buildable MCP adapter. Codex is the operator. The managed session must mediate investigation actions even when the agent knows the name of another installed tool.
+Enforced investigation transitions and a buildable MCP adapter. The host coordinates the operator session. The managed session must mediate investigation actions even when the agent knows the name of another installed tool.
 
 For a managed source review, MCP presents the known analyzers, current state and allowed actions. The bot selects a source check for the bound revision. The VM host enforces the permitted analyzer, read-only source mount and network restrictions when starting it. ScorchKit records the decision and accepts the result against that run and step. A tool listed in inventory, including an executable installed in the VM, can be unavailable for the current run. The bot must be able to explain that distinction to the operator.
 

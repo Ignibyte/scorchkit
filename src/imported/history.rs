@@ -1,4 +1,4 @@
-//! Reconcile a bounded, host-supplied Daybreak history with the saved finding page.
+//! Reconcile a bounded, host-supplied Review history with the saved finding page.
 //! Repository-wide run counts are separate from the exact revision under review.
 use super::{hex, ReviewResult, Scope};
 use serde::{Deserialize, Serialize};

@@ -1,5 +1,7 @@
 # Coordinate a specialist round
 
+For an interactive walkthrough, use the [OMP rehearsal](omp.md). The private round instructions below describe the general reader contract. The OMP fixture accepts only its bundled synthetic records.
+
 Use [scorchkit-manage-review](../../.agents/skills/scorchkit-manage-review/SKILL.md)
 to conduct one round on saved records. The CLI validates the roster and
 responses offline. The host chooses authorized sessions, checks the actual
@@ -66,8 +68,7 @@ jq '.panel, .commentary, .coverage' "$work/partial-report.json"
    skill file and private artifact bytes against their digests. If redaction
    changes the supplied artifact, register the safe excerpt as a separate
    artifact before opening the round. Use only the approved model and
-   permitted material. The [Daybreak setup guide](codex-plugin.md#model-selection-and-daybreak-blue)
-   describes explicit access selection. Stop when the host cannot provide
+   permitted material. Stop when the host cannot provide
    the requested model or enforce the review limits.
 4. Supply the row, role skill, criterion and matching observation to a
    separate reviewer session. Record one reply of the shape above for
@@ -78,6 +79,10 @@ jq '.panel, .commentary, .coverage' "$work/partial-report.json"
    A rationale or closing summary is one nonempty line up to 512 UTF-8 bytes.
    Redact before sharing. Keep replies in `panel.replies`. The reader adds
    normalized model notes to commentary and links them by `note_id`.
+   If a specialist explicitly declines, keep the assignment unanswered. Report
+   the safe reason or “provider supplied no reason” in the host handoff.
+   Distinguish silence, timeout and authorization denial from explicit refusal.
+   Do not insert a fabricated opinion or change models.
 5. Replay the cumulative request. Unanswered rows keep their IDs as
    replies arrive. The complete set unlocks `panel.closing`. Give that
    assignment to a distinct reviewer with the sanitized opinions and
@@ -88,7 +93,7 @@ jq '.panel, .commentary, .coverage' "$work/partial-report.json"
    reconcile the evidence. Never copy the generated notes back into the
    base request.
 6. Retain the final JSON and optional `--output html` report. Bind the
-   [trusted Stop hook](control-reviews.md#connect-codex-stop-events) to
+   [trusted Stop hook](control-reviews.md#connect-host-stop-events) to
    the exact final input before the manager turn ends. Resume with identical
    bytes. An interrupted or timed-out round stays stopped. An early Stop
    leaves missing work visible. Do not wait for a callback to dispatch work.
@@ -121,7 +126,10 @@ the manager could see the following.
   `verified_controls`. The closing reviewer cannot issue proof.
 - Each outstanding control starts as `missing`. To explain a missing reply,
   add a row to `panel.gaps` with its `control`, current `assignment` and one
-  `reason` of `interrupted`, `failed` or `budget_exhausted`. A stale, repeated
+  `reason` of `interrupted`, `failed`, `budget_exhausted`, `refused`,
+  `refused_without_reason`, `timed_out`, `unavailable` or `policy_denied`.
+  Record only the category in the snapshot. Keep safe explanatory text
+  in the private handoff. Silence alone stays `missing`. A stale, repeated
   or already answered assignment is rejected. The host records these facts.
   The reader does not schedule retries, grant time or assign a new reviewer.
 

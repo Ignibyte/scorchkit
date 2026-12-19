@@ -86,15 +86,18 @@ failure and omits the hosted TENANT pass and collection history. It uses a
 new test key and synthetic notices. It needs no model, credentials or network
 access at runtime.
 
-For a hosted repeat, use the [preflight](host-readiness.md),
-[manager workflow](specialist-review.md), [trusted Stop](control-reviews.md#connect-codex-stop-events)
+To repeat the earlier hosted foundation workflow, use the [preflight](host-readiness.md),
+[manager workflow](specialist-review.md), [trusted Stop](control-reviews.md#connect-host-stop-events)
 and [repair instructions](control-reviews.md#verify-part-of-a-repair).
 Keep all four controls in the pinned plan. Follow the part-by-part procedure
 without adopting the example's BUILD exclusion. Check skill and observation
 digests before each handoff. Keep replies, session IDs and observations private.
 Never reuse the test issuer for a product.
 
-The measured run used opt-in Daybreak Blue sessions with `gpt-6-sol` and
+For the current interactive workflow, see the [OMP guide](omp.md)
+and [observed results](omp-rehearsal.md).
+The measurements below belong to the earlier foundation run. That run
+used opt-in Daybreak Blue sessions with `gpt-6-sol` and
 sanitized synthetic records. No tools were used by the reviewers. A clean
 installation in disposable directories on each host matched all 23 release
 files and the general catalog of 22 operations. The hosts agreed on 12 review

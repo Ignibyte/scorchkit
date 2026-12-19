@@ -14,7 +14,7 @@ Step-by-step guides for getting work done with ScorchKit. Pick the path that mat
 |--|----------|----------------|
 | 2 | [CVE correlation](02-cve-correlation.md) | Stand up NVD or OSV; scan an internal host; read CVE-tagged findings |
 | 3 | [Unified `assess`](03-unified-assess.md) | Run authorized DAST, SAST, infrastructure, and cloud families together |
-| 4 | [Agent workflow](04-agent-workflow.md) | Use Codex or another agent without giving it authority outside ScorchKit |
+| 4 | [Agent workflow](04-agent-workflow.md) | Open OMP, check a synthetic panel and compare it with the separate development workflow |
 | 5 | [TLS + DNS hygiene](05-tls-and-dns-hygiene.md) | Probe your own domain's mail / directory TLS and DNS posture |
 
 ## Contributors

@@ -34,11 +34,11 @@ fn packaged(
     macro_rules! packaged {
         ($name:literal, $($op:literal),+) => {{
             asset!(files, concat!("plugins/scorchkit/skills/", $name, "/SKILL.md"));
-            asset!(files, concat!("plugins/scorchkit/skills/", $name, "/agents/openai.yaml"));
+            asset!(files, concat!("plugins/scorchkit/skills/", $name, "/agents/role.yaml"));
             workflows.insert($name, Workflow { transport: Transport::GeneralStdio, operations: &[$($op),+] });
         }};
     }
-    asset!(files, "plugins/scorchkit/.codex-plugin/plugin.json");
+    asset!(files, "plugins/scorchkit/manifest.json");
     asset!(files, "plugins/scorchkit/.mcp.json");
     packaged!(
         "prepare-security-engagement",
@@ -106,19 +106,9 @@ fn repository(
             workflows.insert($name, Workflow { transport: Transport::Host, operations: &[$($op),+] });
         }};
     }
-    asset!(files, ".agents/skills/scorchkit-pipeline/agents/openai.yaml");
+    asset!(files, ".agents/skills/scorchkit-pipeline/agents/role.yaml");
     local!("scorchkit-pipeline", "bin/pipeline.sh");
-    local!(
-        "scorchkit-daybreak-review",
-        "defense_factory_bootstrap",
-        "defense_factory_github_search",
-        "defense_factory_scan_history",
-        "defense_factory_canonical_findings_list",
-        "defense_factory_workflow_get",
-        "defense_factory_monitoring_scan_get",
-        "review-findings",
-        "review-controls"
-    );
+    local!("scorchkit-saved-review", "review-findings", "review-controls");
     local!("scorchkit-manage-review", "review-controls", "review-hook");
     local!("scorchkit-review-tenancy", "TENANT");
     local!("scorchkit-review-session", "SESSION");

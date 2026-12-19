@@ -9,7 +9,10 @@ back to the exact revision and see what still needs proof.
 [Follow a round](#how-a-review-works) · [Build the CLI](#install) ·
 [Roadmap](docs/planning/ROADMAP.md)
 
-Use the CLI alone or ask a host such as Codex to coordinate specialists.
+[Open a review in OMP](docs/guide/omp.md) on Apple silicon, or
+[try the CLI](#try-a-review) on any supported platform. OMP is the
+interactive host for the bundled synthetic panel. You can stop after
+three replies, restart, and watch the last reviewer finish.
 The [local review beta](docs/planning/LOCAL-BETA.md) works with saved records
 and requires no model provider. Running [application checks](#application-checks-and-authorization)
 requires a separate engagement policy.
@@ -74,7 +77,11 @@ A full round has **one manager, four specialists and a separate closing
 reviewer**. A skill gives a host session its instructions. The manager
 uses only the specialists applicable to the approved plan.
 
-With a saved request and an approved plan, try this prompt.
+In [OMP](docs/guide/omp.md), enter `/scorch doctor` and then
+`/scorch review sample 8 refusal` to try the bundled records.
+
+For another host with access to an approved saved request and plan,
+use the manager skill directly.
 
 > Use `$scorchkit-manage-review` to review the saved request against the
 > approved plan. Show me the outstanding roles, verified controls and
@@ -97,6 +104,10 @@ one opinion (`supports`, `disputes` or `needs_context`). The closing reviewer
 must be distinct from every current and former specialist in the round.
 
 ## How a review works
+
+The diagram shows the general reader contract. The OMP panel implements
+the synthetic round. Private inputs, trusted Stop callbacks and signed
+retests belong to separate workflows.
 
 ```mermaid
 sequenceDiagram
@@ -129,7 +140,7 @@ sequenceDiagram
 2. **Account for the inputs.** Preserve the original bytes privately. Check
    source counts and revisions before interpreting results. The optional
    [saved findings reader](docs/guide/saved-findings.md) takes a minimal set
-   of fields from every page of the saved Daybreak findings for that revision.
+   of fields from every page of the saved findings for that revision.
    A missing page blocks import. An empty export leaves assessment coverage unknown.
 3. **Establish the formal result.** ScorchKit checks supplied cases against
    the plan, evidence and independently trusted issuer key. A signed failure
@@ -154,7 +165,7 @@ sequenceDiagram
 7. **Save and resume.** Read `workflow.decision` and `workflow.next` alongside
    `handoff`. A failed check can take priority over missing replies. Retain
    the request and private JSON or HTML report. An explicit terminal notice
-   or [trusted Stop hook](docs/guide/control-reviews.md#connect-codex-stop-events)
+   or [trusted Stop hook](docs/guide/control-reviews.md#connect-host-stop-events)
    records the ending. A child session ending cannot close the manager's session.
    Replay the same input with the same trust settings to check the checkpoint
    and snapshot. To continue interrupted work in a new authorized session,
@@ -166,7 +177,11 @@ sequenceDiagram
 
 ### What a finished round looks like
 
-In the [synthetic rehearsal](docs/guide/foundation-rehearsal.md), all four
+In the [OMP rehearsal](docs/guide/omp-rehearsal.md), four specialists
+and a closer replied. The report showed **zero verified controls** and
+two open cases because independent proof was missing.
+
+In the separate [foundation rehearsal](docs/guide/foundation-rehearsal.md), all four
 specialists and the closing reviewer replied. Only **TENANT** passed.
 **SESSION** had a signed failure. **AUDIT** and **BUILD** lacked accepted
 checks. The manager ended with `ended_with_gaps` and two open cases.
@@ -177,12 +192,12 @@ and leaves product verification open.
 ## Other skills and integrations
 
 The [eight repository skills](.agents/skills) include the six roles above,
-[read-only Daybreak retrieval](.agents/skills/scorchkit-daybreak-review/SKILL.md)
+[offline saved review](.agents/skills/scorchkit-saved-review/SKILL.md)
 for explicitly requested saved records, and the
 [development pipeline](.agents/skills/scorchkit-pipeline/SKILL.md) for changes
 to ScorchKit itself. Neither supporting skill supplies a panel opinion.
 
-The [Codex plugin](docs/guide/codex-plugin.md) packages six additional
+The [host package](docs/guide/review-host.md) includes six additional
 workflows over the Model Context Protocol (MCP). These names describe tasks.
 They do not start background agents.
 
@@ -202,12 +217,29 @@ publishes only `review_catalog` and `review_step`. It can count retained
 Cargo, npm, CycloneDX or SPDX records and cite the input. A count alone
 cannot establish release provenance.
 
+### Why we use OMP
+
+We built ScorchKit with help from **OpenAI Codex**. We also tried using
+the Codex harness to run authorized white-hat tests. In our own testing,
+the harness repeatedly blocked runs, even with Daybreak Blue. We couldn't
+finish the work consistently, so we retired it as our review host.
+
+**Oh My Pi (OMP)** runs our offline review panel. If a reviewer declines,
+OMP saves the other replies and shows which assignment is still open.
+In the [recorded rehearsal](docs/guide/omp-rehearsal.md), we resumed just
+that assignment and checked the result independently with Rust.
+
+The [OMP extension](docs/guide/omp.md) uses synthetic records and simulated
+responses. It cannot launch scans or connect to a live model. ScorchKit
+still enforces the engagement policy for every target operation.
+
 ### Models and hosts
 
-Codex is the preferred host. The [CLI adapters](docs/architecture/ai.md)
-also support Claude for compatibility. Check [host readiness](docs/guide/host-readiness.md)
-and [sharing permissions](docs/guide/private-review-context.md) before sending
-any records to a reviewer. The host controls model access and session identity.
+Built-in inference is off by default. The [host contract](docs/guide/review-host.md)
+describes how other integrations can coordinate isolated sessions. Check
+[host readiness](docs/guide/host-readiness.md) and
+[sharing permissions](docs/guide/private-review-context.md) before sharing
+any records outside the synthetic panel.
 
 The optional [model analysis](docs/architecture/model-analysis.md) feature
 has six tasks of its own. They cover planning, finding validation,

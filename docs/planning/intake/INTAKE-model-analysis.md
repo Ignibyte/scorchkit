@@ -8,19 +8,22 @@ pipeline_spec:
 
 # Provider-neutral model analysis roles and evaluations
 
+> This proposal predates the [OMP panel](../../guide/omp.md). The current
+> integration supports synthetic review only. Proposed features below
+> describe separate engine or host work.
+
 ## Problem or opportunity
 
-ScorchKit has typed AI planning, analysis, correlation, and remediation contracts and a Codex-first
-host workflow. It does not yet define how host-managed, service-managed, and local models satisfy
+ScorchKit has typed AI planning, analysis, correlation, and remediation contracts and a host-managed
+review workflow. It does not yet define how host-managed, service-managed, and local models satisfy
 specific analysis roles, report availability, preserve provenance, or prove useful behavior against
 a repeatable evaluation corpus.
 
 ## Proposed outcome
 
 Approved hosts and model providers implement versioned roles for planning, validation, correlation,
-attack-path reasoning, remediation, and verification. Codex and separately provisioned defensive
-models remain preferred host capabilities, while the engine stays provider-neutral and refuses
-silent model substitution.
+attack-path reasoning, remediation, and verification. The host selects the requested model.
+The engine stays provider-neutral and refuses silent model substitution.
 
 ## Candidate EARS requirements
 

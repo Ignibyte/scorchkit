@@ -221,3 +221,25 @@ payloads executed against systems you do not control.
 Do not open a public issue for an unpatched vulnerability that could put users at immediate risk.
 Use the repository owner's private reporting channel when one is published. Until then, contact the
 owner privately before disclosure.
+
+## Synthetic OMP review capabilities
+
+The optional Apple silicon rehearsal is a trusted local operator tool. Explicit
+installation authorizes private local-state writes to a fresh package and
+passive measurement of the selected binaries, role files and fixtures.
+A named review authorizes bounded local-state writes, external-tool execution
+of the pinned offline reader and OMP, and active-safe communication with the
+per-assignment loopback simulator. The release inventory records installation,
+and the private journal records intent, identity, outcome, gaps and estimated
+usage. There is no target engagement, provider credential or live adapter.
+The Rust CLI accepts only the bundled synthetic request in this integration.
+
+The launcher requires private canonical storage and a separate release pin.
+It limits specialist concurrency to two. Workers have a fresh environment,
+a 20-second outer deadline, a 16 KiB output limit, a one-use random local
+token and a request body smaller than 256,000 bytes. The interactive host
+has no outbound IP allowance. Workers can reach their own loopback port.
+The OS profile permits Unix sockets and normal filesystem access. It is
+essential to trust the executable, launcher, operator account and local
+machine. Never introduce real records, provider settings or credentials
+into this rehearsal. Treat residue after an abrupt process death as private.

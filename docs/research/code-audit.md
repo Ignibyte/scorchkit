@@ -168,7 +168,7 @@ would expand the private data requiring protection. A summary can also omit
 a dissenting opinion.
 
 **Revisit when** operators can show work lost during context changes despite
-the [existing stop record](../guide/control-reviews.md#connect-codex-stop-events).
+the [existing stop record](../guide/control-reviews.md#connect-host-stop-events).
 Try reconstructing pending assignments and outstanding disputes from the
 pinned request, replies and checkpoint alone. Interrupt after two replies.
 Reconstruction must retain both and identify the remaining work without

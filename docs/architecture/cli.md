@@ -80,7 +80,7 @@ linked attempt containing only safely completed evidence.
 
 ## AI
 
-`--analyze`, `analyze`, planning, and `agent` use the configured provider. Codex is the default; Claude
+`--analyze`, `analyze`, planning, and `agent` use the configured provider. Built-in inference defaults to disabled. Claude
 is a compatibility adapter. Provider failure is non-fatal to deterministic scans and never changes
 scanner evidence.
 

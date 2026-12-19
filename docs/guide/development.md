@@ -1,7 +1,7 @@
 # Development guide
 
 ScorchKit is an agent-neutral security execution engine. Product changes preserve a strict split:
-the engine owns authorization, effects, findings, and evidence; hosts such as Codex provide planning
+the engine owns authorization, effects, findings, and evidence; hosts provide planning
 and interpretation around those controls.
 
 Read `CONSTITUTION.md`, `AGENTS.md`, `SECURITY.md`, and `docs/planning/ROADMAP.md` before changing code
@@ -29,7 +29,7 @@ Plan and design use observable EARS requirements. Inspect records correctness, s
 integrity, and simplification findings with a disposition. Validate requires a green
 `just validate`.
 
-Codex uses `.agents/skills/scorchkit-pipeline` as an adapter to this workflow. Other agents and humans
+A host can use `.agents/skills/scorchkit-pipeline` as an adapter to this workflow. Other agents and humans
 use the same scripts and repository state.
 
 ## Run checks in the ScorchKit Linux VM
@@ -151,6 +151,13 @@ Reasoned live-network smoke tests may remain ignored during normal execution. Do
 skip, retry, baseline, suppression, or broad exclusion to obtain green.
 
 ## Quality commands
+
+On macOS arm64, delivery gate 23 requires Node 24 or newer, tmux,
+sandbox-exec and `OMP_BIN` pointing to the [qualified OMP binary](omp.md).
+The gate builds the Rust reader and tests a fresh private installation.
+All platforms run the offline repair and reopening suite. CI exercises
+the installed extension on a separate Apple silicon runner.
+
 
 Run `just functional` to reopen a saved investigation in two independent ScorchKit server processes.
 Both servers reject a mismatched run digest. The HTTP check starts a loopback server, signs in,

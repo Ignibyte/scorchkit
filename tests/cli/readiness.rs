@@ -62,29 +62,17 @@ fn released_skill_instructions_match_the_router_and_the_panel() -> TestResult {
 }
 
 #[test]
-fn daybreak_maps_the_named_readers_without_granting_connector_access() -> TestResult {
+fn saved_review_maps_only_offline_readers_without_granting_connector_access() -> TestResult {
     let (release, mut host) = observe()?;
-    let name = "scorchkit-daybreak-review";
-    let skill = fs::read_to_string(".agents/skills/scorchkit-daybreak-review/SKILL.md")?;
-    let readers: BTreeSet<_> = skill
-        .split('`')
-        .skip(1)
-        .step_by(2)
-        .filter(|word| word.starts_with("defense_factory_"))
-        .collect();
-    assert_eq!(
-        readers,
-        BTreeSet::from([
-            "defense_factory_bootstrap",
-            "defense_factory_github_search",
-            "defense_factory_scan_history",
-            "defense_factory_canonical_findings_list",
-            "defense_factory_workflow_get",
-            "defense_factory_monitoring_scan_get",
-        ])
-    );
-    let expected =
-        readers.into_iter().chain(["review-findings", "review-controls"]).collect::<BTreeSet<_>>();
+    let name = "scorchkit-saved-review";
+    let skill = fs::read_to_string(".agents/skills/scorchkit-saved-review/SKILL.md")?;
+    let expected = BTreeSet::from(["review-findings", "review-controls"]);
+    assert!(!skill.contains("defense_factory_"));
+    for &op in &expected {
+        assert!(skill.contains(op));
+        host["steps"] = json!([step(name, "host", op)]);
+        compare(&release, &host, true)?;
+    }
     let declared =
         release["manifest"]["workflows"][name]["operations"].as_array().ok_or("host map")?;
     assert_eq!(declared.iter().filter_map(Value::as_str).collect::<BTreeSet<_>>(), expected);

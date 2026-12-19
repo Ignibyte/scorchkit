@@ -3,8 +3,7 @@
 ScorchKit's application supply-chain pipeline is an ordered, offline composition service. It keeps
 declared source dependencies separate from built-artifact inventory, produces or imports one exact
 CycloneDX 1.6 document, and passes those same verified bytes to every artifact vulnerability
-consumer. It is available through the agent-neutral library facade, CLI, and MCP; Codex is the
-preferred host but no engine type depends on an agent vendor.
+consumer. It is available through the agent-neutral library facade, CLI, and MCP; no engine type depends on an agent vendor.
 
 ## Execution model
 

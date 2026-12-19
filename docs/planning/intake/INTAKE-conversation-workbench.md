@@ -8,9 +8,13 @@ pipeline_spec: docs/planning/pipeline/active/conversation-workbench.spec.md
 
 # Conversation-native application-security workbench
 
+> This proposal predates the [OMP panel](../../guide/omp.md). The current
+> integration supports synthetic review only. Proposed features below
+> describe separate engine or host work.
+
 ## Problem or opportunity
 
-Codex and other MCP-capable hosts can call ScorchKit tools, but large scan summaries, evidence,
+MCP-capable hosts can call ScorchKit tools, but large scan summaries, evidence,
 triage history, and attack paths are easier to inspect and compare visually. A custom component must
 not become required for the model, bypass server authorization, or create a second result contract.
 
@@ -35,4 +39,4 @@ support continue to receive complete structured data and model-readable text.
 - In: optional MCP-compatible UI resources, shared view models, summary/finding/evidence/triage/
   attack-path views, accessibility, server-authorized actions, headless parity.
 - Out: Rustal console, hosted scanning UI, direct database access, frontend-owned policy, or a
-  requirement that Codex CLI and IDE render components.
+  requirement that terminal and editor clients render components.

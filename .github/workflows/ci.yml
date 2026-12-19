@@ -148,3 +148,21 @@ jobs:
           export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
           bash bin/pipeline.sh check
           just check
+
+  omp:
+    name: Offline OMP review on Apple silicon
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          test "$(uname -m)" = arm64
+          command -v tmux || brew install tmux
+          curl --fail --location --max-time 180 --proto '=https' --proto-redir '=https' \
+            https://github.com/can1357/oh-my-pi/releases/download/v19.8.4/omp-darwin-arm64 -o "$RUNNER_TEMP/omp"
+          cargo build --locked --all-features --bin scorchkit
+          node integrations/omp/test.ts "$RUNNER_TEMP/omp" target/debug/scorchkit

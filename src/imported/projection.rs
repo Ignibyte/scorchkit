@@ -1,4 +1,4 @@
-//! Read a minimal saved Daybreak projection. No provider communication.
+//! Read a minimal saved projection. No provider communication.
 use crate::imported::{self, Event, Observation, Report, ReviewResult, Scope};
 use scorchkit_core::{sha256_hex, Severity};
 use serde::Deserialize;
@@ -95,8 +95,12 @@ pub fn replay(
     fixture: bool,
     expected: Option<&str>,
 ) -> ReviewResult<Report> {
-    if export.schema != "scorchkit.daybreak/v1"
-        || export.fixture != fixture
+    let origin = match export.schema.as_str() {
+        "scorchkit.saved-findings/v1" => "saved",
+        "scorchkit.daybreak/v1" => "daybreak",
+        _ => return Err("invalid schema, fixture label or review scope"),
+    };
+    if export.fixture != fixture
         || export.engagement_id.is_nil()
         || !repository_name(repository)
         || repository != export.repository
@@ -117,7 +121,7 @@ pub fn replay(
         return Err("review exceeds entry limit");
     }
     let scope = Scope {
-        origin: "daybreak",
+        origin,
         results_pending: export.results_pending,
         engagement_id: export.engagement_id.to_string(),
         repository: export.repository,

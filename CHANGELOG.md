@@ -4,7 +4,12 @@ All notable changes to ScorchKit will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- [OMP is the documented review host](README.md#why-we-use-omp) for the synthetic panel on Apple silicon. The maintainer explains the change and credits Codex for development (TICKET-063).
+- The engine accepts specialists and an independent closer through a [vendor-neutral host contract](docs/guide/review-host.md). Replace old plugin pins and remove retired AI adapter settings. Built-in inference defaults to disabled. New saved findings use `scorchkit.saved-findings/v1`. Historical snapshots retain their original provenance (TICKET-061).
+
 ### Added
+- [Offline OMP review](docs/guide/omp.md) on Apple silicon coordinates six roles, resumes unanswered assignments and compares formal results with Rust. The [rehearsal](docs/guide/omp-rehearsal.md) uses synthetic records and a local simulator (TICKET-062).
 - [Foundation rehearsal](docs/guide/foundation-rehearsal.md) — reconcile four specialist reviews, independent closing commentary, a trusted Stop, restart and signed retests on synthetic records (TICKET-059).
 - [Standalone decisions](docs/research/standalone-decisions.md) — exclude both optional readers from this deployment after comparing trace ordering and host release coverage (TICKET-058).
 - [Host compatibility](docs/guide/host-readiness.md) — check 14 release skills, role permissions and separate local MCP catalogs against a pinned manifest before following a workflow (TICKET-057).
@@ -77,15 +82,13 @@ All notable changes to ScorchKit will be documented in this file.
   evidence, labeled model and user analysis, engine-owned persistence, isolated third-party
   effects, local-first operation, and optional frontends that never write ScorchKit storage
   directly.
-- **Codex and Daybreak website positioning (TICKET-019)** — Made the public site lead with
-  ScorchKit's Codex-preferred, agent-neutral workflow and explain how separately approved Daybreak
-  Blue reasoning combines with Codex Security semantic review and ScorchKit's policy-gated SAST,
-  supply-chain, DAST, application-pentest, and evidence tools. Added explicit model-access and
-  provenance boundaries plus a dependency-free website content contract.
+- **Earlier website positioning (TICKET-019)** — Documented the original host integration,
+  separate model access requirements, evidence provenance and site content checks. For the
+  current workflow, see the [OMP guide](docs/guide/omp.md).
 - **Public website and operator documentation sync (TICKET-018)** — Rebuilt the separate ScorchKit
   landing page around the current agent-neutral application-security boundary, source-backed module
   and MCP counts, layered Linux/macOS installation, authorization-first usage, optional exact-pinned
-  tools, Codex-first workflow role, and the completed/next SK-033 through SK-048 timeline. Updated
+  tools, the original host workflow, and the completed/next SK-033 through SK-048 timeline. Updated
   the README, getting-started and CI tutorials, tool checklist, application catalog, and roadmap to
   use the canonical public repository, the supported production feature build, 67/21 default and
   89/22 complete registries, 39 MCP tools, five report formats, and engagement-safe examples.
@@ -185,11 +188,11 @@ All notable changes to ScorchKit will be documented in this file.
   background MCP processing; and typed CLI list/status/audit/run-due operations. Delivery and
   enqueue failures remain observable without changing scan results, and webhook-enabled stateless
   MCP is rejected.
-- **Codex-first application-security workflows (TICKET-017 / SK-042)** — Added versioned,
+- **Application-security workflows (TICKET-017 / SK-042)** — Added versioned,
   provider-neutral application context and inert commit, pull-request, staging, release, deep, and
   focused-remediation workflow plans. Read-only MCP tools expose exact scope, provenance,
   broadness, capability/effect requirements, status, gaps, and stable identities without granting
-  effects. The Codex plugin now coordinates Codex Security change/repository review as labeled host
+  effects. The original plugin coordinated change and repository review as labeled host
   analysis alongside ScorchKit's policy-gated source, dependency, artifact, runtime, and
   correlation evidence. Unsupported focused selectors stop instead of causing an automatic broad
   scan.
@@ -225,7 +228,7 @@ All notable changes to ScorchKit will be documented in this file.
   uses immutable digest-verified snapshots with a separate policy-owned bounded refresh operation.
   Scans cannot update databases, contact registries or daemons, run target builds or package
   managers, or inherit ambient credentials. CLI, MCP, reports, PostgreSQL execution evidence, doctor,
-  and the Codex workflow expose the same provenance and gap contract.
+  and the original host workflow exposed the same provenance and gap contract.
 - **Deep SAST and pinned rule provenance (TICKET-011 / SK-036)** — Replaced Semgrep's network
   `auto` rules with an embedded digest-identified application pack and optional exact-digest local
   overrides. Added offline no-build CodeQL analysis for JavaScript/TypeScript, Python, and Ruby,
@@ -266,7 +269,7 @@ All notable changes to ScorchKit will be documented in this file.
   30-tool read/local-state/external-effect inventory; complete conservative MCP annotations and
   output schemas; local-process principal context with explicitly untrusted client attribution; and
   schema, direct-router, duplex transport, compatibility, and authorization-negative tests.
-- **Codex-first plugin and workflow skills (TICKET-005 / SK-031)** — Added a repository-owned
+- **Original plugin and workflow skills (TICKET-005 / SK-031)** — Added a repository-owned
   ScorchKit plugin with local stdio MCP startup and focused skills for engagement preparation,
   planning, execution, reporting, and remediation verification. Skills use MCP directly, preserve
   engine-owned authorization, separate scanner evidence from AI interpretation, and contain no raw
@@ -274,8 +277,7 @@ All notable changes to ScorchKit will be documented in this file.
   persisted `project_scan` execution of approved plans.
 - **Typed AI provider contracts (TICKET-004 / SK-030)** — Replaced raw system/user generation with
   provider-neutral planning, analysis, correlation, and remediation methods. Added required
-  `scorchkit.ai/v1` task envelopes, exact schema/task validation, typed errors, shared Codex and
-  Claude fixtures, typed planner and analyst dispatch, and deterministic correlation/remediation
+  `scorchkit.ai/v1` task envelopes, exact schema/task validation, typed errors, shared provider fixtures, typed planner and analyst dispatch, and deterministic correlation/remediation
   fallback when AI is disabled, unavailable, or malformed.
 - **Durable scan job lifecycle (TICKET-003 / SK-029)** — Added provider-neutral queued, running,
   cancelling, terminal, interruption, and successor-attempt contracts; bounded reliable
@@ -285,8 +287,7 @@ All notable changes to ScorchKit will be documented in this file.
   MCP scans remain compatible through the same lifecycle.
 - **Repository-owned delivery pipeline (TICKET-001)** — Added numbered tickets, EARS specs, phase
   evidence, adversarial inspection, AARs, an exact-worktree delivery receipt, Git pre-commit
-  enforcement, a Codex repository skill, and stable quality gates 1–22. The workflow is agent-neutral
-  and keeps Codex as the preferred development host.
+  enforcement, a repository skill, and stable quality gates 1–22. The workflow remains agent-neutral.
 - **Fail-closed engagement policy** — Added canonical target, capability, and effect authorization at
   the facade, CLI, MCP, project, schedule, network, filesystem, credential, cloud, and subprocess
   boundaries. HTTP redirects, DNS answers, native protocol connections, and WebSocket handshakes are
@@ -388,8 +389,8 @@ All notable changes to ScorchKit will be documented in this file.
 - **Cloud support boundary** — Production cloud scans now expose five bounded external-tool adapters.
   Twelve native AWS, GCP, and Azure SDK modules are private and test-only until their authentication
   and service transports can enforce ScorchKit's address policy.
-- **Agent and SDK boundary** — Replaced Claude-owned workflow instructions with an agent-neutral,
-  Codex-first adapter. Public scanner contexts expose policy-owned HTTP access and each family
+- **Agent and SDK boundary** — Replaced Claude-owned workflow instructions with a host adapter around the
+  agent-neutral engine. Public scanner contexts expose policy-owned HTTP access and each family
   orchestrator supports explicit custom-module registration. The standalone DAST and SAST examples
   compile against this contract.
 - **CLI consistency** — Profile validation now fails before effects across every scanner family,

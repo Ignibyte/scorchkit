@@ -37,6 +37,8 @@ Delivery gates:
     fast mode retains a named skip.
 21. PostgreSQL integration against a migrated database; missing `DATABASE_URL` is a failure.
 22. CLI and MCP contract suites.
+23. Offline repair replay and, on macOS arm64, a mandatory installed OMP rehearsal. This adds
+    coverage for the host restart and child session boundaries that Rust replay alone cannot check.
 
 Gate numbers are stable. New checks take the next number rather than renumbering existing checks.
 Missing tools fail closed. Cargo commands run sequentially. Integration coverage retains its 62% floor.

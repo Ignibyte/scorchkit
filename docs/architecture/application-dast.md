@@ -30,7 +30,7 @@ resolved, file contents are read, a workspace is created, or a process is launch
 
 CLI exposes `scorchkit dast`; MCP exposes `application_dast`; the library facade exposes
 `Engine::application_dast`. All three build the same provider-neutral request and return the same
-`ScanResult`. Codex is the preferred host, but no core or execution type names an agent provider.
+`ScanResult`. No core or execution type names an agent provider.
 
 ## Persona configuration
 

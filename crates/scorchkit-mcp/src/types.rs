@@ -206,7 +206,7 @@ pub struct ApplicationPentestScenarioParams {
     pub name: String,
     /// Untrusted proposal attribution: `human`, `agent`, or `tool`.
     pub proposal_kind: String,
-    /// Stable source label such as `operator`, `codex`, or a scanner ID.
+    /// Stable source label such as `operator`, `reviewer`, or a scanner ID.
     pub proposal_label: String,
     /// Reviewed scenario class: `authorization_invariant`, `business_logic_invariant`,
     /// `injection`, `ssrf`, `path_traversal`, `api_object_binding`, `command_injection`, or

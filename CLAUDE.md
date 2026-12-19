@@ -2,7 +2,7 @@
 
 ScorchKit no longer stores workflow state in Claude slash commands or the retired Forge service.
 This file remains so Claude-based tools that inspect `CLAUDE.md` receive the same repository rules as
-Codex, other agents, and humans.
+other agents and humans.
 
 Before changing code or scan behavior, read:
 

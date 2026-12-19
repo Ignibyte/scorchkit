@@ -28,7 +28,7 @@ the document. Pair the report with the exact input via `inventory_sha256`.
 The host owns measurement and trusted delivery of the pin. The reader cannot
 detect fabricated observations or attest a running binary.
 
-The [package contract](../../bin/codex-plugin-contract.sh) checks metadata,
+The [package contract](../../bin/host-contract.sh) checks metadata,
 role boundaries and instructions. Executable steps enumerate their MCP
 operation names in backticks under **Workflow**. Older names appear only in
 explanations of unavailable requests. [Integration tests](../../tests/cli/readiness.rs)
@@ -45,7 +45,7 @@ a local `list_modules` read. Each stopped the retired, wrong-transport,
 unknown and wrong-role requests. Each detected a missing and a modified
 session skill. After restoration the original assignment returned unchanged.
 
-A separate Mac session requested Daybreak Blue on an invented panel with
+The earlier Mac rehearsal requested Daybreak Blue on an invented panel with
 zero replies. The existing trusted project Stop changed `awaiting_evidence`
 to `ended_with_gaps`. Two fresh readers produced identical reports.
 Linux reproduced the full inline decision from the same fixture and notice.
@@ -56,3 +56,42 @@ records the measurements. No account approval or authorization travels with a ch
 See [research and limitations](../research/agent-safety.md#owaspmcp-taxonomy)
 for the source version and scope. The evidence policy for producer identity
 and independent observations is in [review evidence](review-evidence.md).
+
+## OMP for synthetic rounds
+
+Use the native command for presentation and a local Node controller for
+journal ownership, model routing and process limits. The only admitted release
+is OMP 19.8.4 on macOS arm64. The [installer](../../integrations/omp/install.ts)
+copies a closed inventory into a private directory and returns its release pin.
+The operator approves a trusted Rust binary separately before the installer
+executes its inventory command. The six role digests must match that inventory.
+
+| Capability observed in the qualification | Decision |
+|---|---|
+| Native task parent exited successfully after a child failed. A second probe marked plain text complete. | Use separate ephemeral CLI sessions. Require a validated reply and independent Rust replay. |
+| Print mode with no tools exposed only yield under a strict output schema. A string failed the boolean probe with exit 4. | Require yield data, role identity, exact fields and byte bounds. Derive authors from distinct host session IDs. |
+| Explicit extension loading conflicts with no-tools mode. | Load the packaged extension in an isolated interactive home, disable active tools and use a private Unix socket. Only child sessions get strict print mode. |
+| Automatic capability detection sent arithmetic probes. | Declare reasoning support explicitly. Admit one authenticated loopback request per worker. Reject correction attempts and fallback. |
+| The offline flag restricts auxiliary routing. | Apply macOS outbound IP filtering separately. All model traffic goes to the per-child loopback simulator. |
+
+The v1 manager context binds the revision and pending roster. A manager
+chooses a complete permutation or a hold. Each specialist sees one
+digest-matched observation and the corresponding assignment. Only a complete
+panel supplies the closer with a closing ID, opinions and formal coverage.
+The [protocol](../../integrations/omp/protocol.ts) defines their strict result
+shapes. The v1 event binds session, role, scenario and brief digest to the
+reply and v1 usage record. Model text stays advisory.
+
+Each v1 handoff stores the original fixture, pinned release, name, budget,
+ordered attempts, current Rust request and generated report separately.
+The controller publishes an immutable intent before each launch and an outcome
+after validation. It links a flushed private file at a new generation, then
+atomically replaces a head digest. On restart it checks the chain and allowed
+transitions, reconstructs the current request and compares a new Rust result.
+A missing outcome remains interrupted. An OS-backed exclusive SQLite transaction
+serializes controllers without keeping review records in a database.
+
+These are local consistency checks. Keep external pins to detect full rollback.
+The OMP dashboard does not register the Rust trusted Stop hook. The separate
+[foundation scenario](../guide/foundation-rehearsal.md) exercises that boundary
+and signed lifecycle records. No historical input or scanner contract changes.

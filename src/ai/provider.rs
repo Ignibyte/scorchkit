@@ -1,8 +1,6 @@
 //! Provider-neutral typed AI task boundary.
 //!
-//! The built-in adapter favors Codex in non-interactive, read-only mode. A
-//! Claude CLI adapter remains available for compatibility. Callers consume
-//! typed responses and do not need to understand either CLI's response format.
+//! Built-in inference is opt-in. External review hosts manage their own sessions.
 
 use std::collections::BTreeMap;
 use std::fmt::Debug;
@@ -16,7 +14,7 @@ use serde::Serialize;
 use crate::ai::contracts::{
     decode_contract, render_contract, validate_analysis_payload, AiProviderError,
     AiProviderMetadata, AiProviderResponse, AiTask, AnalysisRequest, CorrelationRequest,
-    PlanRequest, RemediationRequest, RenderedContract, AI_CONTRACT_SCHEMA,
+    PlanRequest, RemediationRequest, AI_CONTRACT_SCHEMA,
 };
 use crate::ai::types::{RemediationAnalysis, ScanPlan, StructuredAnalysis};
 use crate::config::{AiConfig, AiProviderKind};
@@ -68,7 +66,6 @@ pub trait AiProvider: Debug + Send + Sync {
 /// Built-in, policy-constrained CLI adapter.
 #[derive(Debug)]
 pub(crate) struct CliAiProvider {
-    kind: AiProviderKind,
     binary: String,
     model: Option<String>,
     max_budget_usd: Option<f64>,
@@ -82,50 +79,10 @@ impl CliAiProvider {
 
     fn with_executor(config: &AiConfig, executor: Arc<dyn ToolExecutor>) -> Self {
         Self {
-            kind: config.provider,
             binary: config.resolved_binary().to_string(),
             model: config.model.clone().filter(|model| !model.trim().is_empty()),
             max_budget_usd: config.max_budget_usd,
             executor,
-        }
-    }
-
-    fn invocation(&self, contract: &RenderedContract) -> ToolInvocation {
-        match self.kind {
-            AiProviderKind::Codex => self.codex_invocation(&contract.system, &contract.user),
-            AiProviderKind::Claude => self.claude_invocation(&contract.system, &contract.user),
-        }
-    }
-
-    fn codex_invocation(&self, system: &str, user: &str) -> ToolInvocation {
-        let mut args = vec![
-            "--ask-for-approval".to_string(),
-            "never".to_string(),
-            "exec".to_string(),
-            "--sandbox".to_string(),
-            "read-only".to_string(),
-            "--ephemeral".to_string(),
-            "--ignore-user-config".to_string(),
-            "--ignore-rules".to_string(),
-            "--color".to_string(),
-            "never".to_string(),
-        ];
-        if let Some(model) = &self.model {
-            args.extend(["--model".to_string(), model.clone()]);
-        }
-        args.push("-".to_string());
-
-        ToolInvocation {
-            program: self.binary.clone(),
-            args,
-            timeout: AI_PROCESS_TIMEOUT,
-            exit_policy: ExitPolicy::RequireSuccess,
-            output_limit_bytes: DEFAULT_TOOL_OUTPUT_LIMIT_BYTES,
-            stdin: Some(combine_prompts(system, user).into_bytes()),
-            environment_policy: EnvironmentPolicy::Inherit,
-            environment: BTreeMap::default(),
-            working_directory: None,
-            artifact_budget: None,
         }
     }
 
@@ -162,24 +119,22 @@ impl CliAiProvider {
     }
 
     fn normalize_response(&self, stdout: &str) -> NormalizedProviderOutput {
-        if self.kind == AiProviderKind::Claude {
-            if let Ok(envelope) = serde_json::from_str::<serde_json::Value>(stdout) {
-                let content = envelope["result"]
-                    .as_str()
-                    .or_else(|| envelope["content"].as_str())
-                    .unwrap_or(stdout)
-                    .to_string();
-                return NormalizedProviderOutput {
-                    content,
-                    metadata: AiProviderMetadata {
-                        model: envelope["model"]
-                            .as_str()
-                            .map(String::from)
-                            .or_else(|| self.model.clone()),
-                        cost_usd: envelope["cost_usd"].as_f64(),
-                    },
-                };
-            }
+        if let Ok(envelope) = serde_json::from_str::<serde_json::Value>(stdout) {
+            let content = envelope["result"]
+                .as_str()
+                .or_else(|| envelope["content"].as_str())
+                .unwrap_or(stdout)
+                .to_string();
+            return NormalizedProviderOutput {
+                content,
+                metadata: AiProviderMetadata {
+                    model: envelope["model"]
+                        .as_str()
+                        .map(String::from)
+                        .or_else(|| self.model.clone()),
+                    cost_usd: envelope["cost_usd"].as_f64(),
+                },
+            };
         }
 
         NormalizedProviderOutput {
@@ -201,12 +156,14 @@ impl CliAiProvider {
             return Err(AiProviderError::Unavailable { provider: self.name().to_string() });
         }
         let contract = render_contract(task, request)?;
-        let output = self.executor.execute(self.invocation(&contract)).await.map_err(|error| {
-            AiProviderError::Execution {
+        let output = self
+            .executor
+            .execute(self.claude_invocation(&contract.system, &contract.user))
+            .await
+            .map_err(|error| AiProviderError::Execution {
                 provider: self.name().to_string(),
                 detail: error.to_string(),
-            }
-        })?;
+            })?;
         let normalized = self.normalize_response(&output.stdout);
         let payload = decode_contract(task, &normalized.content)?;
         Ok(AiProviderResponse {
@@ -228,17 +185,11 @@ struct NormalizedProviderOutput {
 #[async_trait]
 impl AiProvider for CliAiProvider {
     fn id(&self) -> &'static str {
-        match self.kind {
-            AiProviderKind::Codex => "codex-cli",
-            AiProviderKind::Claude => "claude-cli",
-        }
+        "claude-cli"
     }
 
     fn name(&self) -> &'static str {
-        match self.kind {
-            AiProviderKind::Codex => "Codex CLI",
-            AiProviderKind::Claude => "Claude CLI",
-        }
+        "Claude CLI"
     }
 
     fn is_available(&self) -> bool {
@@ -333,13 +284,9 @@ impl AiProvider for NoOpProvider {
 }
 
 pub(crate) fn provider_from_config(config: &AiConfig) -> Arc<dyn AiProvider> {
-    if config.enabled {
+    if config.enabled && config.provider == AiProviderKind::Claude {
         Arc::new(CliAiProvider::from_config(config))
     } else {
         Arc::new(NoOpProvider)
     }
-}
-
-fn combine_prompts(system: &str, user: &str) -> String {
-    format!("SYSTEM INSTRUCTIONS:\n{system}\n\nUSER REQUEST:\n{user}")
 }

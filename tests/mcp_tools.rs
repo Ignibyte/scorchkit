@@ -64,7 +64,7 @@ fn application_persona_scenario() -> ApplicationPentestScenarioParams {
     ApplicationPentestScenarioParams {
         name: "anonymous access invariant".to_string(),
         proposal_kind: "agent".to_string(),
-        proposal_label: "codex".to_string(),
+        proposal_label: "reviewer".to_string(),
         scenario_class: "authorization_invariant".to_string(),
         payload_class: "persona_comparison".to_string(),
         method: "GET".to_string(),
@@ -2782,7 +2782,7 @@ async fn application_pentest_requires_the_exact_plan_and_persists_complete_cover
     assert_eq!(output["assessment"]["coverage_status"], "complete");
     assert_eq!(
         output["assessment"]["plan"]["scenarios"][0]["scenario"]["proposal_source"]["label"],
-        "codex"
+        "reviewer"
     );
     assert_eq!(response.calls_async().await, 1);
     let scans = storage::scans::list_scans(&pool, project.id).await?;
@@ -3132,6 +3132,8 @@ async fn test_tool_plan_scan_reports_unavailable_provider() {
         .connect_lazy("postgresql://localhost/scorchkit_unconnected_test")
         .unwrap_or_else(|error| panic!("lazy test database URL should parse: {error}"));
     let mut config = AppConfig::default();
+    config.ai.enabled = true;
+    config.ai.provider = scorchkit::config::AiProviderKind::Claude;
     config.ai.binary = Some("scorchkit-test-ai-provider-does-not-exist".to_string());
     let server = ScorchKitServer::new(Arc::new(config), pool);
 
@@ -3140,7 +3142,7 @@ async fn test_tool_plan_scan_reports_unavailable_provider() {
 
     assert_eq!(
         result.as_ref().err().map(String::as_str),
-        Some("Codex CLI not found. Install or configure the selected AI provider.")
+        Some("Claude CLI not found. Install or configure the selected AI provider.")
     );
 }
 
@@ -3242,6 +3244,8 @@ async fn test_tool_analyze_findings_distinguishes_disabled_and_unavailable(
         .await;
 
     let mut unavailable_config = AppConfig::default();
+    unavailable_config.ai.enabled = true;
+    unavailable_config.ai.provider = scorchkit::config::AiProviderKind::Claude;
     unavailable_config.ai.binary = Some("scorchkit-test-ai-provider-does-not-exist".to_string());
     unavailable_config.engagement = Some(test_engagement());
     let unavailable = ScorchKitServer::new(Arc::new(unavailable_config), pool.clone())
@@ -3256,7 +3260,7 @@ async fn test_tool_analyze_findings_distinguishes_disabled_and_unavailable(
     );
     assert_eq!(
         unavailable.as_ref().err().map(String::as_str),
-        Some("Codex CLI not found. Install or configure the selected AI provider.")
+        Some("Claude CLI not found. Install or configure the selected AI provider.")
     );
     Ok(())
 }

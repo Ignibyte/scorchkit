@@ -1,6 +1,6 @@
 {
   "name": "scorchkit",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Inspect local ScorchKit projects, existing work and evidence through reviewed MCP operations.",
   "author": {
     "name": "Ignibyte",
@@ -14,7 +14,7 @@
     "sast",
     "dast",
     "mcp",
-    "codex"
+    "review"
   ],
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",

@@ -357,7 +357,7 @@ pub(super) fn render(report: &Report) -> Result<Vec<u8>, fmt::Error> {
         write!(out, "<p>Unresolved disagreement · {}</p>", text(id))?;
     }
     let workflow = &r["workflow"];
-    write!(out,"<h2>Review workflow</h2><article><h3>{}</h3><p>Next review action · {}</p><p>Daybreak history · {}</p><small>History and package counts cannot verify a control.</small></article>",text(&workflow["decision"]),text(&workflow["next"]),text(&workflow["history"]))?;
+    write!(out,"<h2>Review workflow</h2><article><h3>{}</h3><p>Next review action · {}</p><p>Review history · {}</p><small>History and package counts cannot verify a control.</small></article>",text(&workflow["decision"]),text(&workflow["next"]),text(&workflow["history"]))?;
     panel(&mut out, &r)?;
     control_cards(&mut out, &r)?;
     inputs(&mut out, &r)?;

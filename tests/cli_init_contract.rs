@@ -91,7 +91,10 @@ fn init_command_writes_a_parseable_default_configuration() {
     assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
     let path = directory.path().join("config.toml");
     let content = std::fs::read_to_string(&path).expect("init must write config.toml");
-    let _: AppConfig = toml::from_str(&content).expect("generated config must parse");
+    let config: AppConfig = toml::from_str(&content).expect("generated config must parse");
+    assert!(!config.ai.enabled);
+    assert_eq!(config.ai.provider, scorchkit::config::AiProviderKind::Disabled);
+    assert!(!content.contains("codex"));
 }
 
 #[test]
@@ -288,6 +291,8 @@ fn analyze_dispatch_reports_disabled_unavailable_and_unauthorized_states() {
     );
 
     let mut unavailable = AppConfig::default();
+    unavailable.ai.enabled = true;
+    unavailable.ai.provider = scorchkit::config::AiProviderKind::Claude;
     unavailable.ai.binary = Some(directory.path().join("missing-provider").display().to_string());
     let unavailable_path = write_config(directory.path(), "unavailable.toml", &unavailable);
     let unavailable_output = run_cli(
@@ -301,6 +306,8 @@ fn analyze_dispatch_reports_disabled_unavailable_and_unauthorized_states() {
     );
 
     let mut unauthorized = AppConfig::default();
+    unauthorized.ai.enabled = true;
+    unauthorized.ai.provider = scorchkit::config::AiProviderKind::Claude;
     unauthorized.ai.binary = Some("/bin/sh".to_string());
     let unauthorized_path = write_config(directory.path(), "unauthorized.toml", &unauthorized);
     let unauthorized_output = run_cli(
@@ -356,7 +363,7 @@ fn analyze_dispatch_reports_disabled_unavailable_and_unauthorized_states() {
     );
     assert!(
         String::from_utf8_lossy(&provider_failure_output.stdout)
-            .contains("Running Executive Summary analysis with Codex CLI"),
+            .contains("Running Executive Summary analysis with Claude CLI"),
         "missing provider-run message"
     );
     assert!(
@@ -588,4 +595,26 @@ async fn project_and_schedule_dispatchers_observe_database_state() {
         "unexpected schedule error: {}",
         String::from_utf8_lossy(&schedule_output.stderr)
     );
+}
+
+#[test]
+fn retired_and_ambiguous_ai_settings_require_explicit_migration() {
+    let directory = tempfile::tempdir().expect("create CLI fixture directory");
+    let report = write_report(directory.path());
+    for settings in [
+        r#"provider = "codex""#,
+        r#"binary = "/opt/bin/codex""#,
+        r#"claude_binary = "C:\\tools\\CODEX.EXE""#,
+        "enabled = true",
+    ] {
+        std::fs::write(directory.path().join("old.toml"), format!("[ai]\n{settings}\n"))
+            .expect("write retired settings");
+        let output = run_cli(
+            directory.path(),
+            &["--config", "old.toml", "analyze", report.to_str().expect("report path")],
+        );
+        let diagnostic = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "{settings}");
+        assert!(diagnostic.contains("Remove [ai]"), "{settings}: {diagnostic}");
+    }
 }

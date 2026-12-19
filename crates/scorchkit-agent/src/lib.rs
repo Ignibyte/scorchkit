@@ -1,8 +1,7 @@
 //! Host-neutral agent support for autonomous security assessments.
 //!
 //! Provides configuration, system prompts, and manifest generation
-//! for integrating `ScorchKit` with MCP-capable hosts. Codex is the
-//! preferred host, while the protocol and manifest remain vendor-neutral.
+//! for integrating `ScorchKit` with MCP-capable hosts.
 //!
 //! # Usage
 //!
@@ -45,7 +44,6 @@ pub fn generate_manifest(config: &AgentConfig) -> String {
         "version": env!("CARGO_PKG_VERSION"),
         "description": "Autonomous penetration testing agent powered by ScorchKit",
         "host": {
-            "preferred": "codex",
             "interface": "mcp",
             "vendor_lock_in": false,
         },

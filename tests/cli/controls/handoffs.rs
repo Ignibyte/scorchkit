@@ -192,3 +192,28 @@ fn specialist_history_and_gaps_cannot_replay_stale_or_duplicate_assignments() ->
     }
     Ok(())
 }
+
+#[test]
+fn explicit_refusal_and_service_gaps_preserve_partial_work_on_replay() -> TestResult {
+    let mut doc = with_review()?;
+    let replies = opinions(&run(&doc)?)?;
+    doc["panel"]["replies"] = json!(&replies[0..3]);
+    let pending = &replies[3];
+    let role = pending["control"].as_str().ok_or("missing role")?;
+    assert_eq!(run(&doc)?["handoff"]["outstanding"][role], "missing");
+    for reason in ["refused", "refused_without_reason", "timed_out", "unavailable", "policy_denied"]
+    {
+        doc["panel"]["gaps"] = json!([{
+            "assignment":pending["assignment"], "control":role, "reason":reason
+        }]);
+        let report = run(&doc)?;
+        let handoff = &report["handoff"];
+        assert_eq!(handoff["outstanding"][role], reason);
+        assert_eq!(handoff["returned"], 3);
+        assert_eq!(handoff["closing"], "blocked");
+        assert_eq!(run(&doc)?, report);
+    }
+    doc["panel"]["gaps"][0]["reason"] = json!("untrusted provider message");
+    reject(&doc)?;
+    Ok(())
+}

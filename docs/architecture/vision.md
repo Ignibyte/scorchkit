@@ -1,7 +1,6 @@
 # Architecture direction
 
-ScorchKit is becoming a policy-gated security execution engine that can be operated by Codex, another
-agent, a human CLI user, or CI without changing its safety or evidence rules.
+ScorchKit is becoming a policy-gated security execution engine that can be operated by a review host, a human CLI user, or CI without changing its safety or evidence rules.
 
 ## Four layers
 
@@ -10,10 +9,10 @@ agent, a human CLI user, or CI without changing its safety or evidence rules.
 2. **Execution:** bounded HTTP, process, filesystem, credential, infrastructure, and cloud adapters
    under shared job control.
 3. **Interfaces and state:** CLI, local stdio MCP, projects, schedules, jobs, and storage.
-4. **Reasoning hosts:** Codex first, Claude compatibility, and other hosts through typed contracts.
+4. **Reasoning hosts:** General AI hosts through typed contracts.
 
 ```text
-Codex / Claude compatibility / other hosts / humans / CI
+Review hosts / humans / CI
                            |
                  CLI and typed stdio MCP
                            |
@@ -34,7 +33,7 @@ Codex / Claude compatibility / other hosts / humans / CI
 |---|---|
 | Authorization | Fail-closed `Engagement` in engine code; prompts and project records are not grants |
 | Development workflow | Repository ticket/spec/notes/AAR state with Git-enforced exact-worktree receipts |
-| Preferred host | Codex, through a thin repository skill and optional AI adapter |
+| Review host | Operator-selected manager with isolated subagents |
 | Compatibility | Claude adapter retained outside authorization and workflow policy |
 | Local agent protocol | MCP over stdio |
 | Remote protocol | Unsupported until authenticated principal binding and TLS policy exist |
@@ -51,7 +50,7 @@ The detailed dependency graph and executable exit evidence live in
 1. finish the policy and quality baseline;
 2. unify execution, cancellation, and jobs;
 3. abstract storage and make scan-only MCP stateless;
-4. add typed provider-neutral reasoning contracts, then package the Codex plugin;
+4. add typed provider-neutral reasoning contracts, then publish the host package;
 5. extract crates only after contracts make movement behavior-preserving;
 6. consolidate scanners and version evidence/report schemas;
 7. add authenticated remote operation and release hardening;

@@ -13,6 +13,10 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-rehearsal-labels-001` | Name the fixture and its observed result together when changing the documented host. | `AAR-063-omp-docs` |
+| `PR-scorchkit-omp-worker-001` | Declare model capabilities, observe actual tool exposure and enforce one accepted request per isolated child. Validate role and data independently of parent exit. | `AAR-062-omp-review` |
+| `PR-scorchkit-omp-journal-001` | Bind the operator name to immutable intents and outcomes. Exercise termination during dispatch, a renamed round and removal of a valid tail. | `AAR-062-omp-review` |
+| `PR-scorchkit-host-migration-001` | Bind legacy replay to the original origin. Compare totals across origins while requiring distinct case and chain identities. | `AAR-061-neutral-manager` |
 | `PR-scorchkit-readme-round-001` | Exercise the published review example from a checkout and compare reviewer progress with verified controls after a single reply. | `AAR-060-readme-quickstart` |
 | `PR-scorchkit-foundation-replay-001` | Replay the retained decision after a closeout, after independent verification and after one contradictory retest. Assert each affected part, the open count and the older checkpoint separately. | `AAR-059-foundation-rehearsal` |
 | `PR-scorchkit-reader-admission-001` | Compare supplied records and their exact coverage against the current workflow before admitting an optional reader. Exercise empty and contradictory controls alongside the positive case. | `AAR-058-standalone-decisions` |

@@ -153,7 +153,6 @@ leaves the native evidence review available.
 
 | Tool | Binary | Min version | Install |
 |------|--------|-------------|---------|
-| Codex CLI | `codex` | — | [Official Codex CLI guide](https://developers.openai.com/codex/cli) |
 | Claude Code compatibility adapter | `claude` | — | `npm install -g @anthropic-ai/claude-code` |
 
 ## Quick Install (Debian/Ubuntu)

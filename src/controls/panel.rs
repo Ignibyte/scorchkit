@@ -56,6 +56,11 @@ struct Gap {
 enum Pause {
     Interrupted,
     Failed,
+    Refused,
+    RefusedWithoutReason,
+    TimedOut,
+    Unavailable,
+    PolicyDenied,
     BudgetExhausted,
 }
 
@@ -164,6 +169,11 @@ impl Panel {
                     None => "missing",
                     Some(Pause::Failed) => "failed",
                     Some(Pause::Interrupted) => "interrupted",
+                    Some(Pause::Refused) => "refused",
+                    Some(Pause::RefusedWithoutReason) => "refused_without_reason",
+                    Some(Pause::TimedOut) => "timed_out",
+                    Some(Pause::Unavailable) => "unavailable",
+                    Some(Pause::PolicyDenied) => "policy_denied",
                     Some(Pause::BudgetExhausted) => "budget_exhausted",
                 };
                 outstanding.insert(control, state);

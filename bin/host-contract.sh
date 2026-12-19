@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Validate the repository-owned ScorchKit Codex plugin and its workflow boundaries.
+# Validate the repository-owned ScorchKit host package and its workflow boundaries.
 
 set -uo pipefail
 
@@ -17,7 +17,7 @@ readonly EXPECTED_SKILLS
 SELFTEST_TEMPORARY=""
 
 fail() {
-    echo "Codex plugin contract failed: $*" >&2
+    echo "host package contract failed: $*" >&2
     exit 1
 }
 
@@ -35,7 +35,7 @@ require_text() {
 }
 
 validate_manifest() {
-    local manifest="$PLUGIN_DIR/.codex-plugin/plugin.json"
+    local manifest="$PLUGIN_DIR/manifest.json"
     [ -f "$manifest" ] && [ ! -L "$manifest" ] || fail "plugin manifest is missing or linked"
     jq -e '
         .name == "scorchkit"
@@ -53,7 +53,7 @@ validate_manifest() {
         and .interface.capabilities == ["Interactive", "Read", "Write"]
         and (.interface.defaultPrompt | type == "array" and length > 0 and length <= 3)
         and all(.interface.defaultPrompt[]; type == "string" and length > 0 and length <= 128)
-    ' "$manifest" >/dev/null || fail "plugin.json does not match the published package contract"
+    ' "$manifest" >/dev/null || fail "manifest.json does not match the published package contract"
 }
 
 validate_mcp() {
@@ -83,7 +83,7 @@ validate_skill() {
     local skill="$1" directory skill_file metadata workflow
     directory="$PLUGIN_DIR/skills/$skill"
     skill_file="$directory/SKILL.md"
-    metadata="$directory/agents/openai.yaml"
+    metadata="$directory/agents/role.yaml"
     [ -f "$skill_file" ] && [ ! -L "$skill_file" ] || fail "$skill SKILL.md is missing or linked"
     [ -f "$metadata" ] && [ ! -L "$metadata" ] || fail "$skill UI metadata is missing or linked"
     awk -v expected="$skill" '
@@ -110,7 +110,7 @@ validate_skill() {
     if [ "$skill" = "run-application-security-workflow" ]; then
         require_text "$skill_file" \
             "Use ScorchKit MCP tools and resources for every deterministic scan effect" \
-            "Use Codex Security skills only for labeled host semantic analysis"
+            "Use saved role records only for labeled host semantic analysis"
     else
         require_text "$skill_file" "Use only ScorchKit MCP tools and resources."
     fi
@@ -160,12 +160,12 @@ validate_skill() {
         run-application-security-workflow)
             require_text "$skill_file" application_context plan_appsec_workflow scan_code \
                 application_dast supply_chain_cache_status supply_chain_scan correlate_findings
-            # Dollar-prefixed skill names are literal public workflow tokens.
+            # Review labels are literal public workflow tokens.
             # shellcheck disable=SC2016
             require_text "$skill_file" \
-                '$codex-security:security-diff-scan' \
-                '$codex-security:security-scan' \
-                '$codex-security:deep-security-scan' \
+                '`change review`' \
+                '`repository review`' \
+                '`deep review`' \
                 "host semantic analysis" \
                 "scanner evidence" \
                 "A broader fallback requires" \
@@ -221,7 +221,7 @@ validate_plugin() {
     for skill in "${EXPECTED_SKILLS[@]}"; do
         validate_skill "$skill" || return 1
     done
-    echo "Codex plugin contract OK (6 skills, local stdio MCP, Codex-first AppSec, no command workflows)"
+    echo "host package contract OK (6 skills, local stdio MCP, host-neutral AppSec, no command workflows)"
 }
 
 must_reject() {
@@ -282,15 +282,15 @@ selftest() {
     mv "$report_skill.new" "$report_skill"
     must_reject "a workflow without native structured-result guidance" "$case_dir" || return 1
 
-    case_dir="$temporary/missing-appsec-diff-scan"
-    cp -R "$PLUGIN_DIR" "$case_dir"
-    report_skill="$case_dir/skills/run-application-security-workflow/SKILL.md"
-    # Dollar-prefixed skill names are literal replacement data in this negative fixture.
-    # shellcheck disable=SC2016
-    sed 's/\$codex-security:security-diff-scan/\$codex-security:security-scan/g' \
-        "$report_skill" > "$report_skill.new" || return 1
-    mv "$report_skill.new" "$report_skill"
-    must_reject "an application workflow without exact diff review" "$case_dir" || return 1
+    local role
+    for role in change repository deep; do
+        case_dir="$temporary/missing-appsec-$role"
+        cp -R "$PLUGIN_DIR" "$case_dir"
+        report_skill="$case_dir/skills/run-application-security-workflow/SKILL.md"
+        sed "s/\`$role review\`/unmapped/g" "$report_skill" > "$report_skill.new" || return 1
+        mv "$report_skill.new" "$report_skill"
+        must_reject "a workflow without exact $role review" "$case_dir" || return 1
+    done
 
     case_dir="$temporary/missing-focused-stop"
     cp -R "$PLUGIN_DIR" "$case_dir"
@@ -312,7 +312,7 @@ selftest() {
         >> "$case_dir/skills/run-security-engagement/SKILL.md"
     must_reject "a managed-only operation on general stdio" "$case_dir" || return 1
 
-    echo "Codex plugin contract selftest OK"
+    echo "host package contract selftest OK"
 }
 
 cleanup_selftest() {
@@ -330,7 +330,7 @@ case "${1:-}" in
         selftest
         ;;
     *)
-        echo "usage: bin/codex-plugin-contract.sh [--selftest]" >&2
+        echo "usage: bin/host-contract.sh [--selftest]" >&2
         exit 2
         ;;
 esac

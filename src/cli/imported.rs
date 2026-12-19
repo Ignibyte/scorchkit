@@ -1,4 +1,4 @@
-//! Strict local adapter for a minimal projection of existing Daybreak records.
+//! Strict local adapter for a minimal projection of existing records.
 
 use std::io::{self, IsTerminal, Read, Write};
 
@@ -20,8 +20,8 @@ fn render(report: &Report, output: Option<&OutputFormat>) -> ReviewResult<Vec<u8
             let checks = &summary.current_check_claims;
             writeln!(
                 out,
-                "Daybreak · {label} · {} @ {}",
-                report.scope.repository, report.scope.revision
+                "Saved review ({}) · {label} · {} @ {}",
+                report.scope.origin, report.scope.repository, report.scope.revision
             )
             .map_err(|_| "cannot render review")?;
             writeln!(

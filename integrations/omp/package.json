@@ -1,0 +1,9 @@
+{
+  "name": "scorchkit-omp",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": { "test": "node test.ts" },
+  "omp": { "extensions": ["./extension.ts"] }
+}

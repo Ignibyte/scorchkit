@@ -93,7 +93,7 @@ AI analysis is optional and labeled separately from scanner evidence:
 scorchkit analyze reports/current.json --focus prioritize
 ```
 
-Codex is the default configured AI adapter. Claude remains an optional compatibility adapter.
+Built-in inference is off by default. Claude remains an optional compatibility adapter.
 
 ## Troubleshooting
 

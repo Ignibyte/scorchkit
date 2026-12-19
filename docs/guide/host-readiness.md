@@ -1,5 +1,7 @@
 # Check the review host
 
+In the [OMP session](omp.md), run `/scorch doctor` to verify the package and six role files. The separate checks below apply to hosts that expose MCP catalogs.
+
 Use an MCP-enabled ScorchKit build. `review-host` checks a list of proposed
 steps against the reviewed release, observed files and supplied tool catalogs.
 It reads a JSON document from standard input. It never opens the listed
@@ -116,5 +118,5 @@ workflows use general stdio. HTTP is outside this package check.
   taxonomy labels, arguments, secrets and environment values out of the input.
 - Restore a reviewed release before issuing or replaying an assignment.
   A changed role needs a new assignment. Check [specialist handoffs](specialist-review.md)
-  and the [trusted callback](control-reviews.md#connect-codex-stop-events)
+  and the [trusted callback](control-reviews.md#connect-host-stop-events)
   separately. Keep private inputs and reports under the local retention policy.

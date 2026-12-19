@@ -98,7 +98,7 @@ The public Go tree separates responsibilities by package, although the server re
 | `sandbox` / runner / egress | Disposable workers, resource limits, scoped network path | ScorchKit owns bounded processes, platform cleanup, extension isolation, and policy-owned network clients |
 | `llmpool` / `llmrec` | Provider rotation, health, usage, wire records | ScorchKit resolves one exact model per role, requires evaluation, and does not silently substitute |
 | `report` / web | Findings, task graphs, coverage, traffic, operator control | ScorchKit has reports, conversation views, and a separate optional console client |
-| `skills` / MCP | Agent playbooks and tools | ScorchKit uses provider-neutral core contracts and a Codex-first optional plugin |
+| `skills` / MCP | Agent playbooks and tools | ScorchKit uses provider-neutral core contracts and a host-managed optional plugin |
 
 ## Data and evidence model
 

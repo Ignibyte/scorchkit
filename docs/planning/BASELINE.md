@@ -6,6 +6,8 @@ retired unit and mutation testing on 2026-12-05. For today's requirements,
 use the [constitution](../../CONSTITUTION.md) and the
 [development guide](../guide/development.md).
 
+The host choices recorded here have been superseded. Use the
+[OMP guide](../guide/omp.md) for the current synthetic panel.
 [Return to the current roadmap](ROADMAP.md)
 
 ## Feature-readiness contract
@@ -192,7 +194,7 @@ headless operation. They follow these contracts:
    hooks are the starting seam. Future preprocessors and hooks return versioned proposals. ScorchKit
    validates and reauthorizes a proposal before it can change planning or execution. Scanner
    evidence stays immutable; enrichment and filtering decisions are separate records.
-5. **Models interpret rather than authorize.** Host-managed Codex or another agent, optional
+5. **Models interpret evidence.** Host-managed sessions, optional
    service adapters, and local models share typed analysis roles and provenance. ScorchKit reports
    an unavailable requested role instead of silently substituting a model. Model output remains
    labeled analysis and cannot become scanner evidence or grant an effect.
@@ -215,7 +217,7 @@ through an extension, API, model, or frontend.
 ## Target architecture
 
 ```text
-Codex / Claude compatibility / other hosts   CLI / CI   conversation views   Rustal   teams
+Agent hosts and compatibility adapters      CLI / CI   conversation views   Rustal   teams
                     \                           |                |              |       /
                      \------ MCP and versioned control API / event stream -----/
                                               |
@@ -259,7 +261,7 @@ root package. Exact allowed dependency edges are executable in `tests/workspace_
 
 ## Feature sequence
 
-With job control, typed agent contracts, the Codex plugin, MCP hardening, and workspace extraction
+With job control, typed agent contracts, the original plugin, MCP hardening, and workspace extraction
 complete, product work follows this order:
 
 1. Narrow and consolidate scanner adapters before adding new tools.
@@ -271,7 +273,7 @@ complete, product work follows this order:
    verification.
 6. Add application-only pentest scenarios after persona, evidence, cancellation, cleanup, and
    per-effect authorization are proven.
-7. Expose the complete lifecycle through Codex-first, agent-neutral profiles.
+7. Expose the complete lifecycle through agent-neutral profiles.
 8. Deliver remote and platform expansion without allowing it to reorder the AppSec core.
 9. Stabilize the provider-neutral application service and control API before building a frontend.
 10. Add extension manifests and typed lifecycle proposals before loading third-party modules.

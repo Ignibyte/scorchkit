@@ -259,7 +259,7 @@ metadata_format_gate() {
         taplo fmt --check "$toml_file" || return 1
     done < <(git ls-files --cached --others --exclude-standard -- '*.toml')
     typos || return 1
-    bash bin/codex-plugin-contract.sh --selftest
+    bash bin/host-contract.sh --selftest
 }
 
 semgrep_gate() {
@@ -309,11 +309,27 @@ contract_gate() {
     cargo test --all-features --test cli --test code_scan --test scan_plan --test mcp_tools
 }
 
+offline_review_gate() {
+    cargo test --locked --all-features --test cli controls::repairs || return 1
+    if [ "$(uname -sm)" = "Darwin arm64" ]; then
+        need node "install Node.js 24 or newer" || return 1
+        need tmux "install tmux" || return 1
+        if [ -z "${OMP_BIN:-}" ]; then
+            echo "OMP_BIN must name the pinned macOS arm64 binary" >&2
+            return 1
+        fi
+        cargo build --locked --all-features --bin scorchkit || return 1
+        node integrations/omp/test.ts "$OMP_BIN" "${CARGO_TARGET_DIR:-target}/debug/scorchkit"
+    else
+        echo "Portable Rust replay only. OMP qualification requires the macOS arm64 CI job."
+    fi
+}
+
 gate_selftest() {
     local actual expected
     actual="$(grep -oE '(run_gate|skip_gate) "gate:[0-9]+' bin/gate.sh \
         | sed -E 's/.*gate:([0-9]+)/\1/' | sort -n -u | tr '\n' ' ')"
-    expected="$(seq 1 22 | grep -Ev '^(16|20)$' | tr '\n' ' ')"
+    expected="$(seq 1 23 | grep -Ev '^(16|20)$' | tr '\n' ' ')"
     [ "$actual" = "$expected" ] || {
         echo "gate selftest failed: unexpected active gate IDs, saw: $actual" >&2
         return 1
@@ -363,6 +379,7 @@ if [ "$MODE" = "fast" ]; then
     skip_gate "gate:19 built CSS sheets" "fast mode"
     skip_gate "gate:21 PostgreSQL integration" "fast mode"
     skip_gate "gate:22 CLI and MCP contracts" "fast mode"
+    skip_gate "gate:23 offline review" "fast mode"
 elif [ "$STATIC_FAILURES" -gt 0 ]; then
     skip_gate "gate:15 coverage" "static prerequisite failed"
     skip_gate "gate:17 browser e2e" "static prerequisite failed"
@@ -370,6 +387,7 @@ elif [ "$STATIC_FAILURES" -gt 0 ]; then
     skip_gate "gate:19 built CSS sheets" "static prerequisite failed"
     skip_gate "gate:21 PostgreSQL integration" "static prerequisite failed"
     skip_gate "gate:22 CLI and MCP contracts" "static prerequisite failed"
+    skip_gate "gate:23 offline review" "static prerequisite failed"
 else
     run_gate "gate:15 coverage" coverage_gate
     run_gate "gate:17 browser e2e" browser_e2e_gate
@@ -377,6 +395,7 @@ else
     run_gate "gate:19 built CSS sheets" built_css_gate
     run_gate "gate:21 PostgreSQL integration" database_gate
     run_gate "gate:22 CLI and MCP contracts" contract_gate
+    run_gate "gate:23 offline review" offline_review_gate
 fi
 
 echo

@@ -1,6 +1,6 @@
 # ScorchKit roadmap
 
-**Local review beta · Reviewed 2026-12-17**
+**Local review beta · Reviewed 2026-12-19**
 
 **The synthetic review is complete.** The [rehearsal report](../guide/foundation-rehearsal.md)
 shows what the manager retained, what changed on retest and which inputs
@@ -8,12 +8,16 @@ were rejected. Check the [release receipt](FOUNDATION.md#6-foundation-rehearsal)
 before starting the [private PHP evidence review](#after-the-foundation).
 Product verification remains open.
 
+For the current operator workflow, [open the OMP panel](../guide/omp.md)
+and compare its [synthetic results](../guide/omp-rehearsal.md) with the
+earlier foundation rehearsal.
+
 ## Delivered
 
 The original SK series is complete through SK-057. The repository ticket
 numbers below follow a separate sequence. Tickets 036–038
 added the review ledger, managed inventory and isolated Linux client. Ticket
-040 adds [offline review of saved Daybreak findings](../guide/saved-findings.md).
+040 adds [offline review of saved findings](../guide/saved-findings.md).
 Tickets 041–047 add [offline control reviews](../guide/control-reviews.md)
 with revision-bound plans, evidence matching, signed results, separate
 reviewer notes, stop records, independent fix review and private reports.
@@ -32,6 +36,9 @@ Ticket 058 closes [both standalone comparisons](../research/standalone-decisions
 Neither program is a prerequisite or part of the release.
 Ticket 059 joins the specialist round, trusted Stop, repeated replay and
 signed repair checks in a [single scenario](../guide/foundation-rehearsal.md#repeat-the-checks).
+Ticket 062 adds [an OMP operator interface](../guide/omp.md) on Apple silicon.
+Its [restart and replay rehearsal](../guide/omp-rehearsal.md) covers synthetic
+records only. Live provider qualification and private product evidence remain open.
 See [the readiness decision](LOCAL-BETA.md) for scope and limits.
 Check the [open queue](tickets/INDEX.md) for
 current work and the [baseline history](BASELINE.md) for earlier releases.
@@ -166,14 +173,7 @@ Agent hosts own reasoning around those controls:
 - prioritization, explanation, and remediation planning;
 - interpretation that remains labeled separately from scanner evidence.
 
-Codex is the primary operator interface. A user asks the host to carry out defensive work,
-and the host calls ScorchKit and reviews the resulting evidence. The CLI is also available
-for direct operation. Claude remains an optional compatibility adapter. No vendor owns
-workflow state, target authorization, scanner evidence, or delivery truth.
-
-For optional Daybreak Blue access, check the [Codex host guide](../guide/codex-plugin.md#model-selection-and-daybreak-blue).
-ScorchKit cannot grant model access, select a substitute model or convert
-model conclusions into scanner evidence.
+The [review host](../guide/review-host.md) coordinates independent specialists and a separate closing reviewer. The CLI works offline without a model. ScorchKit retains authorization, evidence and workflow state.
 
 The core product does not implicitly select general port and network enumeration, Active Directory,
 SMB, Kerberos, password spraying, cloud-account posture, persistence, lateral movement, or
@@ -199,7 +199,7 @@ Of the 44 DAST tool adapters, 43 are bounded one-shot processes and Interactsh o
 callback session. All 21 SAST adapters are bounded one-shot processes.
 
 This census is an inventory, not the intended default product surface. SK-034 introduced an
-application-security classification and prevents non-application families from implicit Codex, CLI,
+application-security classification and prevents non-application families from implicit host, CLI,
 MCP, or profile selection while preserving an explicit compatibility catalog.
 
 Supported production hosts are Linux, macOS, and Windows. Unix process groups and Windows

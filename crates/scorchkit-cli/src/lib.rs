@@ -72,7 +72,7 @@ pub enum Commands {
         #[arg(long, requires = "expect_plan")]
         resume_session: Option<String>,
     },
-    /// Receive a project-scoped Codex stop event or print a local hook definition.
+    /// Receive a project-scoped host stop event or print a local hook definition.
     ReviewHook {
         /// Generate bindings for the current directory and executable.
         #[arg(long, conflicts_with = "project")]
@@ -81,7 +81,7 @@ pub enum Commands {
         #[arg(long, required_unless_present = "print_config")]
         project: Option<PathBuf>,
     },
-    /// Review saved Daybreak findings on stdin without contacting a target or provider.
+    /// Review saved findings on stdin without contacting a target or provider.
     ReviewFindings {
         /// Exact owner/name in the saved projection.
         #[arg(long)]

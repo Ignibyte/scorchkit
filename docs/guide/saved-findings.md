@@ -1,9 +1,9 @@
-# Review saved Daybreak findings offline
+# Review saved findings offline
 
 Use `scorchkit review-findings` to reconcile a saved assessment with review
 decisions and existing check results. Supply one JSON object on standard input.
 The command works without a plugin, model, project database or provider login.
-It prints a report and makes no changes to the source, a project or Daybreak.
+It prints a report and makes no changes to the source, a project or the provider.
 
 ## Try a complete example
 
@@ -23,7 +23,7 @@ context. The ARTEX review stays open because the evidence is external.
 
 ## Prepare a real import
 
-Use an authorized copy of saved Daybreak records. This adapter takes a
+Use an authorized copy of saved records. This adapter takes a
 minimal local projection, not an API response containing sensitive text.
 Collect all pages for a single repository and revision. In a version 2
 findings list, preserve each full provider ID including any source prefix.
@@ -35,7 +35,7 @@ Use the initial export above as the field reference. Supply these fields only.
 
 | Field | How to fill it |
 |---|---|
-| `schema`, `fixture` | Use `scorchkit.daybreak/v1` and `false` for real records. Omit the CLI fixture flag. Synthetic records require both fixture markers. |
+| `schema`, `fixture` | Use `scorchkit.saved-findings/v1` and `false` for real records. Omit the CLI fixture flag. Synthetic records require both fixture markers. |
 | `engagement_id` | Nonzero UUID identifying this local review context. It grants no permissions. |
 | `repository`, `revision` | Exact `owner/name` and 40 lowercase hex characters. Supply both again on the command line and in each item. |
 | `total`, `offset`, `next_cursor` | The full row count, zero and null after collecting the complete selection. Never discard an outstanding cursor to make an export fit. |
@@ -151,3 +151,5 @@ The command accepts at most 512 KiB and emits at most 2 MiB. A rejected
 document produces a nonzero exit and a diagnostic without echoing the input.
 A missing record or failed check belongs in the handoff. See the
 [local readiness review](../planning/LOCAL-BETA.md) for remaining limits.
+
+Historical `scorchkit.daybreak/v1` snapshots remain readable offline. Preserve their schema and original bytes for replay.

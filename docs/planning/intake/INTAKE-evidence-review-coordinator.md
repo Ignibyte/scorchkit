@@ -8,6 +8,10 @@ pipeline_spec:
 
 # Choose and close evidence reviews with deterministic rules and bounded agent sessions
 
+> This proposal predates the [OMP panel](../../guide/omp.md). The current
+> integration supports synthetic review only. Proposed features below
+> describe separate engine or host work.
+
 ## Delivery order
 
 Tickets 041–047 cover the seven offline steps below. See the
@@ -82,9 +86,9 @@ reviewed reader. Never infer tool execution from a filename or installation.
 
 ### What happens when a session stops
 
-The proposed Codex adapter treats [SubagentStop and Stop](https://developers.openai.com/codex/hooks/)
+The proposed host adapter treats [child and parent stop events](https://developers.openai.com/codex/hooks/)
 as requests to evaluate the current saved revision. Apply the same rules
-without hooks on other hosts. The host can end a conversation at any time.
+without hooks on other hosts. The [OMP rehearsal](../../guide/omp-rehearsal.md) uses its own journal. The host can end a conversation at any time.
 Only the engine can close a review. Recheck current permissions on every
 transition, including after a restart.
 

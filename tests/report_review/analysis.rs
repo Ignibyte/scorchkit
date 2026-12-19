@@ -45,6 +45,7 @@ if [ "$1" != "-p" ]; then /bin/cat > "$root/request"; fi
             ..AppConfig::default()
         };
         config.ai.binary = Some(binary.display().to_string());
+        config.ai.enabled = true;
         config.ai.provider = provider;
         config.ai.model = Some("review-v1".into());
         config.ai.max_budget_usd = Some(0.25);
@@ -97,8 +98,8 @@ fn summary() -> Value {
 }
 
 #[test]
-fn typed_review_modes_keep_the_original_report_and_use_read_only_stdin() -> TestResult {
-    let review = Review::new(AiProviderKind::Codex)?;
+fn typed_review_modes_keep_the_original_report_and_redact_requests() -> TestResult {
+    let review = Review::new(AiProviderKind::Claude)?;
     let priority = json!({
         "type":"prioritized", "prioritized_findings":[{"finding_index":0,"title":"Defaults",
             "severity":"low","exploitability":"low","business_impact_score":1.5,
@@ -126,11 +127,10 @@ fn typed_review_modes_keep_the_original_report_and_use_read_only_stdin() -> Test
         assert!(text.contains(expected), "{text}");
         assert!(text.contains("Model: review-v1"));
         let args = fs::read_to_string(review.dir.path().join("arguments"))?;
-        assert!(args.contains("--sandbox\nread-only\n"));
-        assert!(args.contains("--ignore-user-config\n"));
-        assert!(!args.contains("Check defaults"));
-        assert!(args.ends_with("--model\nreview-v1\n-\n"));
-        let request = fs::read_to_string(review.dir.path().join("request"))?;
+        assert!(args.starts_with("-p\n"));
+        assert!(args.contains("--model\nreview-v1\n"));
+        assert!(args.contains("--max-turns\n1\n"));
+        let request = args;
         assert!(request.contains(AI_CONTRACT_SCHEMA));
         assert!(request.contains("Check defaults"));
         assert!(!request.contains("fixture-private-value"));
@@ -160,7 +160,7 @@ fn alternate_host_envelope_reports_cost_and_escapes_host_control_characters() ->
 
 #[test]
 fn invalid_or_mislabelled_host_data_cannot_be_rendered_as_analysis() -> TestResult {
-    let review = Review::new(AiProviderKind::Codex)?;
+    let review = Review::new(AiProviderKind::Claude)?;
     let valid = json!({"schema":AI_CONTRACT_SCHEMA});
     for (body, diagnostic) in [
         ("malformed".to_string(), "did not contain a JSON object"),
@@ -187,7 +187,7 @@ fn invalid_or_mislabelled_host_data_cannot_be_rendered_as_analysis() -> TestResu
 
 #[test]
 fn disabled_empty_and_unauthorized_reviews_never_launch_the_host() -> TestResult {
-    let mut review = Review::new(AiProviderKind::Codex)?;
+    let mut review = Review::new(AiProviderKind::Claude)?;
     review.config.ai.enabled = false;
     assert!(review.run("summary", "", true)?.contains("disabled"));
     review.config.ai.enabled = true;

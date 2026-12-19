@@ -4,6 +4,13 @@ ScorchKit runs DAST, SAST, infrastructure, and cloud checks behind an explicit e
 Start with a system you own or have written permission to test. A project entry, prompt, or agent
 approval does not authorize a scan.
 
+## Start with a synthetic review
+
+On Apple silicon, [install the OMP extension](omp.md) to try the panel
+without a model account or a target. Use `/scorch doctor` in OMP to check
+the installed release. The [standalone CLI example](../../README.md#try-a-review)
+works without OMP. See [why we changed hosts](../../README.md#why-we-use-omp).
+
 ## Install
 
 The supported production hosts are Linux, macOS, and Windows. Install the current stable Rust
@@ -192,28 +199,14 @@ requested family is authorized independently before its context is constructed.
 
 ## Optional AI analysis
 
-AI output is a labeled analysis layer. It does not modify scanner evidence or grant effects. Codex is
-the default adapter:
+AI output is a labeled analysis layer. It does not modify scanner evidence or grant effects. Built-in inference is disabled by default. The [OMP panel](omp.md) manages its synthetic sessions independently. To enable the optional CLI adapter explicitly, use
 
 ```toml
 [ai]
 enabled = true
-provider = "codex"
-# binary = "codex"
-# model = "your-approved-model"
+provider = "claude"
 auto_analyze = false
 ```
-
-```bash
-scorchkit run https://owned.example --profile quick --analyze
-scorchkit run https://owned.example --profile quick --plan
-scorchkit analyze reports/scan.json --focus prioritize
-```
-
-The Codex adapter uses non-interactive execution, no approval prompts, a read-only sandbox, an
-ephemeral session, and prompt input over stdin. `provider = "claude"` selects the compatibility
-adapter. If the configured provider is disabled or unavailable, deterministic scanning and reports
-continue without AI output.
 
 Exact provider-neutral model roles use a separate inert default:
 

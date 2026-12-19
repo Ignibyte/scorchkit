@@ -56,7 +56,7 @@ evidence and commands out of the document.
 
 Input is limited to 512 KiB. Output is limited to 2 MiB. Invalid input
 returns a nonzero exit with no partial report. See the
-[saved findings guide](saved-findings.md) for the separate Daybreak
+[saved findings guide](saved-findings.md) for the separate saved
 projection and case history format.
 
 ## Interpret input matches
@@ -184,7 +184,7 @@ if one author is a model. The commentary has no vote in a control decision.
 ## Record a session ending
 
 Without a notice the report always shows `session.state` as unfinished.
-The host supplies a stop record. The optional [Codex adapter](#connect-codex-stop-events)
+The host supplies a stop record. The optional [host adapter](#connect-host-stop-events)
 can capture it across processes. For manual replay keep both the source
 document and returned report privately.
 
@@ -381,7 +381,7 @@ records once. There is no automatic retry, model call or tool dispatch.
    applicable, declared controls can be satisfied. Source availability,
    provider coverage and counts are separate observations.
 
-## Connect Codex stop events
+## Connect host stop events
 
 On Unix, start from a trusted project root. Run a trusted ScorchKit binary
 from a stable absolute path. Inspect its generated configuration first.
@@ -390,11 +390,7 @@ from a stable absolute path. Inspect its generated configuration first.
 scorchkit review-hook --print-config
 ```
 
-Add the generated definitions once to the project's `.codex/hooks.json`.
-Preserve other hooks. The command embeds the binary and root paths. Use
-[Codex hook review](https://developers.openai.com/codex/hooks/#review-and-trust-hooks)
-to review and trust those definitions in the host. Regenerate them when
-moving the executable or root. Leave global configuration unchanged.
+Use these definitions only with a compatible, trusted callback adapter. Verify the executable and root paths. Otherwise retain the explicit terminal notice for replay. Set `SESSION_ID` to the current host session UUID.
 
 Within the host session, use the same plan and input for registration
 and replay. For a signed review also supply the same issuer key both times.
@@ -402,10 +398,10 @@ The example uses a saved real review in a private location.
 
 ```sh
 scorchkit review-controls --expect-plan "$PLAN_ID" \
-  --arm-session "$CODEX_THREAD_ID" < "$INPUT"
+  --arm-session "$SESSION_ID" < "$INPUT"
 # After the host turn ends, replay the identical document.
 scorchkit review-controls --expect-plan "$PLAN_ID" \
-  --resume-session "$CODEX_THREAD_ID" < "$INPUT"
+  --resume-session "$SESSION_ID" < "$INPUT"
 ```
 
 - The session UUID pins one snapshot to the next terminal callback. A
@@ -426,11 +422,10 @@ scorchkit review-controls --expect-plan "$PLAN_ID" \
   stop records with session flags. To disable callbacks remove only these
   three definitions and reopen the host.
 
-## Reconcile Daybreak history
+## Reconcile review history
 
-Use the [read-only host workflow](../../.agents/skills/scorchkit-daybreak-review/SKILL.md)
-for a requested project. The host retrieves results through the signed-in
-Daybreak connector. The review engine reads only the saved projection.
+Use the [read-only host workflow](../../.agents/skills/scorchkit-saved-review/SKILL.md)
+for a requested project. Use previously saved records. The review engine reads only the saved projection.
 
 Add optional `remediation.collection` alongside `review` and `decisions`.
 This is a minimal example of the structure for empty pages. Replace all

@@ -1,4 +1,4 @@
-//! One explicitly armed Codex session maps to one immutable evidence revision.
+//! One explicitly armed host session maps to one immutable evidence revision.
 mod store;
 use crate::controls::{
     session::{Notice, Reason},

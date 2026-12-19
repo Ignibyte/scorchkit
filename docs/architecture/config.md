@@ -289,11 +289,13 @@ authorized redirects.
 
 ## AI
 
+Built-in inference is off by default. This example opts in.
+
 ```toml
 [ai]
 enabled = true
-provider = "codex"
-# binary = "codex"
+provider = "claude"
+# binary = "claude"
 # model = "your-approved-model"
 auto_analyze = false
 ```

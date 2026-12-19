@@ -10,8 +10,7 @@ operations named in older workflows. A plan can record intent, requirements
 and gaps. Only the engine can authorize effects. Neither a profile nor a
 recorded `ready` state guarantees that an operation is available today.
 
-The [Codex host](../guide/codex-plugin.md) owns model selection and any
-Daybreak Blue access. Host interpretation stays separate from scanner evidence.
+The [review host](../guide/review-host.md) owns model selection. Host interpretation stays separate from scanner evidence.
 
 ## Application context
 
@@ -51,10 +50,10 @@ host semantic review, but clearly mark the deterministic root scan as broad. A d
 runs automatically after a mutation. It is an explicit operator-selected workflow and still cannot
 add credential, exploit, external-tool, filesystem, or runtime permission.
 
-The Codex coordinator maps commit and pull-request semantic steps to
-`$codex-security:security-diff-scan`, release repository review to
-`$codex-security:security-scan` when selected, and deep repository review to
-`$codex-security:deep-security-scan`. Those outputs remain labeled host analysis. Other hosts can
+The host coordinator maps commit and pull-request semantic steps to
+`change review`, release repository review to
+`repository review` when selected, and deep repository review to
+`deep review`. Those outputs remain labeled host analysis. Other hosts can
 substitute an equivalent semantic-review capability without changing the plan schema or ScorchKit.
 
 ## Step model
@@ -78,7 +77,7 @@ operation leaves a gap in coverage.
 An optional `FocusedVerificationSelection` from attack-path correlation is identity-validated and
 preserved as the preferred verification scope. The workflow creates only exact selector steps that
 the current public tool contract can enforce. Unsupported rule, template, request, persona, or test
-selectors remain typed gaps. The Codex skill must report those gaps and stop; it must not replace
+selectors remain typed gaps. The host skill must report those gaps and stop; it must not replace
 them with a module-wide, profile-wide, repository-wide, or mutation-wide scan.
 
 A broader fallback is a new explicit profile selection. It cannot be inferred from the fact that a

@@ -1,7 +1,7 @@
 # MCP server
 
 ScorchKit exposes its security engine through local stdio MCP by default and an optional
-authenticated Streamable HTTP host. Codex is the preferred client, but both transports use standard
+authenticated Streamable HTTP host. Both transports use standard
 MCP types and have no vendor-specific authorization path.
 
 Catalog queries and saved-run reviews work without a database. Project and finding records use the configured PostgreSQL database.
@@ -69,7 +69,7 @@ Every successfully routed tool call returns `structuredContent` using
   "principal": {
     "kind": "local_process",
     "subject": "local-mcp-process",
-    "clientAttribution": {"name": "codex", "version": "...", "trusted": false}
+    "clientAttribution": {"name": "review-host", "version": "...", "trusted": false}
   },
   "outcome": "success",
   "result": []

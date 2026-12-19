@@ -1,8 +1,8 @@
 # Agent integration
 
-ScorchKit treats an agent as a reasoning host around a deterministic security engine. Codex is the
-preferred host, but the MCP protocol, manifest, engagement policy, evidence, and repository workflow
-are vendor-neutral.
+[OMP](../guide/omp.md) is the interactive host for the synthetic panel. The [host decision](host-readiness.md#omp-for-synthetic-rounds) describes how the controller isolates each session and replays the result.
+
+ScorchKit treats an agent as a reasoning host around a deterministic security engine. The protocol, evidence and repository workflow are vendor-neutral.
 
 ## Boundary
 
@@ -40,14 +40,12 @@ src/agent/
 
 ## Manifest
 
-`generate_manifest(&AgentConfig)` returns JSON for an MCP-capable host. It names Codex as preferred,
-declares stdio MCP startup, embeds the host-neutral prompt, and states that
+`generate_manifest(&AgentConfig)` returns JSON for an MCP-capable host. It declares stdio MCP startup, embeds the host-neutral prompt, and states that
 `engine_engagement_policy` is the authorization source.
 
 ```json
 {
   "host": {
-    "preferred": "codex",
     "interface": "mcp",
     "vendor_lock_in": false
   },
@@ -99,9 +97,9 @@ host binds principals to engagements. Both publish the [same catalog](mcp.md#too
 The two-operation managed inventory session has its own stdio boundary.
 Specialist rounds use the offline control reader and host-managed sessions.
 
-## Codex plugin
+## Host package
 
-`plugins/scorchkit` is the preferred host package. Its standard plugin manifest points to the local
+`plugins/scorchkit` is a host package. Its ScorchKit manifest points to the local
 stdio MCP server and bundles a coordinator and five phase-specific skills for preparation, planning, execution,
 reporting, and remediation verification. Check the published catalog before using the packaged workflows.
 Some instructions still reference retired planning and launch operations.
@@ -117,10 +115,10 @@ envelope. The server retains the legacy text payload for older hosts. Every tool
 read/local-state/external-effect class and complete conservative annotations. Local process
 principal data and self-asserted client attribution are returned for traceability but never grant
 authorization. The remote transport uses the authenticated principal binding.
-See [the Codex plugin guide](../guide/codex-plugin.md) for the operator-facing workflow.
+See [the host package guide](../guide/review-host.md) for the operator-facing workflow.
 
 ## Development host
 
-Codex discovers `.agents/skills/scorchkit-pipeline/SKILL.md` for repository changes. That skill is a
+A host can load `.agents/skills/scorchkit-pipeline/SKILL.md` for repository changes. That skill is a
 thin adapter to `bin/pipeline.sh`; it does not own phase state. Claude and other agents follow
 `AGENTS.md`, `CONSTITUTION.md`, `SECURITY.md`, and the same scripts.

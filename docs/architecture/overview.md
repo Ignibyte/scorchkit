@@ -1,14 +1,16 @@
 # Architecture overview
 
+The [OMP integration](host-readiness.md#omp-for-synthetic-rounds) connects the interactive synthetic panel to the offline Rust reader. It needs no MCP server or live model.
+
 ScorchKit is an agent-neutral security execution engine. It owns authorization, effects, scanner
-execution, evidence, and reports. Codex is the preferred reasoning host, but CLI, MCP, library, CI,
+execution, evidence, and reports. CLI, MCP, library, CI,
 and other agent hosts use the same engine contracts.
 
 ## System boundary
 
 ```mermaid
 flowchart TB
-    H["Codex, other agents, humans, and CI"] --> S["CLI, local MCP, or Rust facade"]
+    H["Agents, humans, and CI"] --> S["CLI, local MCP, or Rust facade"]
     S --> E["Policy-gated Engine"]
     E --> C["DAST, SAST, infrastructure, and cloud contexts"]
     C --> O["Family orchestrators"]
@@ -69,7 +71,7 @@ See [SECURITY.md](../../SECURITY.md), [engine.md](engine.md), and [config.md](co
 | CLI | Human and CI operation | Reads an engagement from config and uses the facade |
 | MCP | Local agent operation over stdio | Uses the same facade, project, and schedule checks |
 | Rust facade | Embedded operation | `Engine::for_engagement` or a config containing an engagement |
-| AI adapters | Optional planning and analysis | Codex by default; output remains labeled analysis |
+| AI adapters | Optional planning and analysis | Disabled by default; output remains labeled analysis |
 
 MCP remains local stdio only. PostgreSQL-backed job hosts support durable webhook delivery through
 an independently authorized, redacted, bounded queue; remote MCP transport remains unsupported.
@@ -146,7 +148,7 @@ ticket -> plan -> design -> implement -> inspect -> validate -> complete -> deli
 ```
 
 `CONSTITUTION.md` defines the contract, `bin/pipeline.sh` owns state transitions, `bin/gate.sh` owns
-the delivery verdict, and the Git hook checks a receipt bound to the exact worktree. Codex discovers
+the delivery verdict, and the Git hook checks a receipt bound to the exact worktree. A host can load
 the repository skill under `.agents/skills`; other hosts call the same scripts and edit the same
 ticket/spec/notes/AAR files.
 

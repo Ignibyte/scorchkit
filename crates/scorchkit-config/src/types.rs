@@ -530,9 +530,9 @@ impl ToolsConfig {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AiProviderKind {
-    /// `OpenAI` Codex CLI, run non-interactively in its read-only sandbox.
+    /// Host-managed review without a built-in inference process.
     #[default]
-    Codex,
+    Disabled,
     /// Compatibility adapter for the Claude CLI.
     Claude,
 }
@@ -542,14 +542,14 @@ impl AiProviderKind {
     #[must_use]
     pub const fn default_binary(self) -> &'static str {
         match self {
-            Self::Codex => "codex",
+            Self::Disabled => "",
             Self::Claude => "claude",
         }
     }
 }
 
 /// AI analysis configuration.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct AiConfig {
     pub enabled: bool,
     pub provider: AiProviderKind,
@@ -560,19 +560,6 @@ pub struct AiConfig {
     /// Optional Claude CLI cost ceiling. Ignored by other adapters.
     pub max_budget_usd: Option<f64>,
     pub auto_analyze: bool,
-}
-
-impl Default for AiConfig {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            provider: AiProviderKind::Codex,
-            binary: None,
-            model: None,
-            max_budget_usd: None,
-            auto_analyze: false,
-        }
-    }
 }
 
 impl AiConfig {
@@ -588,11 +575,11 @@ impl<'de> Deserialize<'de> for AiConfig {
     where
         D: serde::Deserializer<'de>,
     {
-        #[derive(Deserialize)]
+        #[derive(Default, Deserialize)]
         #[serde(default)]
         struct WireConfig {
             enabled: bool,
-            provider: Option<AiProviderKind>,
+            provider: Option<String>,
             binary: Option<String>,
             model: Option<String>,
             max_budget_usd: Option<f64>,
@@ -600,29 +587,29 @@ impl<'de> Deserialize<'de> for AiConfig {
             claude_binary: Option<String>,
         }
 
-        impl Default for WireConfig {
-            fn default() -> Self {
-                let defaults = AiConfig::default();
-                Self {
-                    enabled: defaults.enabled,
-                    provider: None,
-                    binary: defaults.binary,
-                    model: defaults.model,
-                    max_budget_usd: defaults.max_budget_usd,
-                    auto_analyze: defaults.auto_analyze,
-                    claude_binary: None,
-                }
+        let wire = WireConfig::deserialize(deserializer)?;
+        let migration = "Retired or ambiguous AI configuration. Remove [ai] for host-managed review or explicitly set provider = \"claude\" and enabled = true with a compatible binary.";
+        for binary in wire.binary.iter().chain(&wire.claude_binary) {
+            let name =
+                binary.trim().rsplit(['/', '\\']).next().unwrap_or_default().to_ascii_lowercase();
+            if matches!(name.as_str(), "codex" | "codex.exe" | "codex.cmd" | "codex.ps1") {
+                return Err(serde::de::Error::custom(migration));
             }
         }
-
-        let wire = WireConfig::deserialize(deserializer)?;
-        let legacy_claude = wire.claude_binary.is_some();
-        let provider = wire.provider.unwrap_or(if legacy_claude {
-            AiProviderKind::Claude
-        } else {
-            AiProviderKind::Codex
-        });
-
+        let provider = match wire.provider.as_deref() {
+            Some("claude") => AiProviderKind::Claude,
+            None if wire.claude_binary.is_some() => AiProviderKind::Claude,
+            None | Some("disabled")
+                if !wire.enabled
+                    && !wire.auto_analyze
+                    && wire.binary.is_none()
+                    && wire.claude_binary.is_none()
+                    && wire.model.is_none() =>
+            {
+                AiProviderKind::Disabled
+            }
+            _ => return Err(serde::de::Error::custom(migration)),
+        };
         Ok(Self {
             enabled: wire.enabled,
             provider,

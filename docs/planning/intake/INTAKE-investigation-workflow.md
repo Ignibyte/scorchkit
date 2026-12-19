@@ -8,6 +8,10 @@ pipeline_spec:
 
 # Enforce the investigation review process and publish its local record
 
+> This proposal predates the [OMP panel](../../guide/omp.md). The current
+> integration supports synthetic review only. Proposed features below
+> describe separate engine or host work.
+
 ## What a person should be able to see
 
 Open an investigation on the machine running ScorchKit. Follow what the agent was asked,
@@ -54,7 +58,7 @@ original authority stay attached to the SAST run.
 
 ## Proposed review process
 
-Codex or Daybreak drives the session. ScorchKit stores the current state and validates each
+A review host drives the session. ScorchKit stores the current state and validates each
 requested transition against the last committed revision. The first workflow covers defensive
 source review and interpretation of recorded results. A human can watch or return later.
 Human approval is only required where the engagement already requires it.

@@ -8,6 +8,10 @@ pipeline_spec:
 
 # Coordinate saved reviews, capture host stops and reconcile Daybreak history
 
+> This proposal predates the [OMP panel](../../guide/omp.md). The current
+> integration supports synthetic review only. Proposed features below
+> describe separate engine or host work.
+
 ## Problem or opportunity
 
 A saved control report still needs a reproducible next decision, a trusted host callback and a clear distinction between missing scan history and empty findings.
@@ -29,5 +33,5 @@ Coordinate a bounded defensive review of saved evidence, record opt-in host stop
 
 ## Scope notes
 
-- In scope are the review engine, project-local Codex integration, read-only provider handoff, integration checks and private evidence review.
+- In scope are the review engine, project-local host integration, read-only provider handoff, integration checks and private evidence review.
 - Exclude scanner execution, agent dispatch, automatic continuation, global configuration changes, provider writes, source modifications in Lotline and publishing.

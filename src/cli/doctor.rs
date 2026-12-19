@@ -490,14 +490,6 @@ fn tool_specs() -> Vec<ToolSpec> {
             remediation: "Install: see https://docs.metasploit.com/docs/using-metasploit/getting-started/nightly-installers.html",
         },
         ToolSpec {
-            binary: "codex",
-            name: "Codex CLI",
-            category: "AI Analysis (preferred)",
-            version_flag: Some("--version"),
-            min_version: None,
-            remediation: "Install: npm install -g @openai/codex",
-        },
-        ToolSpec {
             binary: "claude",
             name: "Claude CLI",
             category: "AI Analysis (compatibility)",

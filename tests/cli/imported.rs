@@ -282,3 +282,30 @@ fn two_saved_cases_can_share_one_observation_without_supplying_proof() -> TestRe
     assert!(refuse(&input)?.contains("incomplete export"));
     Ok(())
 }
+
+#[test]
+fn saved_findings_preserve_historical_origin_and_separate_new_pins() -> TestResult {
+    let mut input: Value = serde_json::from_str(SAMPLE)?;
+    let legacy = load(&input)?;
+    assert_eq!(legacy["scope"]["origin"], "daybreak");
+    input["schema"] = json!("scorchkit.saved-findings/v1");
+    let current = load(&input)?;
+    assert_eq!(current["scope"]["origin"], "saved");
+    assert_ne!(current["head"], legacy["head"]);
+    let summary = |report: &Value| -> TestResult<Value> {
+        let mut totals = report["reconciliation"].clone();
+        let cases = totals["by_case"].as_object().ok_or("case counts")?;
+        assert_eq!(cases.len(), 2);
+        for counts in cases.values() {
+            assert_eq!(counts, &json!({"expected":1,"received":0,"accepted":0}));
+        }
+        totals["by_case"] = json!(cases.len());
+        Ok(totals)
+    };
+    assert_ne!(current["reconciliation"]["by_case"], legacy["reconciliation"]["by_case"]);
+    assert_eq!(summary(&current)?, summary(&legacy)?);
+    assert_eq!(load(&input)?, current);
+    input["schema"] = json!("scorchkit.saved-findings/v2");
+    assert!(refuse(&input)?.contains("invalid schema"));
+    Ok(())
+}
