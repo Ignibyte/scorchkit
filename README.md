@@ -7,7 +7,7 @@ back to the exact revision and see what still needs proof.
 
 **[Try a review](#try-a-review)** · [Meet the agents](#review-agents) ·
 [Follow a round](#how-a-review-works) · [Build the CLI](#install) ·
-[Defensive test plan](docs/guide/defensive-review.md) · [Roadmap](docs/planning/ROADMAP.md) · [Read-only tmux view](docs/guide/tmux-status.md)
+[Defensive test plan](docs/guide/defensive-review.md) · [Roadmap](docs/planning/ROADMAP.md) · [Read-only tmux view](docs/guide/tmux-status.md) · [Observed answers](docs/guide/reader-comparison.md)
 
 [Open a review in OMP](docs/guide/omp.md) on Apple silicon, or
 [try the CLI](#try-a-review) on any supported platform. OMP is the
@@ -86,18 +86,24 @@ For a saved review, [check the product and revision](docs/guide/private-baseline
 before interpreting the counts. An empty export can leave
 [all four controls unanswered](docs/guide/private-baseline.md#when-the-saved-review-is-empty).
 
-### View a review in tmux
+### Compare two readings in tmux
 
 [Preview a saved summary](docs/guide/review-status.md), then
 [open Manager and Reader in tmux](docs/guide/tmux-status.md). Both windows
 show the same approved facts. Detaching clears them. Confirm permission
 again to see the same review. The viewer works with both models offline.
 
-The [roadmap](docs/planning/ROADMAP.md#proposed-defensive-review-in-tmux)
-assigns the conversation to **DeepSeek in OMP** and an optional second
-reading to a separate Codex session with Daybreak enabled. The operator
-controls sharing. The [acceptance plan](docs/planning/REVIEW-ACCEPTANCE.md)
-distinguishes a live reading from the OMP panel's simulated replies.
+For conversation, use **DeepSeek in OMP**. The operator can request a
+second reading of the same approved summary in a separate Codex session
+with Daybreak Blue enabled. The tmux windows display the results. They
+do not connect the clients or send them commands.
+
+On two fictional examples, both clients agreed with ScorchKit about
+the open case count, verified controls and lack of release approval.
+[Replay the four observed answers](docs/guide/reader-comparison.md#replay-without-contacting-a-model)
+without another model request. The [13 acceptance cases](docs/planning/REVIEW-ACCEPTANCE.md#acceptance-cases)
+also cover disagreement, denial, withdrawal and recovery. The separate
+[PHP product review](docs/planning/ROADMAP.md#after-the-foundation) remains open.
 
 ## Review agents
 

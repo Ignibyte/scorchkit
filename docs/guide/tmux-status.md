@@ -72,7 +72,7 @@ outer terminal's scrollback and any recordings under your control.
 | The latest snapshot has changed | Close this viewer. Preview the original record with the new trusted `--current` reference and repeat that option when approving. Expect `historical`. Approve the new record separately. |
 | Permission has changed | Detach immediately and press Enter. Withhold both current and historical copies. An approved digest cannot check current consent. |
 | A reader is unavailable | Keep its last observation on the original snapshot. A missing reply stays absent. Do not infer a reply from the window. |
-| A window was removed | The viewer reports it as unavailable on its next check at detach or reattachment. Reconfirm only if the surviving view still has permission. A missing last window ends the session. |
+| A window was removed | The viewer reports it as unavailable on its next check at detach or reattachment. The surviving footer identifies the lost window and marks previous readings as historical. Reconfirm only if the surviving view still has permission. A missing last window ends the session. |
 | The display is too small | Enlarge the foreground terminal to the reported size and reopen after checking permission. |
 | tmux is unavailable | Use the [offline CLI](review-status.md). Review the original material privately with `review-controls`. |
 
@@ -88,7 +88,9 @@ With a local CLI build and the same shell variables, run the public
 rehearsal. It uses three kinds of source, two real read-only client
 attachments per view and disposable private sockets. It also checks
 missing windows, a policy denial, disagreement, usage, withdrawal,
-interruption and replay after display failure.
+interruption and replay after display failure. The same program also
+replays the [four recorded observations](reader-comparison.md) on the
+tested version and compares the complete original control reports.
 
 ```sh
 python3 -I integrations/status/test.py "$SK"

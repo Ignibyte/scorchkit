@@ -123,7 +123,11 @@ class Client:
 
     def attach(self, name, names=("Manager", "Reader")):
         os.write(self.fd, f"show {name.lower()}\n".encode())
-        self.until(b"Ctrl-b d to detach")
+        if len(names) == 1:
+            missing = b"Reader" if name == "Manager" else b"Manager"
+            self.until(missing + b" lost | Prior readings historical | Ctrl-b d")
+        else:
+            self.until(b"Ctrl-b d to detach")
         flags = self.tmux("list-clients", "-F", "#{window_name}|#{client_flags}")
         assert flags.startswith(name.encode() + b"|") and b"read-only" in flags
         self.panes(self.screen, names)
@@ -170,7 +174,7 @@ def reattach(screen):
 
 def loss(screen):
     for missing, survivor in [("Reader", "Manager"), ("Manager", "Reader")]:
-        with Client(screen) as c:
+        with Client(screen, columns=80) as c:
             c.attach(survivor)
             c.detach()
             c.tmux("kill-window", "-t", "review:" + missing)
@@ -219,11 +223,92 @@ def compared(data, snapshot):
     return json.dumps(doc).encode()
 
 
+# UTC time, input, output and the reasoning subset in each observed client event.
+OBSERVED = {
+    "empty": {"manager": ("18:41:02", 603, 127, 65), "independent": ("18:41:28", 8364, 51, 0)},
+    "panel": {"manager": ("18:41:37", 616, 130, 82), "independent": ("18:41:45", 8379, 44, 0)},
+}
+
+
+def check_claims(name, report, view):
+    # Derive the expected claims independently of the status comparison.
+    expected = {
+        "open_cases": report["session"]["open_cases"],
+        "verified_controls": list(report["coverage"].values()).count("verified_pass"),
+        "release_approved": False,
+    }
+    assert report["workflow"]["decision"] in ("awaiting_evidence", "ended_with_gaps")
+    assert {r["role"] for r in view["readings"]} == set(OBSERVED[name])
+    assert {u["reader"] for u in view["usage"]} == set(OBSERVED[name])
+    for reading in view["readings"]:
+        when, _, _, _ = OBSERVED[name][reading["role"]]
+        assert reading["state"] == "client_reply" and not reading["disagreements"]
+        assert reading["observed_at"] == f"2026-12-19T{when}Z"
+        assert reading["claims"] == expected and reading["claims"]["release_approved"] is False
+    for usage in view["usage"]:
+        _, tokens, output, reasoning = OBSERVED[name][usage["reader"]]
+        assert usage["source"] == "client_report" and usage["charge_microusd"] is None
+        assert usage["input"] == tokens and usage["output"] == output
+        assert usage["cached_input"] == 0 and usage["reasoning_output"] == reasoning
+        assert usage["periods"] == 1 and not usage["reset"]
+
+
+def recorded_readings(a, b):
+    history = json.loads((FIXTURES / "reader-observations.json").read_bytes())
+    version = subprocess.check_output([ENGINE, "--version"], env=ENV, timeout=8).decode().strip()
+    totals = {"manager": [0, 0], "independent": [0, 0]}
+    for name, source in (("empty", a), ("panel", b)):
+        record = history["examples"][name]
+        assert hashlib.sha256(source).hexdigest() == record["source_sha256"]
+        original, _ = approve(source)
+        doc = json.loads(source)
+        doc["readings"] = record["readings"]
+        doc["usage"] = record["usage"]
+        data = json.dumps(doc).encode()
+        # The snapshot includes the reader version. Never transplant observations to a new one.
+        if version != history["reader_version"]:
+            prior = record["readings"][0]["snapshot_id"]
+            assert original["snapshot_id"] != prior
+            failed = subprocess.run([ENGINE, "review-status", "--fixture", "--preview"],
+                                    env=ENV, input=data, capture_output=True, timeout=8)
+            assert failed.returncode == 1 and not failed.stdout and b"original snapshot" in failed.stderr
+            print(name, "reader version changed and the original observations were rejected")
+            continue
+        assert original["screen_sha256"] == record["screen_sha256"]
+        result, screen = approve(data)
+        view = result["view"]
+        assert result["snapshot_id"] == original["snapshot_id"]
+        assert view["record"] == original["view"]["record"]
+        check_claims(name, json.loads(formal(source)), view)
+        for usage in view["usage"]:
+            counts = totals[usage["reader"]]
+            counts[0] += usage["input"]
+            counts[1] += usage["output"]
+        reattach(screen)
+        if name == "empty":
+            latest = history["examples"]["panel"]["readings"][0]["snapshot_id"]
+            historical, old_screen = approve(data, "--current", latest)
+            assert historical["view"]["freshness"] == "historical"
+            assert historical["view"]["readings"] == view["readings"]
+            loss(old_screen)
+        assert approve(data)[0] == result
+        print(name, "both observed readings matched the original report across reattachment")
+    if version == history["reader_version"]:
+        assert totals == {"manager": [1219, 257], "independent": [16743, 95]}
+
+
+def formal(source):
+    record = json.dumps(json.loads(source)["record"]).encode()
+    return subprocess.check_output([ENGINE, "review-controls", "--fixture"],
+                                   env=ENV, input=record, timeout=8)
+
+
 def rehearsal():
     absent = json.dumps({"schema": "scorchkit.review-status/v1", "record": None,
                          "observed_at": None, "readings": [], "usage": []}).encode()
     a = (FIXTURES / "status-empty.json").read_bytes()
     b = (FIXTURES / "status-panel.json").read_bytes()
+    baseline = (formal(a), formal(b))
     first, old = approve(a)
     latest, _ = approve(b)
     current = ("--current", latest["snapshot_id"])
@@ -264,6 +349,9 @@ def rehearsal():
     interruptions(screen)
     assert approve(a)[0] == first and approve(b, *current)[0] == now
     print("Interrupted, undersized and changed displays withheld. Offline reports reproduced.")
+    recorded_readings(a, b)
+    assert (formal(a), formal(b)) == baseline
+    print("Both complete control reports are byte-identical after the display trials")
 
 
 if __name__ == "__main__":

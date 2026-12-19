@@ -8,10 +8,19 @@ separate closing review on the bundled synthetic records. Rust determines the
 formal outcome. The panel simulates reviewer replies locally. It never
 contacts a live model or runs a target check.
 
-The [planned tmux workflow](../planning/ROADMAP.md#proposed-defensive-review-in-tmux)
-would use DeepSeek as the conversational manager. The
-[example views](../planning/REVIEW-ACCEPTANCE.md#what-the-operator-should-see)
-show why a completed conversation can still leave cases open.
+## Conversation and the offline panel
+
+For a conversation about a saved record, the operator can use DeepSeek
+in a separate OMP chat. In the [two-reader comparison](reader-comparison.md)
+the operator provided one approved fictional summary to each client.
+Codex provided an independent reading with Daybreak Blue requested.
+The [tmux windows](tmux-status.md) reproduced the saved answers offline.
+Neither chat was started by the panel.
+
+For the repeatable **local rehearsal** below, use the installed extension
+and its `/scorch` commands. It handles ordinary questions locally by
+showing help. Four simulated specialist opinions and a closing reply
+still leave both cases open in the [example](../planning/REVIEW-ACCEPTANCE.md#what-the-operator-should-see).
 
 ## Install in a private directory
 

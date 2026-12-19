@@ -7,10 +7,10 @@ with Rust, Cargo and `just`. Cargo may download missing dependencies.
 The review uses saved files and disposable directories. No model, target,
 account, database or installed callback is needed for this check.
 
-For the proposed two-window workflow, see the
-[tmux acceptance plan](../planning/REVIEW-ACCEPTANCE.md). It describes
-what the operator should see when a record is absent, empty or has open
-cases. The local checks below cover individual components.
+The [acceptance record](../planning/REVIEW-ACCEPTANCE.md#acceptance-cases)
+maps the expected results to 13 observed scenarios. Begin with the CLI
+checks below. On Apple silicon, continue through the real terminal
+attachments to verify the two-window workflow.
 
 ## Run the local checks
 
@@ -20,9 +20,12 @@ just review-check
 
 This recipe selects the CLI integration tests for controls, saved findings
 and host readiness. The [delivery gate](../../CONSTITUTION.md) also runs
-these tests. Check for all three scenarios in the output. An empty
+these tests. Check for these scenarios in the output. An empty
 selection is inconclusive.
 
+- `missing_empty_and_open_are_three_different_records`
+- `late_readings_stay_on_their_own_version`
+- `hidden_evidence_change_requires_a_new_sharing_decision`
 - `empty_saved_review_keeps_every_control_open_after_stop`
 - `denied_review_survives_child_and_terminal_callbacks`
 - `foundation_rehearsal_keeps_the_stopped_review_separate_from_later_retests`
@@ -75,6 +78,29 @@ reading of these two synthetic examples and the independent replay checks.
   Live account access, approval to share data and the origin of real records
   each require separate confirmation. If access is unavailable, record the
   gap. Never translate a denial into a request to another tool or provider.
+
+## Run the combined offline rehearsal
+
+Use a trusted tmux build on Apple silicon, Python 3.9 or newer and the
+same checkout. No new comparison request is needed.
+
+```sh
+cargo build --locked --all-features --bin scorchkit
+SK="${CARGO_TARGET_DIR:-target}/debug/scorchkit"
+python3 -I integrations/status/test.py "$SK"
+```
+
+On the tested version both recorded examples must match after
+reattachment. Expect unchanged control reports at the end. The
+[viewer guide](tmux-status.md) gives manual steps and a withdrawal
+check. The [comparison guide](reader-comparison.md) explains how the
+live text answers were collected separately from offline replay. A new
+reader version must reject the original observations as current claims.
+
+The local delivery sequence also includes the installed OMP rehearsal,
+PostgreSQL and browser checks. Use the repository's
+[quality system](../planning/ROADMAP.md#quality-system) to validate the
+exact implementation before delivery.
 
 ## Record the result
 

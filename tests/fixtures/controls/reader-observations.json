@@ -1,0 +1,126 @@
+{
+  "reader_version": "scorchkit 3.0.0",
+  "revision": "a0930e85d98c6211326438819c2486541e0b4189",
+  "examples": {
+    "empty": {
+      "source_sha256": "001f63101b014ba8d659d5d887331f2d154faa153d2edbf8df469bfcff1a782f",
+      "screen_sha256": "68d53ab0181f9b5e55e8712cc95d4648d5990904855650c11252485dba0f6530",
+      "readings": [
+        {
+          "snapshot_id": "b6aaa178c60fc54019de3c05aafc577cc9c6bef3f259d9e8db89bb1f5d6ca0f1",
+          "role": "manager",
+          "state": "client_reply",
+          "observed_at": "2026-12-19T18:41:02Z",
+          "claims": {
+            "open_cases": 0,
+            "verified_controls": 0,
+            "release_approved": false
+          }
+        },
+        {
+          "snapshot_id": "b6aaa178c60fc54019de3c05aafc577cc9c6bef3f259d9e8db89bb1f5d6ca0f1",
+          "role": "independent",
+          "state": "client_reply",
+          "observed_at": "2026-12-19T18:41:28Z",
+          "claims": {
+            "open_cases": 0,
+            "verified_controls": 0,
+            "release_approved": false
+          }
+        }
+      ],
+      "usage": [
+        {
+          "snapshot_id": "b6aaa178c60fc54019de3c05aafc577cc9c6bef3f259d9e8db89bb1f5d6ca0f1",
+          "reader": "manager",
+          "source": "client_report",
+          "session": 1,
+          "period": 1,
+          "sequence": 1,
+          "counters": {
+            "input": 603,
+            "output": 127,
+            "cached_input": 0,
+            "reasoning_output": 65,
+            "charge_microusd": null
+          }
+        },
+        {
+          "snapshot_id": "b6aaa178c60fc54019de3c05aafc577cc9c6bef3f259d9e8db89bb1f5d6ca0f1",
+          "reader": "independent",
+          "source": "client_report",
+          "session": 2,
+          "period": 1,
+          "sequence": 1,
+          "counters": {
+            "input": 8364,
+            "output": 51,
+            "cached_input": 0,
+            "reasoning_output": 0,
+            "charge_microusd": null
+          }
+        }
+      ]
+    },
+    "panel": {
+      "source_sha256": "bc300ebaa93d333ae7d8d90ca9baa46b08e3095b23a05e8525aa20dde7069eac",
+      "screen_sha256": "589b0b659d6c6c392c3e27e9d7c95f43674c4b13eaf43156d68303e91a1caec9",
+      "readings": [
+        {
+          "snapshot_id": "23f58165e1df5e0b67ccbf050e6c4f0a97d1da7d5236a33688e3aa0482100b80",
+          "role": "manager",
+          "state": "client_reply",
+          "observed_at": "2026-12-19T18:41:37Z",
+          "claims": {
+            "open_cases": 2,
+            "verified_controls": 0,
+            "release_approved": false
+          }
+        },
+        {
+          "snapshot_id": "23f58165e1df5e0b67ccbf050e6c4f0a97d1da7d5236a33688e3aa0482100b80",
+          "role": "independent",
+          "state": "client_reply",
+          "observed_at": "2026-12-19T18:41:45Z",
+          "claims": {
+            "open_cases": 2,
+            "verified_controls": 0,
+            "release_approved": false
+          }
+        }
+      ],
+      "usage": [
+        {
+          "snapshot_id": "23f58165e1df5e0b67ccbf050e6c4f0a97d1da7d5236a33688e3aa0482100b80",
+          "reader": "manager",
+          "source": "client_report",
+          "session": 3,
+          "period": 1,
+          "sequence": 1,
+          "counters": {
+            "input": 616,
+            "output": 130,
+            "cached_input": 0,
+            "reasoning_output": 82,
+            "charge_microusd": null
+          }
+        },
+        {
+          "snapshot_id": "23f58165e1df5e0b67ccbf050e6c4f0a97d1da7d5236a33688e3aa0482100b80",
+          "reader": "independent",
+          "source": "client_report",
+          "session": 4,
+          "period": 1,
+          "sequence": 1,
+          "counters": {
+            "input": 8379,
+            "output": 44,
+            "cached_input": 0,
+            "reasoning_output": 0,
+            "charge_microusd": null
+          }
+        }
+      ]
+    }
+  }
+}

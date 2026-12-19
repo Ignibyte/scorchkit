@@ -2,24 +2,26 @@
 
 **Local review beta · 19 December 2026**
 
-An operator can already review saved records offline and rehearse a
-synthetic round in OMP. The next goal is to let the operator ask DeepSeek
-in OMP what remains open and compare its answer with a separate defensive
-reading in Codex. Both answers must refer to the same approved record.
+**The defensive review workflow is complete on fictional data.**
+DeepSeek in OMP and a separate Codex session read both examples. All
+12 structured claims matched the original reports. The
+[acceptance record](REVIEW-ACCEPTANCE.md#acceptance-cases) covers
+13 cases, including loss of a window and withdrawal of permission.
 
 | Area | Where we are | What remains |
 |---|---|---|
 | [Foundation](#milestones-in-order) | Steps 1–6 complete on fictional data. | Preserve the [rehearsal results](../guide/foundation-rehearsal.md) as the comparison for future changes. |
 | [Saved reviews](../guide/private-baseline.md#when-the-saved-review-is-empty) | [Ticket 069](tickets/closed/TICKET-069-saved-reconciliation.md) preserves zero cases and four open controls across Stop. | Compare the [two saved examples](../guide/review-status.md#try-the-two-fictional-records) with both models offline. |
-| [Defensive review in tmux](#proposed-defensive-review-in-tmux) | Both [tmux windows](../guide/tmux-status.md) display the same approved summary offline. | Compare independent answers on the fictional examples and assess every acceptance case. |
+| [Defensive review in tmux](#defensive-review-in-tmux) | Both [tmux windows](../guide/tmux-status.md) reproduced the approved record and [observed readings](../guide/reader-comparison.md). | Repeat the local checks on a new release. Recheck permission and identity for any new reading. |
 | [PHP Lotline](#after-the-foundation) | Step 7 remains open. An earlier review has a pinned baseline. | Confirm the release scope, obtain independent control evidence and verify a genuine repair. |
 
-The software work can proceed with fictional data. A release decision
-for Lotline requires evidence from that product.
+A release decision for Lotline still requires evidence from that product.
 
-## Proposed defensive review in tmux
+<a id="proposed-defensive-review-in-tmux"></a>
 
-**DeepSeek is the proposed manager in OMP.** The operator decides when
+## Defensive review in tmux
+
+**The operator uses DeepSeek in OMP for conversation.** The operator decides when
 to open a separate Codex session with Daybreak enabled and what summary
 to share. ScorchKit owns the recorded decision. The current
 [OMP extension](../guide/omp.md) uses simulated responses and has no live
@@ -31,21 +33,19 @@ connection to Codex.
 | OMP with DeepSeek | Track unanswered questions and explain saved cases, control coverage, disagreements and the next evidence needed. | Describe the approved summary only. Preserve denials and missing results. |
 | Codex with Daybreak Blue | Give an independent interpretation of the same permitted facts on a supported model. | Report whether a response was observed. A second opinion cannot substitute for a specialist reply, a closing review or a signed result. |
 | ScorchKit | Compare original records with the accepted plan and retain the history of decisions. | Determine formal status independently of either conversation. |
-| tmux | Keep the operator's views available across detach and reattach. | A visible pane or a terminated process says nothing about verification. |
+| tmux | Clear both views on detach. Require explicit confirmation before redisplay. | A visible pane or a terminated process says nothing about verification. |
 
-### Remaining software work
+<a id="remaining-software-work"></a>
 
-Work in this order, with one active [ticket](tickets/INDEX.md) at a time.
-Each completed entry links to its evidence. The remaining comparisons
-use fictional summaries only.
+### Software acceptance
 
-| Order | Owner and deliverable | Exit criterion |
+| Step | Delivered | Evidence |
 |---|---|---|
-| 1 | **Saved-review baseline complete** in 069. | The [empty example](../guide/private-baseline.md#when-the-saved-review-is-empty) preserves every reason after Stop. Delivery evidence matches the archived tree. |
-| 2 | **Read-only summary complete** in [070](../guide/review-status.md). | A reader can distinguish a missing record, an empty record and a record with open cases. The [two examples](REVIEW-ACCEPTANCE.md#what-the-operator-should-see) are understandable with both models absent. |
-| 3 | **Two read-only windows complete** in [071](../guide/tmux-status.md). | Detach, interruption, a missing session and a newer snapshot preserve earlier observations. An outdated summary cannot appear current. |
-| 4 | **Review coordinator** compares the manager's explanation and the optional independent reading. | Both refer to the approved snapshot. The view preserves disagreements, refusals and missing responses, and keeps [usage and billing](REVIEW-ACCEPTANCE.md#usage-and-cost) separate. |
-| 5 | **Release maintainer and independent reviewer** assess the combined experience. | Every [acceptance case](REVIEW-ACCEPTANCE.md#acceptance-cases) meets its expected result. The formal result still reproduces without either model. A matching delivery receipt covers the shipped revision. |
+| 1 | Saved review baseline, 069 | [Empty export with a Stop](../guide/private-baseline.md#when-the-saved-review-is-empty). All four missing citations remained visible. |
+| 2 | Operator-approved summary, 070 | [Three record states](../guide/review-status.md). An unavailable record, zero cases and two open cases were distinct with both clients offline. |
+| 3 | Two read-only tmux windows, 071 | [Terminal rehearsal](../guide/tmux-status.md). Both panes cleared after detach. Withdrawal, loss, interruption and historical replay preserved the source. |
+| 4 | Compare the two readings, 072 | [Observed claims and usage](../guide/reader-comparison.md). Four live replies were evaluated against the two original reports. |
+| 5 | Combined assessment, 072 | [Acceptance results](REVIEW-ACCEPTANCE.md#acceptance-cases) include incorrect agreement, missing roles and proof that the formal reports reproduced byte for byte. |
 
 The communication milestone covers **shared status only**. It excludes
 automatic session control, prompt forwarding and retries through another
@@ -53,9 +53,8 @@ provider. Nothing in a summary, a category label or a callback can
 authorize an action. If a reader is unavailable, retain the gap and keep
 the original offline report accessible.
 
-The [acceptance plan](REVIEW-ACCEPTANCE.md) separates prior observations
-from future checks. The [current test plan](../guide/defensive-review.md)
-covers the reader and individual host behaviors.
+Use the [end-to-end test plan](../guide/defensive-review.md) to repeat
+the [acceptance checks](REVIEW-ACCEPTANCE.md).
 
 ## Delivered
 
@@ -78,6 +77,7 @@ earlier releases.
 | 069 | Empty review and terminal replay | [Four unanswered controls](../guide/private-baseline.md#when-the-saved-review-is-empty) retain their reasons despite zero cases. |
 | 070 | Approved status, reading comparisons and usage | [Review status](../guide/review-status.md) binds approval to the private version and keeps disagreements separate from formal evidence. |
 | 071 | Read-only tmux viewer | [Terminal rehearsal](../guide/tmux-status.md#check-the-workflow-offline) confirms both captures, withdrawal, missing windows, interruption and offline replay. |
+| 072 | Observed two independent readings per example and verified the shared view | [Twelve claims](../guide/reader-comparison.md) matched both formal reports. The [13 acceptance cases](REVIEW-ACCEPTANCE.md#acceptance-cases) preserve the separate product decision. |
 
 ## Milestones in order
 

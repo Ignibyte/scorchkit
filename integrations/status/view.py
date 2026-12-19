@@ -149,6 +149,12 @@ class Windows:
             check(size.columns >= self.width and size.lines >= self.height,
                   f"terminal needs at least {self.width} columns and {self.height} rows")
             audit("approved for both windows")
+            if len(panes) == 1:
+                # Preserve the approved pane byte for byte. The footer is local UI,
+                # so a dated interpretation cannot imply a live second window.
+                missing = "Reader" if choice == "manager" else "Manager"
+                self.run("set-option", "-g", "status-format[0]",
+                         f"{missing} lost | Prior readings historical | Ctrl-b d")
             for pane in panes.values():
                 self.run("resize-window", "-t", pane, "-x", str(min(512, size.columns)),
                          "-y", str(min(200, size.lines - 1)))
