@@ -13,6 +13,7 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-callback-trial-001` | Match a child callback to its activity and stored turn digest. Inspect parent termination independently. | `AAR-067-callback-trial` |
 | `PR-scorchkit-blue-rehearsal-001` | Record model availability, observed output and data access separately. | `AAR-066-blue-rehearsal` |
 | `PR-scorchkit-review-check-001` | Compare the post-opinion panel across callbacks and coverage against the initial record. | `AAR-065-review-check` |
 | `PR-scorchkit-omp-input-001` | Send plain text, a typo and a valid command to the installed panel. Check cleanup after exit. | `AAR-064-omp-input` |

@@ -589,9 +589,57 @@ mod host {
     }
 
     fn event(root: &Path, name: &str, session: &str, ok: bool) -> TestResult<Value> {
-        let notice = json!({"cwd":root,"session_id":session,"turn_id":"one","hook_event_name":name,
+        event_for_turn(root, name, session, "one", ok)
+    }
+
+    fn event_for_turn(
+        root: &Path,
+        name: &str,
+        session: &str,
+        turn: &str,
+        ok: bool,
+    ) -> TestResult<Value> {
+        let notice = json!({"cwd":root,"session_id":session,"turn_id":turn,"hook_event_name":name,
             "last_assistant_message":"private-sentinel","stop_hook_active":true});
         call(root, &["review-hook", "--project", root.to_str().ok_or("root")?], &notice, ok)
+    }
+
+    #[test]
+    fn child_and_parent_callbacks_keep_distinct_turn_evidence() -> TestResult {
+        use scorchkit_core::sha256_hex;
+
+        let dir = tempfile::tempdir()?;
+        let root = &dir.path().canonicalize()?;
+        let input = example()?;
+        let armed = bind(root, "--arm-session", &input, true)?;
+        let file = root
+            .join(".scorchkit-stops")
+            .join(armed["host"]["session_sha256"].as_str().ok_or("pin")?);
+        let send = |name, turn| event_for_turn(root, name, SESSION, turn, true);
+        send("SubagentStop", "first-child")?;
+        let child = bind(root, "--resume-session", &input, true)?;
+        assert_eq!(child["host"]["child_observed"], true);
+        assert_eq!(child["host"]["terminal"], false);
+        assert_eq!(child["session"], armed["session"]);
+        send("SubagentStop", "second-child")?;
+        send("Stop", "parent")?;
+        let done = bind(root, "--resume-session", &input, true)?;
+        assert_eq!(done["host"]["terminal"], true);
+        assert_eq!(done["host"]["child_observed"], true);
+        assert_eq!(done["session"]["state"], "ended_with_gaps");
+        let stored = fs::read(&file)?;
+        let text = std::str::from_utf8(&stored)?;
+        for raw in ["first-child", "second-child", "parent", SESSION, "private-sentinel"] {
+            assert!(!text.contains(raw));
+        }
+        let pin: Value = serde_json::from_slice(&stored)?;
+        assert_eq!(pin["child"], sha256_hex(b"first-child"));
+        assert_eq!(pin["turn_sha256"], sha256_hex(b"parent"));
+        send("SubagentStop", "late-child")?;
+        send("Interrupt", "later-turn")?;
+        assert_eq!(fs::read(file)?, stored);
+        assert_eq!(bind(root, "--resume-session", &input, true)?, done);
+        Ok(())
     }
 
     #[test]

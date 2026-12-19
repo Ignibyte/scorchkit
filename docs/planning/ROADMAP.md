@@ -78,6 +78,8 @@ records only. Live provider qualification and private product evidence remain op
 Tickets 064–065 fix input handling in the offline panel and add
 [`just review-check`](../guide/defensive-review.md). Ticket 066 compares
 a text-only Daybreak response with two synthetic saved snapshots.
+Ticket 067 confirms [three installed host callbacks](../guide/host-callback-trial.md)
+against the passive registration and independent restart checks.
 See [the readiness decision](LOCAL-BETA.md) for scope and limits.
 Check the [open queue](tickets/INDEX.md) for
 current work and the [baseline history](BASELINE.md) for earlier releases.

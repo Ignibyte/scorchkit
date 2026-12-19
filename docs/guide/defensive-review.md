@@ -56,6 +56,8 @@ reading of these two synthetic examples and the independent replay checks.
   trusted executable and project paths with the [callback contract](control-reviews.md#connect-host-stop-events).
   Retain a separate record of a genuine host event before claiming that the
   host delivered it. A missing event leaves the review unfinished.
+  See the [installed callback trial](host-callback-trial.md) for the
+  separate child and parent observations.
 - **OMP on Apple silicon** has a separate [synthetic rehearsal](omp.md).
   Expect three replies before restart, four after resume, two open cases
   and zero verified controls. That example simulates a refusal. The denied
