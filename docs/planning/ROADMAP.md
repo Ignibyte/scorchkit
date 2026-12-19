@@ -80,6 +80,9 @@ Tickets 064–065 fix input handling in the offline panel and add
 a text-only Daybreak response with two synthetic saved snapshots.
 Ticket 067 confirms [three installed host callbacks](../guide/host-callback-trial.md)
 against the passive registration and independent restart checks.
+Ticket 068 documents [how to pin a private review](../guide/private-baseline.md)
+to one implementation. Replaying an earlier record leaves the current
+release decision open.
 See [the readiness decision](LOCAL-BETA.md) for scope and limits.
 Check the [open queue](tickets/INDEX.md) for
 current work and the [baseline history](BASELINE.md) for earlier releases.

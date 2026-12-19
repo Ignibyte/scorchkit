@@ -78,6 +78,7 @@ Record model usage and cost only if supplied by the provider. Unknown usage
 is different from a recorded charge of zero.
 
 For a [private product review](../planning/ROADMAP.md#after-the-foundation),
-keep the product revision and evidence outside this checkout. If no complete,
-approved saved input is available, leave product verification open. A passing
-local test only establishes that the review workflow behaved as expected.
+[pin one implementation and revision](private-baseline.md) outside this
+checkout. If approved records are incomplete or unavailable, leave product
+verification open. A passing local test only establishes that the review
+workflow behaved as expected.
