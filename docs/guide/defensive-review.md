@@ -41,6 +41,8 @@ done
 The second file adds five decisions. One case has a reported passing check
 and one still needs context. Repeating each input must produce its original
 digest. Both reports describe external claims. Neither certifies a release.
+The [separate Daybreak comparison](blue-rehearsal.md) records one live
+reading of these two synthetic examples and the independent replay checks.
 
 ## Check host behavior separately
 

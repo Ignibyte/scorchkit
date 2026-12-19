@@ -12,6 +12,7 @@ All notable changes to ScorchKit will be documented in this file.
 - The engine accepts specialists and an independent closer through a [vendor-neutral host contract](docs/guide/review-host.md). Replace old plugin pins and remove retired AI adapter settings. Built-in inference defaults to disabled. New saved findings use `scorchkit.saved-findings/v1`. Historical snapshots retain their original provenance (TICKET-061).
 
 ### Added
+- A [defensive reading](docs/guide/blue-rehearsal.md) compares a Daybreak Blue request with two fictional saved reviews. The [roadmap](docs/planning/ROADMAP.md#proposed-defensive-review-in-tmux) records the proposed tmux roles (TICKET-066).
 - [Defensive review checks](docs/guide/defensive-review.md) on Unix exercise the saved reader and skill inventory. Run `just review-check` to verify a denied assignment stays unresolved across host shutdown and replay (TICKET-065).
 - [Offline OMP review](docs/guide/omp.md) on Apple silicon coordinates six roles, resumes unanswered assignments and compares formal results with Rust. The [rehearsal](docs/guide/omp-rehearsal.md) uses synthetic records and a local simulator (TICKET-062).
 - [Foundation rehearsal](docs/guide/foundation-rehearsal.md) — reconcile four specialist reviews, independent closing commentary, a trusted Stop, restart and signed retests on synthetic records (TICKET-059).

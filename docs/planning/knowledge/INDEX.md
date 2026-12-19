@@ -13,6 +13,7 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-blue-rehearsal-001` | Record model availability, observed output and data access separately. | `AAR-066-blue-rehearsal` |
 | `PR-scorchkit-review-check-001` | Compare the post-opinion panel across callbacks and coverage against the initial record. | `AAR-065-review-check` |
 | `PR-scorchkit-omp-input-001` | Send plain text, a typo and a valid command to the installed panel. Check cleanup after exit. | `AAR-064-omp-input` |
 | `PR-scorchkit-rehearsal-labels-001` | Name the fixture and its observed result together when changing the documented host. | `AAR-063-omp-docs` |

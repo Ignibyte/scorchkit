@@ -12,6 +12,42 @@ For the current operator workflow, [open the OMP panel](../guide/omp.md)
 and compare its [synthetic results](../guide/omp-rehearsal.md) with the
 earlier foundation rehearsal.
 
+## Proposed defensive review in tmux
+
+**Direction confirmed 2026-12-19.** Use OMP with DeepSeek as the
+conversational manager for defensive evidence review. Give the operator
+one place to ask what has been reviewed, what is missing and which records
+support the answer. Keep the [existing OMP rehearsal](../guide/omp.md)
+synthetic and separate from this proposal.
+
+| Participant | Responsibility | Limit |
+|---|---|---|
+| OMP and DeepSeek | Organize the review, track questions and explain approved summaries. | No direct access to private records or authority to change a decision. |
+| Operator | Choose the approved data and open a separate Codex session in tmux with Daybreak enabled on a supported model. | A model listed as available still needs a successful turn. |
+| Codex with Daybreak Blue | Offer a second reading of a permitted summary and explain gaps in supporting records. | Keep interpretation separate from evidence and retain disagreements. |
+| ScorchKit | Reconcile original inputs, decisions and independent verification. | A completed conversation or a stopped process cannot establish a pass. |
+
+**Communication milestone.** Show the manager and the operator the same
+redacted progress and completed results across tmux windows. Begin with
+an operator-approved, read-only status view. Show which revision a result
+belongs to, when it was observed, whether it is synthetic, which questions
+remain open and whether usage was reported. Keep private IDs and raw
+transcripts out of shared views. The operator controls startup and sharing.
+Automatic session control, prompt forwarding and retries through another
+provider are outside this milestone.
+
+**Acceptance test.** Use two fictional records. Compare the manager's
+summary with the [independent reading](../guide/blue-rehearsal.md).
+Detach and reattach, then check a stale result, a missing session,
+an interruption and a refusal. Preserve completed work and the original
+reason for each gap. No message, category label or terminal event can
+authorize an action. Changes to the reviewed revision invalidate old
+conclusions. Keep formal decisions reproducible without either model.
+
+This direction is planned. The [current test plan](../guide/defensive-review.md)
+covers local replay, and the recorded model comparison covers one reading.
+Neither demonstrates a live connection between the two hosts.
+
 ## Delivered
 
 The original SK series is complete through SK-057. The repository ticket
@@ -39,6 +75,9 @@ signed repair checks in a [single scenario](../guide/foundation-rehearsal.md#rep
 Ticket 062 adds [an OMP operator interface](../guide/omp.md) on Apple silicon.
 Its [restart and replay rehearsal](../guide/omp-rehearsal.md) covers synthetic
 records only. Live provider qualification and private product evidence remain open.
+Tickets 064–065 fix input handling in the offline panel and add
+[`just review-check`](../guide/defensive-review.md). Ticket 066 compares
+a text-only Daybreak response with two synthetic saved snapshots.
 See [the readiness decision](LOCAL-BETA.md) for scope and limits.
 Check the [open queue](tickets/INDEX.md) for
 current work and the [baseline history](BASELINE.md) for earlier releases.

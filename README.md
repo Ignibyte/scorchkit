@@ -7,7 +7,7 @@ back to the exact revision and see what still needs proof.
 
 **[Try a review](#try-a-review)** · [Meet the agents](#review-agents) ·
 [Follow a round](#how-a-review-works) · [Build the CLI](#install) ·
-[Defensive test plan](docs/guide/defensive-review.md) · [Roadmap](docs/planning/ROADMAP.md)
+[Defensive test plan](docs/guide/defensive-review.md) · [Roadmap](docs/planning/ROADMAP.md) · [Planned tmux roles](docs/planning/ROADMAP.md#proposed-defensive-review-in-tmux)
 
 [Open a review in OMP](docs/guide/omp.md) on Apple silicon, or
 [try the CLI](#try-a-review) on any supported platform. OMP is the
