@@ -4,11 +4,15 @@ All notable changes to ScorchKit will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- The [offline OMP panel](docs/guide/omp.md) shows local help for ordinary text and mistyped commands. Quitting the panel also allows its background helper to exit before cleanup (TICKET-064).
+
 ### Changed
 - [OMP is the documented review host](README.md#why-we-use-omp) for the synthetic panel on Apple silicon. The maintainer explains the change and credits Codex for development (TICKET-063).
 - The engine accepts specialists and an independent closer through a [vendor-neutral host contract](docs/guide/review-host.md). Replace old plugin pins and remove retired AI adapter settings. Built-in inference defaults to disabled. New saved findings use `scorchkit.saved-findings/v1`. Historical snapshots retain their original provenance (TICKET-061).
 
 ### Added
+- [Defensive review checks](docs/guide/defensive-review.md) on Unix exercise the saved reader and skill inventory. Run `just review-check` to verify a denied assignment stays unresolved across host shutdown and replay (TICKET-065).
 - [Offline OMP review](docs/guide/omp.md) on Apple silicon coordinates six roles, resumes unanswered assignments and compares formal results with Rust. The [rehearsal](docs/guide/omp-rehearsal.md) uses synthetic records and a local simulator (TICKET-062).
 - [Foundation rehearsal](docs/guide/foundation-rehearsal.md) — reconcile four specialist reviews, independent closing commentary, a trusted Stop, restart and signed retests on synthetic records (TICKET-059).
 - [Standalone decisions](docs/research/standalone-decisions.md) — exclude both optional readers from this deployment after comparing trace ordering and host release coverage (TICKET-058).

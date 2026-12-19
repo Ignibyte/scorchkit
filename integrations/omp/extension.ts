@@ -27,7 +27,21 @@ export default function extension(api) {
     api.setActiveTools([])
     ctx.ui.setStatus('scorch', 'ScorchKit · synthetic · /scorch doctor')
   })
-  api.on('input', async () => ({ action: 'handled' }))
+  api.on('input', async (event, ctx) => {
+    // Unknown slash commands otherwise become chat prompts in OMP 19.8.4.
+    const text = event.text.trim()
+    if (/^\/scorch(?:[ \t]|$)/.test(text) || text === '/quit' || text === '/q') return
+    // The pinned OMP API expects InputEventResult.handled before it starts a chat turn.
+    ctx.ui.setWidget('scorch', [
+      text.startsWith('/')
+        ? 'Unknown command. Try /scorch doctor.'
+        : 'Offline panel ready. Use /scorch commands here.',
+      '/scorch doctor                     Check the installation',
+      '/scorch review sample 8 refusal     Try a synthetic review',
+      '/scorch status sample               Check an existing round',
+    ])
+    return { handled: true }
+  })
   api.registerCommand('scorch', {
     description:
       'Offline panel · doctor, models, review NAME [budget] [scenario], resume NAME, close NAME, status, agents, project, evidence, gaps, decisions, usage, report',

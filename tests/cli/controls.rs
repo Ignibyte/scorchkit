@@ -635,6 +635,61 @@ mod host {
     }
 
     #[test]
+    fn denied_review_survives_child_and_terminal_callbacks() -> TestResult {
+        let mut input: Value = serde_json::from_str(super::PANEL)?;
+        let saved: Value = serde_json::from_str(include_str!("../fixtures/reviews/daybreak.json"))?;
+        input["remediation"] = json!({"review": saved, "decisions": []});
+        let initial = run(&input)?;
+        let mut replies = super::opinions(&initial)?;
+        replies.retain(|reply| reply["control"] != "SESSION");
+        input["panel"]["replies"] = json!(replies);
+        input["panel"]["gaps"] = json!([{
+            "control": "SESSION",
+            "assignment": initial["panel"]["assignments"]["SESSION"]["id"],
+            "reason": "policy_denied"
+        }]);
+        let partial = run(&input)?;
+        let progress = &partial["handoff"];
+        assert_eq!(progress["source_records"], json!({"expected":2,"received":2,"accepted":2}));
+        assert_eq!(progress["assigned"], 4);
+        assert_eq!(progress["returned"], 3);
+        assert_eq!(progress["outstanding"], json!({"SESSION":"policy_denied"}));
+        assert_eq!(progress["closing"], "blocked");
+        assert_eq!(progress["verified_controls"], 0);
+
+        for (terminal, state) in [("Stop", "ended_with_gaps"), ("Interrupt", "interrupted")] {
+            let dir = tempfile::tempdir()?;
+            let root = &dir.path().canonicalize()?;
+            let armed = bind(root, "--arm-session", &input, true)?;
+            event(root, "SubagentStop", SESSION, true)?;
+            let child = bind(root, "--resume-session", &input, true)?;
+            assert_eq!(child["host"]["child_observed"], true);
+            assert_eq!(child["host"]["terminal"], false);
+            assert_eq!(child["session"], armed["session"]);
+            event(root, terminal, SESSION, true)?;
+            let done = bind(root, "--resume-session", &input, true)?;
+            assert_eq!(done["host"]["terminal"], true);
+            assert_eq!(done["session"]["state"], state);
+            assert_eq!(done["workflow"]["decision"], state);
+            for replay in [&child, &done] {
+                assert_eq!(replay["session"]["open_cases"], 2);
+                assert_eq!(replay["session"]["revision"], partial["session"]["revision"]);
+                assert_eq!(replay["coverage"], initial["coverage"]);
+                for field in ["panel", "inputs", "remediation", "commentary", "handoff"] {
+                    assert_eq!(&replay[field], partial.get(field).ok_or(field)?, "{field}");
+                }
+            }
+            event(root, terminal, SESSION, true)?;
+            assert_eq!(bind(root, "--resume-session", &input, true)?, done);
+            let mut edited = input.clone();
+            edited["panel"]["gaps"][0]["reason"] = json!("unavailable");
+            bind(root, "--resume-session", &edited, false)?;
+            assert_eq!(bind(root, "--resume-session", &input, true)?, done);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn interruptions_expiry_and_private_storage_fail_closed() -> TestResult {
         use std::os::unix::fs::{symlink, PermissionsExt};
         let dir = tempfile::tempdir()?;

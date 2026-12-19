@@ -13,6 +13,8 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-review-check-001` | Compare the post-opinion panel across callbacks and coverage against the initial record. | `AAR-065-review-check` |
+| `PR-scorchkit-omp-input-001` | Send plain text, a typo and a valid command to the installed panel. Check cleanup after exit. | `AAR-064-omp-input` |
 | `PR-scorchkit-rehearsal-labels-001` | Name the fixture and its observed result together when changing the documented host. | `AAR-063-omp-docs` |
 | `PR-scorchkit-omp-worker-001` | Declare model capabilities, observe actual tool exposure and enforce one accepted request per isolated child. Validate role and data independently of parent exit. | `AAR-062-omp-review` |
 | `PR-scorchkit-omp-journal-001` | Bind the operator name to immutable intents and outcomes. Exercise termination during dispatch, a renamed round and removal of a valid tail. | `AAR-062-omp-review` |

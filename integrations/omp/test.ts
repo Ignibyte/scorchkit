@@ -70,7 +70,13 @@ try {
     await until(() => spawnSync('tmux', ['-S', socket, 'has-session'], { timeout: 2000 }).status !== 0)
     tmux('new-session', '-d', '-x', '160', '-y', '38', '-s', 'offline', node, launch, pin)
     await screen('ScorchKit · synthetic')
+    tmux('send-keys', 'are you working', 'Enter')
+    await screen('Offline panel ready')
+    tmux('send-keys', '/scorhc doctor', 'Enter')
+    await screen('Unknown command. Try /scorch doctor.')
     await command('doctor', 'six skills matched')
+    assert.doesNotMatch(tmux('capture-pane', '-p', '-S', '-'), /provider retries|EPERM/)
+    console.log('Plain text and typo handled locally, doctor still available')
   }
   deny([launch, '0'.repeat(64), 'doctor'])
   reject('review', '../SENSITIVE')
@@ -181,7 +187,7 @@ try {
   }
   appendFileSync(join(app, 'SESSION.md'), 'SENSITIVE')
   reject('doctor')
-  assert(!readdirSync(app).some((n) => /^(ui|worker)-/.test(n)))
+  assert.deepEqual(readdirSync(app).filter((n) => /^(ui|worker)-/.test(n)), [])
   console.log('OMP public integration passed')
 } finally {
   if (existsSync(socket)) spawnSync('tmux', ['-S', socket, 'kill-server'], { timeout: 5000 })

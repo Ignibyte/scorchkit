@@ -7,7 +7,7 @@ back to the exact revision and see what still needs proof.
 
 **[Try a review](#try-a-review)** · [Meet the agents](#review-agents) ·
 [Follow a round](#how-a-review-works) · [Build the CLI](#install) ·
-[Roadmap](docs/planning/ROADMAP.md)
+[Defensive test plan](docs/guide/defensive-review.md) · [Roadmap](docs/planning/ROADMAP.md)
 
 [Open a review in OMP](docs/guide/omp.md) on Apple silicon, or
 [try the CLI](#try-a-review) on any supported platform. OMP is the
@@ -70,6 +70,17 @@ still blocked and all four controls remain `unexamined`. An opinion changes
 the record of who answered. The evidence needed to verify a control is the same.
 
 </details>
+
+## Check a defensive review
+
+On macOS or Linux, run `just review-check` from the repository root.
+The [end-to-end test plan](docs/guide/defensive-review.md) covers saved
+Daybreak examples, skill inventory, Stop callbacks and repair history.
+No live model or target is required.
+
+The fixture supplies three opinions and a denial. SESSION stays
+`policy_denied` after restart, closing stays blocked and **zero controls
+are verified**. A passing test means ScorchKit preserved the gap.
 
 ## Review agents
 
@@ -222,7 +233,10 @@ cannot establish release provenance.
 We built ScorchKit with help from **OpenAI Codex**. We also tried using
 the Codex harness to run authorized white-hat tests. In our own testing,
 the harness repeatedly blocked runs, even with Daybreak Blue. We couldn't
-finish the work consistently, so we retired it as our review host.
+finish the work consistently. Today we use Codex for defensive analysis
+of saved evidence, code changes and regression tests. The optional
+[Stop callbacks](docs/guide/control-reviews.md#connect-host-stop-events)
+record session state. They cannot start another turn or delegate work.
 
 **Oh My Pi (OMP)** runs our offline review panel. If a reviewer declines,
 OMP saves the other replies and shows which assignment is still open.

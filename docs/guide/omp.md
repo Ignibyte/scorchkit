@@ -44,6 +44,12 @@ authenticate a replaced launcher or detect replacement of all local history.
 
 ## Rehearse a refusal and restart
 
+Use `/scorch` commands in the offline panel and `/quit` or `/q` to exit.
+Ordinary text and unrecognized commands display local help without starting
+a model request. If an older installation shows
+provider retries or `EPERM` after a question, quit it and install the updated
+package in a new directory. Keep the network restrictions in place.
+
 Type these commands into OMP. Wait for each dashboard update.
 
 ```text

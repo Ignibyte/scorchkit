@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -27,6 +27,7 @@ async function execute(line: string) {
 async function interactive() {
   const home = mkdtempSync(join(root, 'ui-'))
   const socket = join(home, 'review.sock')
+  const daemonSocket = join(home, '.omp', 'run', 'daemon', 'daemon.sock')
   const server = createServer((client) => {
     client.on('error', () => client.destroy())
     client.setTimeout(90000, () => client.destroy())
@@ -56,7 +57,7 @@ async function interactive() {
       {
         cwd: home,
         stdio: 'inherit',
-        env: { ...env, TERM: 'xterm-256color', SK_SOCKET: socket },
+        env: { ...env, TERM: 'xterm-256color', SK_SOCKET: socket, OMP_DAEMON_IDLE_GRACE_MS: '250' },
       },
     )
     const stop = () => {
@@ -73,6 +74,10 @@ async function interactive() {
     controller.abort()
     server.close()
     while (busy) await new Promise((resolve) => setTimeout(resolve, 25))
+    // Allow OMP's idle helper to release its socket before removing its private home.
+    for (let i = 0; i < 60 && existsSync(daemonSocket); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
     rmSync(home, { recursive: true, force: true })
   }
 }

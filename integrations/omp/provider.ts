@@ -27,7 +27,11 @@ export const flags = [
 export function environment(home: string, url: string, token: string) {
   const dir = join(home, '.omp', 'agent')
   mkdirSync(dir, { recursive: true, mode: 0o700 })
-  writeFileSync(join(dir, 'config.yml'), 'setupVersion: 3\n', { mode: 0o600, flag: 'wx' })
+  // A disposable command panel needs no predictive typing service.
+  writeFileSync(join(dir, 'config.yml'), 'setupVersion: 3\nspelling:\n  autocomplete: "off"\n', {
+    mode: 0o600,
+    flag: 'wx',
+  })
   writeFileSync(
     join(dir, 'models.yml'),
     JSON.stringify({

@@ -13,6 +13,11 @@ check:
 validate:
     bash bin/gate.sh --diff
 
+# Replay saved findings, review callbacks and skill inventory on synthetic data.
+[unix]
+review-check:
+    cargo test --locked --all-features --test cli -- controls:: imported:: readiness::
+
 # Check saved reviews through stdio restart and authenticated HTTP.
 functional:
     cargo test --no-default-features --features mcp --locked --test mcp_tools functional_
