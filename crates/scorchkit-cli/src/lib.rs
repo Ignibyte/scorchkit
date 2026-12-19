@@ -3,6 +3,35 @@ use std::path::PathBuf;
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use clap_complete::{generate, Shell};
 
+/// Operator pins for rendering a saved status without access to either reader.
+#[derive(clap::Args, Debug)]
+pub struct ReviewStatusArgs {
+    /// Accept only labeled synthetic records.
+    #[arg(long)]
+    pub fixture: bool,
+    /// Compare against the independently accepted plan. Required for real records.
+    #[arg(long)]
+    pub expect_plan: Option<String>,
+    /// Digest of the independently checked reader release. Required for real records.
+    #[arg(long)]
+    pub implementation: Option<String>,
+    /// Independently trusted Ed25519 public key (standard base64).
+    #[arg(long)]
+    pub issuer_key: Option<String>,
+    /// Withdraw this approved producer digest. Repeat for each revocation.
+    #[arg(long, requires = "expect_plan")]
+    pub revoked_producer: Vec<String>,
+    /// Compare this review to a separately retained current snapshot ID.
+    #[arg(long)]
+    pub current: Option<String>,
+    /// Print the private comparison pins and candidate view. Keep this local.
+    #[arg(long, required_unless_present = "approve", conflicts_with = "approve")]
+    pub preview: bool,
+    /// Emit only the view with this exact, operator-approved preview ID.
+    #[arg(long, required_unless_present = "preview")]
+    pub approve: Option<String>,
+}
+
 /// `ScorchKit` - Web Application Security Testing Toolkit
 #[derive(Parser, Debug)]
 #[command(
@@ -51,6 +80,8 @@ pub enum Commands {
         #[arg(long, required_unless_present = "manifest")]
         expect_manifest: Option<String>,
     },
+    /// Preview or share a bounded, read-only status summary on stdin.
+    ReviewStatus(ReviewStatusArgs),
     /// Preview the required controls for a saved project policy on stdin.
     ReviewControls {
         /// Accept a labeled synthetic review only.

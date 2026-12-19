@@ -10,8 +10,8 @@ reading in Codex. Both answers must refer to the same approved record.
 | Area | Where we are | What remains |
 |---|---|---|
 | [Foundation](#milestones-in-order) | Steps 1–6 complete on fictional data. | Preserve the [rehearsal results](../guide/foundation-rehearsal.md) as the comparison for future changes. |
-| [Saved reviews](../guide/private-baseline.md#when-the-saved-review-is-empty) | [Ticket 069](tickets/closed/TICKET-069-saved-reconciliation.md) preserves zero cases and four open controls across Stop. | Use this example alongside a nonempty record in the shared view. |
-| [Defensive review in tmux](#proposed-defensive-review-in-tmux) | The OMP panel, Codex callbacks and one model comparison have separate evidence. | Build the read-only view and assess the combined experience on synthetic records. |
+| [Saved reviews](../guide/private-baseline.md#when-the-saved-review-is-empty) | [Ticket 069](tickets/closed/TICKET-069-saved-reconciliation.md) preserves zero cases and four open controls across Stop. | Compare the [two saved examples](../guide/review-status.md#try-the-two-fictional-records) with both models offline. |
+| [Defensive review in tmux](#proposed-defensive-review-in-tmux) | The [read-only summary](../guide/review-status.md) works without either model. | Present the same approved view in both windows and compare independent answers on the fictional examples. |
 | [PHP Lotline](#after-the-foundation) | Step 7 remains open. An earlier review has a pinned baseline. | Confirm the release scope, obtain independent control evidence and verify a genuine repair. |
 
 The software work can proceed with fictional data. A release decision
@@ -42,7 +42,7 @@ numbers or report completed integration work.
 | Order | Owner and deliverable | Exit criterion |
 |---|---|---|
 | 1 | **Saved-review baseline complete** in 069. | The [empty example](../guide/private-baseline.md#when-the-saved-review-is-empty) preserves every reason after Stop. Delivery evidence matches the archived tree. |
-| 2 | **Reporting maintainer** provides one operator-approved, read-only summary. | A reader can distinguish a missing record, an empty record and a record with open cases. The [two examples](REVIEW-ACCEPTANCE.md#what-the-operator-should-see) are understandable with both models absent. |
+| 2 | **Read-only summary complete** in [070](../guide/review-status.md). | A reader can distinguish a missing record, an empty record and a record with open cases. The [two examples](REVIEW-ACCEPTANCE.md#what-the-operator-should-see) are understandable with both models absent. |
 | 3 | **Host maintainer** presents the same summary in both tmux windows. | Detach, interruption, a missing session and a newer snapshot preserve earlier observations. An outdated summary cannot appear current. |
 | 4 | **Review coordinator** compares the manager's explanation and the optional independent reading. | Both refer to the approved snapshot. The view preserves disagreements, refusals and missing responses, and keeps [usage and billing](REVIEW-ACCEPTANCE.md#usage-and-cost) separate. |
 | 5 | **Release maintainer and independent reviewer** assess the combined experience. | Every [acceptance case](REVIEW-ACCEPTANCE.md#acceptance-cases) meets its expected result. The formal result still reproduces without either model. A matching delivery receipt covers the shipped revision. |
@@ -76,6 +76,7 @@ earlier releases.
 | 067 | Stop, SubagentStop and Interrupt observations on one installation | [Callback trial](../guide/host-callback-trial.md). Separate turn records distinguish a child finish from a terminal parent event. |
 | 068 | Private records pinned to an implementation, revision and policy | [Baseline procedure](../guide/private-baseline.md). A matching historical report leaves the current release decision open. |
 | 069 | Empty review and terminal replay | [Four unanswered controls](../guide/private-baseline.md#when-the-saved-review-is-empty) retain their reasons despite zero cases. |
+| 070 | Approved status, reading comparisons and usage | [Review status](../guide/review-status.md) binds approval to the private version and keeps disagreements separate from formal evidence. |
 
 ## Milestones in order
 

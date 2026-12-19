@@ -51,6 +51,7 @@ async fn main() {
             cli.command,
             scorchkit::cli::args::Commands::ReviewFindings { .. }
                 | scorchkit::cli::args::Commands::ReviewControls { .. }
+                | scorchkit::cli::args::Commands::ReviewStatus(_)
                 | scorchkit::cli::args::Commands::ReviewHook { .. }
         )
     {

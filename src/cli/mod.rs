@@ -22,6 +22,7 @@ pub mod runner;
 pub mod schedule;
 #[cfg(feature = "mcp")]
 pub mod serve;
+mod status;
 #[cfg(feature = "team")]
 pub mod team;
 #[cfg(feature = "storage")]

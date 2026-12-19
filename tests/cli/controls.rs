@@ -6,10 +6,14 @@ type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 const EXAMPLE: &str = include_str!("../fixtures/controls/plan.json");
 
 fn invoke(input: &str, extra: &[&str], ok: bool) -> TestResult<String> {
+    invoke_reader("review-controls", input, extra, ok)
+}
+
+fn invoke_reader(command: &str, input: &str, extra: &[&str], ok: bool) -> TestResult<String> {
     let result = Command::cargo_bin("scorchkit")?
         .env_clear()
         .envs(std::env::vars_os().filter(|(key, _)| key == "LLVM_PROFILE_FILE"))
-        .args(["review-controls", "--config", "/nonexistent-sc-fixture.toml"])
+        .args([command, "--config", "/nonexistent-sc-fixture.toml"])
         .args(extra)
         .write_stdin(input.as_bytes())
         .output()?;
@@ -1030,3 +1034,6 @@ mod repairs;
 
 #[path = "controls/context.rs"]
 mod context;
+
+#[path = "controls/status.rs"]
+mod status;

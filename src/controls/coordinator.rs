@@ -7,12 +7,12 @@ use serde::Serialize;
 pub(super) struct Workflow {
     rules: &'static str,
     source: &'static str,
-    history: &'static str,
+    pub(super) history: &'static str,
     inventory: Vec<InventoryStep>,
     cases: Vec<CaseStep>,
     controls: Vec<ControlStep>,
     pub(super) decision: &'static str,
-    next: &'static str,
+    pub(super) next: &'static str,
 }
 
 #[derive(Serialize)]

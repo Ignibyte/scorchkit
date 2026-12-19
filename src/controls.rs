@@ -11,6 +11,7 @@ mod privacy;
 mod provenance;
 mod remediation;
 pub mod session;
+pub mod status;
 
 use scorchkit_core::canonical_json_sha256;
 use serde::{Deserialize, Serialize};

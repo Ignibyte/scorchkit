@@ -152,11 +152,11 @@ pub(super) struct Handoff {
     // Saved exports pass projection::replay before the panel is assembled. A partial
     // page is rejected there, so an absent export and a complete empty one differ.
     source_records: Option<crate::imported::Counts>,
-    assigned: usize,
-    returned: usize,
-    superseded: usize,
-    outstanding: BTreeMap<Control, &'static str>,
-    closing: &'static str,
+    pub(super) assigned: usize,
+    pub(super) returned: usize,
+    pub(super) superseded: usize,
+    pub(super) outstanding: BTreeMap<Control, &'static str>,
+    pub(super) closing: &'static str,
     verified_controls: usize,
 }
 

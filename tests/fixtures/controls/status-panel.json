@@ -1,0 +1,145 @@
+{
+  "schema": "scorchkit.review-status/v1",
+  "revision_label": 1,
+  "snapshot_label": 2,
+  "observed_at": "2026-12-19",
+  "record": {
+    "schema": "scorchkit.controls/v1",
+    "fixture": true,
+    "project": "sample/checkout",
+    "policy_version": 1,
+    "engagement_id": "3ec89cb5-2ce2-46fe-a558-ab6ea48d288c",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "purpose": "release_review",
+    "controls": [
+      {
+        "id": "TENANT"
+      },
+      {
+        "id": "SESSION"
+      },
+      {
+        "id": "AUDIT"
+      },
+      {
+        "id": "BUILD"
+      }
+    ],
+    "artifacts": [
+      {
+        "name": "boundary.json",
+        "kind": "control_test",
+        "sha256": "b569516a400afeb114c72563e3903659f5b86f2c1429de7ce2aca19881ebbdcf"
+      },
+      {
+        "name": "browser.json",
+        "kind": "control_test",
+        "sha256": "f3eb6999611c259b4e722106dde99b6925e87efeaa843e3cfd4ac64983e8c92f"
+      },
+      {
+        "name": "events.json",
+        "kind": "control_test",
+        "sha256": "c76e229557a2909e8e4fb6c5b9fabfb8de6f23fe385dac7c8ebcf4c0a920d4bf"
+      },
+      {
+        "name": "release.json",
+        "kind": "build_provenance",
+        "sha256": "6b20fc25f48e3420745660924d42bdf59ab6963c69bdd8e306d69470c34a9040"
+      }
+    ],
+    "panel": {
+      "round_id": "c3ced22e-09c3-4e0a-824c-0a4bcce03756",
+      "briefs": [
+        {
+          "control": "TENANT",
+          "evidence": "b569516a400afeb114c72563e3903659f5b86f2c1429de7ce2aca19881ebbdcf"
+        },
+        {
+          "control": "SESSION",
+          "evidence": "f3eb6999611c259b4e722106dde99b6925e87efeaa843e3cfd4ac64983e8c92f"
+        },
+        {
+          "control": "AUDIT",
+          "evidence": "c76e229557a2909e8e4fb6c5b9fabfb8de6f23fe385dac7c8ebcf4c0a920d4bf"
+        },
+        {
+          "control": "BUILD",
+          "evidence": "6b20fc25f48e3420745660924d42bdf59ab6963c69bdd8e306d69470c34a9040"
+        }
+      ],
+      "replies": [
+        {
+          "assignment": "1f26a97473e7685a4e1fb1d70b253ed414714163fe90b7a324a69a6e6c4a7e7f",
+          "control": "TENANT",
+          "opinion": "supports",
+          "rationale": "Recorded reads support separation only for the observed operations.",
+          "author_sha256": "dd847df1478735a8d068a9cc8cd1df3c7b70aaf00596a06a1a769192d24b8731"
+        },
+        {
+          "assignment": "4c554984357f2a1a1ced2498b59cf99f10d90e368d507a9fe1d86809c8da58de",
+          "control": "AUDIT",
+          "opinion": "disputes",
+          "rationale": "One of two expected events is missing.",
+          "author_sha256": "15ca5a0569bee507feabbacff919a975395166f664b6cb715ee58965b218ee84"
+        },
+        {
+          "assignment": "d481d22f14849cdb2d425d4c0fcfd993f65f2a18b1d6baab06d95091a57328cf",
+          "control": "BUILD",
+          "opinion": "needs_context",
+          "rationale": "Missing release binding and issuer verification.",
+          "author_sha256": "53b9ed1729c02b577edd8acc2022be341b1e99a4148c30fd985b9ad3471737e7"
+        },
+        {
+          "assignment": "c9e30305eb82a85631b5a23215440c3de5f058ab0732a555af9564782cd8e7bf",
+          "control": "SESSION",
+          "opinion": "needs_context",
+          "rationale": "A click alone cannot establish invalidation.",
+          "author_sha256": "1b70603ef69954fb32d162c061ece06f7d2f4674e52ad36844f6f7f36965ccef"
+        }
+      ],
+      "gaps": [],
+      "closing": {
+        "assignment": "7cc5930d6af4b81b8398529b2534abe79c9c3e1ed2282dbf7ce67da34bb3803f",
+        "summary": "Audit evidence conflicts with expected counts. Session and build evidence are incomplete. No control is verified.",
+        "author_sha256": "7b82a8d1bf32d8dffe902df26a0359278f5e6d73e6807c9bc437f0966908f180"
+      }
+    },
+    "remediation": {
+      "review": {
+        "schema": "scorchkit.saved-findings/v1",
+        "engagement_id": "3ec89cb5-2ce2-46fe-a558-ab6ea48d288c",
+        "repository": "sample/checkout",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "fixture": true,
+        "total": 2,
+        "offset": 0,
+        "results_pending": false,
+        "next_cursor": null,
+        "items": [
+          {
+            "id": "commit:demo-one",
+            "repository": "sample/checkout",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": "commit_scan",
+            "criticality": "high",
+            "status": "closed",
+            "evidence_sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "id": "imported:demo-two",
+            "repository": "sample/checkout",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "source": "imported",
+            "criticality": "low",
+            "status": "new",
+            "evidence_sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+          }
+        ],
+        "events": []
+      },
+      "decisions": []
+    }
+  },
+  "readings": [],
+  "usage": []
+}

@@ -1,0 +1,102 @@
+{
+  "schema": "scorchkit.review-status/v1",
+  "revision_label": 1,
+  "snapshot_label": 1,
+  "observed_at": null,
+  "record": {
+    "schema": "scorchkit.controls/v1",
+    "fixture": true,
+    "project": "sample/checkout",
+    "policy_version": 1,
+    "engagement_id": "3ec89cb5-2ce2-46fe-a558-ab6ea48d288c",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "purpose": "release_review",
+    "controls": [
+      {
+        "id": "TENANT"
+      },
+      {
+        "id": "SESSION"
+      },
+      {
+        "id": "AUDIT"
+      },
+      {
+        "id": "BUILD"
+      }
+    ],
+    "counts": [
+      {
+        "artifact": "1111111111111111111111111111111111111111111111111111111111111111",
+        "label": "Cargo.lock",
+        "packages": 12,
+        "citation": "5e9be958f5979ab35ec994bc3ac8de24668d14aa2549b6e276fe588fbfaab6c9"
+      },
+      {
+        "artifact": "2222222222222222222222222222222222222222222222222222222222222222",
+        "label": "package-lock.json",
+        "packages": 7,
+        "citation": "35a33006ca7a1c72e13e9eeb7e07473a2ee92e894820f3ad782271bef5814c5c"
+      },
+      {
+        "artifact": "3333333333333333333333333333333333333333333333333333333333333333",
+        "label": "tests/browser/package-lock.json",
+        "packages": 2,
+        "citation": "30a594c569a01a654b346ab594ac6b4d6cfdbc1445c79af8bc5d2fb9ece001b6"
+      }
+    ],
+    "artifacts": [
+      {
+        "kind": "cargo_lock",
+        "name": "Cargo.lock",
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      {
+        "kind": "npm_lock",
+        "name": "package-lock.json",
+        "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      {
+        "kind": "npm_lock",
+        "name": "package-lock.json",
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+      }
+    ],
+    "remediation": {
+      "review": {
+        "schema": "scorchkit.daybreak/v1",
+        "repository": "sample/checkout",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "fixture": true,
+        "engagement_id": "3ec89cb5-2ce2-46fe-a558-ab6ea48d288c",
+        "results_pending": null,
+        "next_cursor": null,
+        "total": 0,
+        "offset": 0,
+        "items": []
+      },
+      "decisions": [],
+      "collection": {
+        "repository": "sample/checkout",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repository_id_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "history_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "findings_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "findings_total": 0,
+        "outside_revision": 0,
+        "next_cursor": null,
+        "repository_scans": [],
+        "commit_scans": []
+      }
+    },
+    "stops": [
+      {
+        "id": "26f82b87-89b8-48f1-b7c9-71421ca503ad",
+        "reason": "ended",
+        "revision": "5f40454fcf63e81b0757b00f7331128ca825d609aecb53feaaf0a2eda3b1fc13"
+      }
+    ]
+  },
+  "readings": [],
+  "usage": []
+}

@@ -30,7 +30,7 @@ struct Checkpoint {
 pub(super) struct Status {
     pub(super) revision: String,
     pub(super) state: &'static str,
-    outstanding: BTreeMap<Control, &'static str>,
+    pub(super) outstanding: BTreeMap<Control, &'static str>,
     pub(super) disputed: BTreeSet<Control>,
     checkpoint: Option<Checkpoint>,
     open_cases: usize,

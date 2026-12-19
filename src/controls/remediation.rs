@@ -59,6 +59,8 @@ pub(super) struct Review {
     // Carry the validated counts to the derived handoff without changing old snapshots.
     #[serde(skip)]
     pub(super) source_records: crate::imported::Counts,
+    #[serde(skip)]
+    pub(super) results_pending: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) collection: Option<crate::imported::history::RunSummary>,
     pub(super) cases: BTreeMap<String, Case>,
@@ -177,6 +179,7 @@ pub(super) fn replay(
     Ok(Review {
         repairs,
         source_records: saved.reconciliation.source_records,
+        results_pending: saved.scope.results_pending,
         collection,
         cases: saved.cases,
         events: saved.events,
