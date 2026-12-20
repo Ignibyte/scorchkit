@@ -711,7 +711,9 @@ fn require_private_directory_metadata(metadata: &std::fs::Metadata) -> Result<()
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err(catalog_error("lifecycle path is not a regular directory"));
     }
-    require_private_mode(metadata)
+    #[cfg(unix)]
+    require_private_mode(metadata)?;
+    Ok(())
 }
 
 fn acquire_lifecycle_lock(engagement: &Engagement, root: &Path) -> Result<LifecycleLock> {
@@ -729,6 +731,7 @@ fn acquire_lifecycle_lock(engagement: &Engagement, root: &Path) -> Result<Lifecy
     if !opened.is_file() {
         return Err(catalog_error("extension lifecycle lock is not a regular file"));
     }
+    #[cfg(unix)]
     require_private_mode(&opened)?;
     fs2::FileExt::lock_exclusive(&file)?;
     #[cfg(unix)]
@@ -811,18 +814,18 @@ fn require_private_regular_file(path: &Path) -> Result<()> {
     if metadata.file_type().is_symlink() || !metadata.is_file() {
         return Err(catalog_error("lifecycle record is not a regular file"));
     }
-    require_private_mode(&metadata)
+    #[cfg(unix)]
+    require_private_mode(&metadata)?;
+    Ok(())
 }
 
+#[cfg(unix)]
 fn require_private_mode(metadata: &std::fs::Metadata) -> Result<()> {
-    #[cfg(unix)]
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    if metadata.permissions().mode() & 0o077 != 0
+        || metadata.uid() != rustix::process::geteuid().as_raw()
     {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
-        if metadata.permissions().mode() & 0o077 != 0
-            || metadata.uid() != rustix::process::geteuid().as_raw()
-        {
-            return Err(catalog_error("lifecycle state permissions or owner are not private"));
-        }
+        return Err(catalog_error("lifecycle state permissions or owner are not private"));
     }
     Ok(())
 }

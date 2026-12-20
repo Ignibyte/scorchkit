@@ -13,6 +13,7 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-review-ci-001` | Verify backup client major versions at the job boundary and build a newer checker with an explicitly selected compiler independent of the product. | `AAR-074-review-ci` |
 | `PR-scorchkit-review-application-001` | Exercise explicit source questions and cross-session switches through the installed host. Compare the previous selection and its trust inputs with the new selection. | `AAR-073-review-application` |
 | `PR-scorchkit-review-acceptance-001` | Compare each interpretation to the original control report. Check each turn and subset independently before adding usage. Keep window availability outside the immutable evidence. | `AAR-072-review-acceptance` |
 | `PR-scorchkit-status-windows-001` | Use the actual foreground terminal, compare both live captures and cleared histories, and require each rejection to match the intended reason. | `AAR-071-status-windows` |

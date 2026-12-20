@@ -42,7 +42,7 @@ jobs:
 
   test:
     name: Tests with PostgreSQL
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16-alpine
@@ -63,6 +63,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
       - uses: extractions/setup-just@v2
+      - run: bash bin/ci-tools.sh postgres
       - run: just integration
   windows:
     name: Windows process ownership
@@ -89,7 +90,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cargo install cargo-audit cargo-deny cargo-machete --locked
+      - run: cargo install cargo-audit cargo-deny --locked
+      - run: bash bin/ci-tools.sh machete
       - run: cargo audit
       - run: cargo deny check
       - run: cargo machete
@@ -106,7 +108,7 @@ jobs:
 
   coverage:
     name: Coverage
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16-alpine
@@ -128,6 +130,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo install cargo-llvm-cov --locked
       - uses: extractions/setup-just@v2
+      - run: bash bin/ci-tools.sh postgres
       - run: just coverage
 
   gate-fast:
@@ -137,7 +140,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
       - run: |
-          cargo install cargo-audit cargo-deny cargo-machete cargo-sort taplo-cli typos-cli --locked
+          cargo install cargo-audit cargo-deny cargo-sort taplo-cli typos-cli --locked
+          bash bin/ci-tools.sh machete
           pipx install semgrep
           curl -sSfL https://raw.githubusercontent.com/gitleaks/gitleaks/master/scripts/install.sh \
             | sh -s -- -b "$HOME/.local/bin"

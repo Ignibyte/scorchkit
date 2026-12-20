@@ -32,6 +32,19 @@ integrity, and simplification findings with a disposition. Validate requires a g
 A host can use `.agents/skills/scorchkit-pipeline` as an adapter to this workflow. Other agents and humans
 use the same scripts and repository state.
 
+## Match the CI tool versions
+
+Product builds use the compiler in `rust-toolchain.toml`. The dependency and
+fast jobs build cargo-machete 0.10.1 separately with Rust 1.100.0. The
+[CI setup script](../../bin/ci-tools.sh) checks both versions. Running the
+installed dependency checker does not change the compiler used by Cargo.
+
+Test and coverage jobs use PostgreSQL 16 for both the service and the client
+utilities. Check `pg_dump --version`, `pg_restore --version` and `psql --version`
+before a local upgrade rehearsal. A newer client can include restore settings
+that the older server rejects. Keep the failed-rehearsal marker, snapshot
+digest and separate restore checks intact.
+
 ## Run checks in the ScorchKit Linux VM
 
 On the development Mac, the `scorchkit` Lima guest has its own source checkout and PostgreSQL

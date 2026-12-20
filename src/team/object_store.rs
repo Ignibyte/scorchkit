@@ -120,6 +120,7 @@ impl TeamObjectStore {
                 "team object root must be a non-symlink directory".to_string(),
             ));
         }
+        #[cfg(unix)]
         require_private_root(&metadata)?;
         let root = cell.config.object_root.canonicalize().map_err(|error| {
             ScorchError::Config(format!("team object root cannot be canonicalized: {error}"))
@@ -550,6 +551,7 @@ impl TeamObjectStore {
         if metadata.file_type().is_symlink() || !metadata.is_dir() {
             return Err(ScorchError::Config("team object root identity changed".to_string()));
         }
+        #[cfg(unix)]
         require_private_root(&metadata)?;
         if self.inner.root.canonicalize()? != self.inner.root {
             return Err(ScorchError::Config("team object root identity changed".to_string()));
@@ -927,19 +929,16 @@ fn require_private_root(metadata: &std::fs::Metadata) -> Result<()> {
     }
 }
 
-#[cfg(windows)]
-fn require_private_root(_metadata: &std::fs::Metadata) -> Result<()> {
-    Ok(())
-}
-
 fn create_private_directory(path: &Path) -> Result<()> {
-    let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
+        std::fs::DirBuilder::new().mode(0o700).create(path).map_err(ScorchError::Io)
     }
-    builder.create(path).map_err(ScorchError::Io)
+    #[cfg(not(unix))]
+    {
+        std::fs::create_dir(path).map_err(ScorchError::Io)
+    }
 }
 
 fn write_private_new(path: &Path, bytes: &[u8]) -> Result<()> {
