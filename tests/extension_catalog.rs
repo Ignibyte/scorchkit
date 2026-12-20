@@ -570,6 +570,36 @@ fn lifecycle_files_are_owner_private_and_public_state_is_rejected(
 }
 
 #[test]
+fn identical_bytes_at_a_different_location_cannot_reauthorize_a_catalog(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let directory = tempfile::tempdir()?;
+    let mut fixture = fixture(directory.path())?;
+    let lifecycle = CatalogLifecycle::new(&fixture.config, &fixture.engagement);
+    let approval = approve_inspected(&lifecycle, &fixture.catalog_path, "fixture.release-1")?;
+    let before = lifecycle.status()?;
+    assert_eq!(before.transitions.len(), 1);
+    let other = directory.path().join("other");
+    fs::create_dir(&other)?;
+    let copy = other.join("catalog.json");
+    fs::copy(&fixture.catalog_path, &copy)?;
+    fixture.config.catalogs = vec![copy];
+    let changed = CatalogLifecycle::new(&fixture.config, &fixture.engagement);
+    let direct = changed
+        .inspect(&fixture.catalog_path, "fixture.release-1")
+        .expect_err("the earlier location is no longer configured");
+    let reopen = changed
+        .activate(&approval.approval_id)
+        .expect_err("a matching catalog must still come from the approved location");
+    for error in [direct, reopen] {
+        assert!(error.to_string().contains("catalog path is not explicitly configured"));
+    }
+    let status = changed.status()?;
+    assert!(status.active.is_empty());
+    assert_eq!(status.transitions, before.transitions);
+    Ok(())
+}
+
+#[test]
 fn trusted_revocation_blocks_activation_but_preserves_history(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let directory = tempfile::tempdir()?;

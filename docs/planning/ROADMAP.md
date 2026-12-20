@@ -86,7 +86,8 @@ earlier releases.
 | 077 | Attributed fictional readings | [Private preview and reading history](../guide/reader.md#ask-a-live-reader) separate each role’s observations, refusals, interruptions and usage from the formal decision. |
 | 078–079 | Native integration test selection | The [test and coverage commands](../guide/development.md) use the same Cargo target list without Windows line endings. |
 | 080 | Compact fictional answers | The [reader](../guide/reader.md#ask-a-live-reader) requests a short JSON object within the original limit. An incomplete answer keeps its reported usage and leaves the role unresolved. |
-| 081 | Windows compatibility | The [development guide](../guide/development.md) records the CLI stack reserve, stable checkout and local file publication rules. Confirm native execution in the hosted job for the proposed revision. |
+| 081 | Windows compatibility | The [development guide](../guide/development.md) records the CLI stack reserve, stable checkout and local file publication rules. The native job at 2cbc190 reached all 38 targets and narrowed the failures to catalog identity and the provider fixture. |
+| 082 | Cross-platform authorization checks | [Catalog rechecks](../architecture/extensions.md) retain the approved canonical location on Windows. The CLI policy fixture uses the built executable. Require native results on the proposed revision. |
 
 ## Milestones in order
 

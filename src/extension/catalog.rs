@@ -138,6 +138,48 @@ pub(super) fn verify_catalog(
     })
 }
 
+/// Reopen a stored approval through the configured path and require the same
+/// canonical file. Direct inspection still requires the caller's configured path.
+pub(super) fn recheck_catalog(
+    config: &ExtensionConfig,
+    engagement: &Engagement,
+    approved: &Path,
+    now: UtcTimestamp,
+) -> Result<VerifiedCatalog> {
+    #[cfg(windows)]
+    let configured = config
+        .catalogs
+        .iter()
+        .find(|path| {
+            absolute_path(path).is_ok_and(|path| matches_approved_drive_path(&path, approved))
+        })
+        .map_or(approved, PathBuf::as_path);
+    #[cfg(not(windows))]
+    let configured = approved;
+
+    let catalog = verify_catalog(config, engagement, configured, now)?;
+    if catalog.path != approved {
+        return Err(catalog_error("configured catalog differs from its approved location"));
+    }
+    Ok(catalog)
+}
+
+// canonicalize() adds a verbatim prefix to local drive paths. Do not strip
+// other namespace prefixes, fold case, or use the approved path as a new grant.
+#[cfg(windows)]
+fn matches_approved_drive_path(configured: &Path, approved: &Path) -> bool {
+    use std::path::{Component, Prefix};
+
+    let mut left = configured.components();
+    let mut right = approved.components();
+    let (Some(Component::Prefix(a)), Some(Component::Prefix(b))) = (left.next(), right.next())
+    else {
+        return false;
+    };
+    matches!((a.kind(), b.kind()), (Prefix::Disk(x), Prefix::VerbatimDisk(y)) if x == y)
+        && left.eq(right)
+}
+
 pub(super) fn verify_release(
     config: &ExtensionConfig,
     engagement: &Engagement,

@@ -17,9 +17,8 @@ use crate::engine::error::{Result, ScorchError};
 use crate::engine::policy::{Capability, EffectClass, Engagement, PolicyTarget};
 
 use super::catalog_host::{
-    catalog_error, catalog_is_present, permission_sha256, require_not_revoked,
-    validate_module_health, verify_catalog, verify_release, CatalogExecutionIdentity,
-    VerifiedRelease,
+    catalog_error, catalog_is_present, permission_sha256, recheck_catalog, require_not_revoked,
+    validate_module_health, verify_release, CatalogExecutionIdentity, VerifiedRelease,
 };
 use super::loader::{open_bounded, LoadedExtension};
 
@@ -350,7 +349,7 @@ impl<'a> CatalogLifecycle<'a> {
         let catalog_path = PathBuf::from(&approval.catalog_path);
         if catalog_is_present(&catalog_path)? {
             let catalog =
-                verify_catalog(self.config, self.engagement, &catalog_path, UtcTimestamp::now())?;
+                recheck_catalog(self.config, self.engagement, &catalog_path, UtcTimestamp::now())?;
             let sequence_is_valid = match catalog.payload.sequence.cmp(&checkpoint.sequence) {
                 std::cmp::Ordering::Less => false,
                 std::cmp::Ordering::Equal => catalog.payload_sha256 == checkpoint.payload_sha256,

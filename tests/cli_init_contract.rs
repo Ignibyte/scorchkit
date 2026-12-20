@@ -308,7 +308,9 @@ fn analyze_dispatch_reports_disabled_unavailable_and_unauthorized_states() {
     let mut unauthorized = AppConfig::default();
     unauthorized.ai.enabled = true;
     unauthorized.ai.provider = scorchkit::config::AiProviderKind::Claude;
-    unauthorized.ai.binary = Some("/bin/sh".to_string());
+    // The test binary exists on every runner and rejects the provider arguments
+    // at CLI parsing. No shell or installed model is needed for this contract.
+    unauthorized.ai.binary = Some(env!("CARGO_BIN_EXE_scorchkit").to_string());
     let unauthorized_path = write_config(directory.path(), "unauthorized.toml", &unauthorized);
     let unauthorized_output = run_cli(
         directory.path(),
