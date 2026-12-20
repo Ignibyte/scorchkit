@@ -37,6 +37,11 @@ async fn main() {
     let review_output = matches!(cli.command, scorchkit::cli::args::Commands::Review { .. });
     #[cfg(not(feature = "team"))]
     let review_output = false;
+    // Even a slow-query warning must stay out of the webhook JSON document.
+    #[cfg(feature = "storage")]
+    let webhook_output = matches!(cli.command, scorchkit::cli::args::Commands::Webhook { .. });
+    #[cfg(not(feature = "storage"))]
+    let webhook_output = false;
     #[cfg(feature = "mcp")]
     let stdio = matches!(
         cli.command,
@@ -47,6 +52,7 @@ async fn main() {
     let stdio = false;
     if stdio
         || review_output
+        || webhook_output
         || matches!(
             cli.command,
             scorchkit::cli::args::Commands::ReviewFindings { .. }

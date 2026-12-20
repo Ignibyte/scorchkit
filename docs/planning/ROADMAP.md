@@ -88,7 +88,8 @@ earlier releases.
 | 080 | Compact fictional answers | The [reader](../guide/reader.md#ask-a-live-reader) requests a short JSON object within the original limit. An incomplete answer keeps its reported usage and leaves the role unresolved. |
 | 081 | Windows compatibility | The [development guide](../guide/development.md) records the CLI stack reserve, stable checkout and local file publication rules. The native job at 2cbc190 reached all 38 targets and narrowed the failures to catalog identity and the provider fixture. |
 | 082 | Cross-platform authorization checks | [Catalog rechecks](../architecture/extensions.md) retain the approved canonical location on Windows. The CLI policy fixture uses the built executable. Hosted Windows passed 37 of 38 test executables on d73a281. Catalog rechecks still failed. |
-| 083 | Windows catalog location | [Approved location checks](../architecture/extensions.md) compare the complete canonical location. A second catalog with identical original bytes cannot hide a revocation. Check the native job on each proposed release. |
+| 083 | Windows catalog location | [Approved location checks](../architecture/extensions.md) compare the complete canonical location. A second catalog with identical original bytes cannot hide a revocation. [Windows CI](https://github.com/Ignibyte/scorchkit/actions/runs/50585191209) passed all 21 catalog cases on 7e8903b. |
+| 084 | Webhook JSON output | The [CLI](../architecture/hooks.md) keeps query diagnostics and slow database warnings on stderr. The public test parses the entire list response with query tracing enabled. |
 
 ## Milestones in order
 

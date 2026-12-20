@@ -83,5 +83,10 @@ Delivery is at-least-once across a worker crash after remote acceptance but befo
 Every request includes stable `X-ScorchKit-Delivery-Id` and one-based
 `X-ScorchKit-Delivery-Attempt` headers so receivers can enforce idempotency.
 
-CLI operators can use `scorchkit webhook list`, `status`, `audit`, and `run-due`. Stateful MCP runs
-the same recovery and delivery pass in the background; webhook-enabled stateless MCP startup fails.
+CLI operators can use `scorchkit webhook list`, `status`, `audit`, and `run-due`.
+Each successful command writes a single JSON document to stdout. Errors and
+tracing diagnostics, including slow database warnings, go to stderr. Keep
+the streams separate when piping the result to a JSON reader.
+
+Stateful MCP runs the same recovery and delivery pass in the background.
+Webhook-enabled stateless MCP startup fails.

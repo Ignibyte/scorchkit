@@ -303,17 +303,34 @@ fn test_cli_webhook_list_and_invalid_status_contract() {
         .args(["webhook", "list", "--database-url", &database_url])
         .output()
         .expect("list webhook deliveries");
-    assert!(list.status.success(), "{}", String::from_utf8_lossy(&list.stderr));
+    assert!(list.status.success(), "webhook list failed");
     assert!(serde_json::from_slice::<serde_json::Value>(&list.stdout)
         .expect("webhook list JSON")
         .is_array());
 
-    Command::cargo_bin("scorchkit")
+    // Exercise the same diagnostic stream as a slow query without depending on timing.
+    let traced = Command::cargo_bin("scorchkit")
         .unwrap()
+        .env("RUST_LOG", "sqlx::query=debug")
+        .args(["webhook", "list", "--database-url", &database_url])
+        .output()
+        .expect("list webhook deliveries with query diagnostics");
+    assert!(traced.status.success());
+    assert!(serde_json::from_slice::<serde_json::Value>(&traced.stdout)
+        .expect("webhook list JSON with query diagnostics")
+        .is_array());
+    let diagnostics = String::from_utf8_lossy(&traced.stderr);
+    assert!(diagnostics.contains("DEBUG") || diagnostics.contains("WARN"));
+
+    let invalid = Command::cargo_bin("scorchkit")
+        .unwrap()
+        .env("RUST_LOG", "sqlx::query=debug")
         .args(["webhook", "status", "not-a-uuid", "--database-url", &database_url])
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains("invalid webhook delivery UUID"));
+        .output()
+        .expect("check invalid webhook status");
+    assert!(!invalid.status.success());
+    assert!(invalid.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid webhook delivery UUID"));
 }
 
 /// Job commands fail explicitly when `PostgreSQL` was not configured.
