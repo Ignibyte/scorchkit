@@ -1,7 +1,7 @@
 {
   "schema": "scorchkit.release-policy/v1",
   "package": "scorchkit",
-  "repository": "Ignibyte/scorch_kit",
+  "repository": "Ignibyte/scorchkit",
   "workflow": ".github/workflows/release.yml",
   "toolchain": "1.96.0",
   "features": [

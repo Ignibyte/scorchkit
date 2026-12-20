@@ -9,9 +9,19 @@ back to the exact revision and see what still needs proof.
 [Follow a round](#how-a-review-works) · [Build the CLI](#install) ·
 [Defensive test plan](docs/guide/defensive-review.md) · [Roadmap](docs/planning/ROADMAP.md) · [Read-only tmux view](docs/guide/tmux-status.md) · [Observed answers](docs/guide/reader-comparison.md)
 
-On Apple silicon, [install a verified reader candidate](docs/guide/reader-install.md)
-and try `omp sample`. To use your own trusted folder, run `omp enroll LABEL`
-once and type `omp` there. The [saved-review application](docs/guide/reader.md)
+## Open a saved review in OMP
+
+On Apple silicon, [verify and install the private reader](docs/guide/reader-install.md)
+once. It includes OMP, six role files and a fictional sample. The reader
+needs no compiler, Python, database or VM. The [tagged CLI](docs/guide/releases.md)
+has a separate release process.
+
+In a new terminal use `omp sample` to try the example. In a trusted project
+folder, run `omp enroll LABEL` once. If the project is already enrolled,
+just type `omp` there. Confirm the project and review shown in the header.
+A previous chat launcher may still open in unrelated folders.
+
+The [saved-review application](docs/guide/reader.md)
 answers questions locally about the selected report. Ask “What is still
 open?” and then “Show source”. For a fictional record, `preview manager`
 or `preview panel` shows the exact data and audience for an optional

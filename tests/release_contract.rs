@@ -5,6 +5,7 @@ use std::{fs, path::Path};
 const CHECKOUT_SHA: &str = "de0fac2e4500dabe0009e67214ff5f5447ce83dd";
 const UPLOAD_SHA: &str = "043fb46d1a93c77aae656e7c1c64a875d1fc6a0a";
 const DOWNLOAD_SHA: &str = "3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c";
+const REPOSITORY: &str = "Ignibyte/scorchkit";
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -25,7 +26,7 @@ fn release_policy_is_exact_and_bounded() {
         serde_json::from_str(&read("release/policy.json")).expect("release policy JSON");
     assert_eq!(policy["schema"], "scorchkit.release-policy/v1");
     assert_eq!(policy["package"], "scorchkit");
-    assert_eq!(policy["repository"], "Ignibyte/scorch_kit");
+    assert_eq!(policy["repository"], REPOSITORY);
     assert_eq!(policy["toolchain"], "1.96.0");
     assert_eq!(policy["features"], serde_json::json!(["infra", "cloud", "mcp"]));
     assert_eq!(policy["budgets"]["binary_bytes"], 150 * 1024 * 1024);
@@ -95,6 +96,10 @@ fn release_manifest_schema_is_closed_and_exact() {
     let schema: serde_json::Value =
         serde_json::from_str(&read("release/scorchkit-release-manifest.schema.json"))
             .expect("manifest schema JSON");
+    assert_eq!(
+        schema["$id"],
+        format!("https://github.com/{REPOSITORY}/blob/main/release/scorchkit-release-manifest.schema.json")
+    );
     assert_eq!(schema["additionalProperties"], false);
     assert_eq!(schema["properties"]["schema"]["const"], "scorchkit.release-manifest/v1");
     assert_eq!(schema["properties"]["name"]["const"], "scorchkit");
@@ -115,9 +120,35 @@ fn release_manifest_schema_is_closed_and_exact() {
     }
 }
 
+fn check_distribution_identity(workflow: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let policy: serde_json::Value = serde_json::from_str(&read("release/policy.json"))?;
+    let project = format!("https://github.com/{REPOSITORY}");
+    let plugin: serde_json::Value = serde_json::from_str(&read("plugins/scorchkit/manifest.json"))?;
+    assert_eq!(plugin["homepage"], project);
+    assert_eq!(plugin["repository"], project);
+    assert_eq!(plugin["interface"]["websiteURL"], project);
+    let identity = format!("{project}/.github/workflows/release.yml@refs/tags/TAG");
+    let template =
+        policy["signing"]["identity_template"].as_str().ok_or("missing signing template")?;
+    assert_eq!(template.replace("{repository}", REPOSITORY).replace("{tag}", "TAG"), identity);
+    let expected = template
+        .replace("{repository}", "${{ github.repository }}")
+        .replace("{tag}", "${{ needs.preflight.outputs.tag }}");
+    let identities: Vec<_> = workflow
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("RELEASE_IDENTITY: "))
+        .collect();
+    assert_eq!(identities, [expected.as_str(); 3]);
+    let guide = read("docs/guide/releases.md");
+    assert!(guide.lines().any(|line| line == identity));
+    assert!(guide.contains(&format!("--certificate-identity \"{identity}\"")));
+    Ok(())
+}
+
 #[test]
 fn release_workflow_is_pinned_least_privilege_and_draft_first() {
     let workflow = read(".github/workflows/release.yml");
+    check_distribution_identity(&workflow).expect("distribution identity metadata");
     for line in workflow.lines().filter(|line| line.trim_start().starts_with("uses:")) {
         let reference = line
             .split('@')

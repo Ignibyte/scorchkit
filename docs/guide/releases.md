@@ -1,5 +1,9 @@
 # ScorchKit releases
 
+For a private Apple silicon OMP build, follow the [saved-review installer
+guide](reader-install.md). That package has its own verification key and
+recovery process. This page covers tagged CLI releases.
+
 ScorchKit releases are raw, target-named binaries qualified from one immutable semantic-version tag.
 The release workflow builds every target twice from different clean paths, rejects unequal bytes,
 then publishes only after the complete artifact set, checksums, SBOMs, provenance, and signatures
@@ -63,22 +67,23 @@ signed.
 ## Signature verification
 
 Cosign 3.1.2 creates one keyless Sigstore bundle beside every binary, SBOM, manifest, checksum
-document, and provenance statement. The certificate identity for tag `TAG` is:
+document, and provenance statement. For a tag named `TAG`, require the
+following exact workflow identity.
 
 ```text
-https://github.com/Ignibyte/scorch_kit/.github/workflows/release.yml@refs/tags/TAG
+https://github.com/Ignibyte/scorchkit/.github/workflows/release.yml@refs/tags/TAG
 ```
 
 The verifier requires that exact identity, the GitHub OIDC issuer, and the release's full workflow
 SHA. Cosign v3 removed the former `--offline` option. Network-independent verification instead uses
 the bundle's embedded certificate/transparency proof and the checksum-pinned
-`sigstore-trusted-root.json` installed by the release qualifier:
+`sigstore-trusted-root.json` installed by the release qualifier.
 
 ```bash
 cosign verify-blob ASSET \
   --bundle ASSET.sigstore.json \
   --trusted-root sigstore-trusted-root.json \
-  --certificate-identity "https://github.com/Ignibyte/scorch_kit/.github/workflows/release.yml@refs/tags/TAG" \
+  --certificate-identity "https://github.com/Ignibyte/scorchkit/.github/workflows/release.yml@refs/tags/TAG" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
   --certificate-github-workflow-sha FULL_GIT_SHA
 ```

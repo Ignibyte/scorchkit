@@ -1018,6 +1018,10 @@ PY
     tag="v3.0.0"
     revision="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     epoch=1700000000
+    PATH="$fake_bin:$PATH" expect_failure "former repository spelling" \
+        assemble_stage "$stage" "$tag" "$revision" "Ignibyte/scorch_kit" "$epoch"
+    PATH="$fake_bin:$PATH" expect_failure "different source repository" \
+        assemble_stage "$stage" "$tag" "$revision" "$repository-other" "$epoch"
     PATH="$fake_bin:$PATH" assemble_stage "$stage" "$tag" "$revision" "$repository" "$epoch"
     verify_stage "$stage"
 
@@ -1054,6 +1058,11 @@ PY
 
     cp -- "$stage/$PROVENANCE_NAME" "$work/provenance"
     cp -- "$stage/$CHECKSUM_NAME" "$work/checksums"
+    jq --arg other "$(identity_for "$repository-other" "$tag")" \
+        '.predicate.runDetails.builder.id = $other' \
+        "$work/provenance" > "$stage/$PROVENANCE_NAME"
+    write_checksums "$stage"
+    expect_failure "different provenance builder" verify_stage "$stage"
     jq '.predicate.buildDefinition.externalParameters.features = ["infra"]' \
         "$work/provenance" > "$stage/$PROVENANCE_NAME"
     write_checksums "$stage"

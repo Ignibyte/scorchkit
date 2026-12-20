@@ -1,13 +1,13 @@
 {
   "name": "scorchkit",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Inspect local ScorchKit projects, existing work and evidence through reviewed MCP operations.",
   "author": {
     "name": "Ignibyte",
     "url": "https://github.com/Ignibyte"
   },
-  "homepage": "https://github.com/Ignibyte/scorch_kit",
-  "repository": "https://github.com/Ignibyte/scorch_kit",
+  "homepage": "https://github.com/Ignibyte/scorchkit",
+  "repository": "https://github.com/Ignibyte/scorchkit",
   "license": "MIT",
   "keywords": [
     "security",
@@ -29,7 +29,7 @@
       "Read",
       "Write"
     ],
-    "websiteURL": "https://github.com/Ignibyte/scorch_kit",
+    "websiteURL": "https://github.com/Ignibyte/scorchkit",
     "defaultPrompt": [
       "Inspect my existing ScorchKit project.",
       "Summarize the progress of my current ScorchKit job.",

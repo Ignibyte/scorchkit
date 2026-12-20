@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/Ignibyte/scorch_kit/blob/main/release/scorchkit-release-manifest.schema.json",
+  "$id": "https://github.com/Ignibyte/scorchkit/blob/main/release/scorchkit-release-manifest.schema.json",
   "title": "ScorchKit release manifest v1",
   "type": "object",
   "additionalProperties": false,

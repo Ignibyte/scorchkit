@@ -90,6 +90,7 @@ earlier releases.
 | 082 | Cross-platform authorization checks | [Catalog rechecks](../architecture/extensions.md) retain the approved canonical location on Windows. The CLI policy fixture uses the built executable. Hosted Windows passed 37 of 38 test executables on d73a281. Catalog rechecks still failed. |
 | 083 | Windows catalog location | [Approved location checks](../architecture/extensions.md) compare the complete canonical location. A second catalog with identical original bytes cannot hide a revocation. [Windows CI](https://github.com/Ignibyte/scorchkit/actions/runs/50585191209) passed all 21 catalog cases on 7e8903b. |
 | 084 | Webhook JSON output | The [CLI](../architecture/hooks.md) keeps query diagnostics and slow database warnings on stderr. The public test parses the entire list response with query tracing enabled. |
+| 085 | Release source identity | The [release guide](../guide/releases.md) and package metadata identify the canonical repository. The verification rehearsal rejects the former spelling and an unrelated source. The [private reader](../guide/reader-install.md) uses a separate package and verification key. |
 
 ## Milestones in order
 

@@ -5,6 +5,7 @@ All notable changes to ScorchKit will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Aligned the [release verification guide](docs/guide/releases.md), policy, schema URL and plugin links with Ignibyte/scorchkit and verified rejection of alternate source and builder identities (TICKET-085).
 - The webhook CLI now keeps database warnings and tracing on stderr so a JSON reader can parse the complete response on stdout (TICKET-084).
 - The [Windows catalog recheck](docs/architecture/extensions.md) compares full authorized locations when directory spellings differ and preserves the revocation decision in the presence of a matching copy (TICKET-083).
 - A [stored catalog approval](docs/architecture/extensions.md) can recheck the same configured Windows drive path after canonicalization. The CLI policy fixture works without a Unix shell (TICKET-082).
