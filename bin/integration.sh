@@ -6,11 +6,12 @@ metadata="$(cargo metadata --locked --no-deps --format-version 1)"
 names="$(jq -er '[.packages[].targets[] | select(.kind == ["test"]) | .name] | unique | if length > 0 then .[] else error("no integration targets") end' <<< "$metadata")"
 targets=()
 while IFS= read -r name; do
-    targets+=(--test "$name")
+    # Native Windows jq emits CRLF. Bash read consumes only the LF.
+    targets+=(--test "${name%$'\r'}")
 done <<< "$names"
 
 case "${1:-integration}" in
-    integration) exec cargo test --workspace --all-features --locked "${targets[@]}" ;;
+    integration) exec cargo test --workspace --all-features --locked --no-fail-fast "${targets[@]}" ;;
     coverage)
         exec cargo llvm-cov --workspace --all-features --locked "${targets[@]}" \
             --ignore-filename-regex '(^|/)main\.rs$' --fail-under-lines "${2:-62}"
