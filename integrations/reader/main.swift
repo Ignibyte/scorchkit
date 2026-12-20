@@ -6,6 +6,7 @@ ScorchKit saved reviews in OMP
   omp sample                Open the installed sample project
   omp enroll LABEL          Register this folder and add the two sample records
   omp status                Show the selected review locally
+  omp limit N               Set the project's UTC daily reading limit (0 to 12)
   omp select LABEL          Select an existing review
   omp import LABEL PINS     Read a new review-status document from stdin
   omp --check               Verify this installation without contacting a provider
@@ -90,6 +91,10 @@ func run() throws {
     let project = try Project(app)
     let desk = Conversation(project)
     if args.isEmpty || args == ["sample"] { try interactive(desk); return }
+    if args.count == 2 && args[0] == "limit", let value = Int(args[1]) {
+        print(try desk.live.setLimit(value))
+        return
+    }
     if args.count == 2 && args[0] == "select" {
         try project.select(args[1].uppercased())
     } else if args.count >= 3 && args[0] == "import" {

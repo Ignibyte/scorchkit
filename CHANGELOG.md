@@ -14,6 +14,7 @@ All notable changes to ScorchKit will be documented in this file.
 - The engine accepts specialists and an independent closer through a [vendor-neutral host contract](docs/guide/review-host.md). Replace old plugin pins and remove retired AI adapter settings. Built-in inference defaults to disabled. New saved findings use `scorchkit.saved-findings/v1`. Historical snapshots retain their original provenance (TICKET-061).
 
 ### Added
+- The [OMP project reader](docs/guide/reader.md#ask-a-live-reader) supports a private preview, six optional DeepSeek interpretations of fictional summaries and separate history with interruption, spending and withdrawal controls (TICKET-077).
 - The [signed Mac candidate](docs/guide/reader-install.md) adds offline setup, zsh discovery, a sample project, optional Keychain provisioning, rollback and recovery of an existing chat launcher (TICKET-075).
 - The [project reader](docs/guide/reader.md) opens a saved review in an isolated OMP terminal on Apple silicon. The delivery gate checks ordinary questions, the original local projection and restart across two projects (TICKET-073).
 - The [two-reader comparison](docs/guide/reader-comparison.md) records four live answers on fictional data. The [acceptance record](docs/planning/REVIEW-ACCEPTANCE.md) covers 13 scenarios, including offline replay of every claim in both windows (TICKET-072).

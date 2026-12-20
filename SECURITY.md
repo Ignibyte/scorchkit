@@ -246,6 +246,35 @@ does not authenticate a project or establish authority to disclose a report.
   supplied to OMP. Use a trusted account, terminal, OS and publisher build.
   After a forced shutdown, treat leftover temporary directories as sensitive.
 
+### Optional fictional readings
+
+The [operator reading](docs/guide/reader.md#ask-a-live-reader) is a separate
+host action outside the scanner and model analysis service. Only the
+synthetic status projection is eligible. Its fixture label is an operator
+assertion. A private label or digest cannot authorize disclosure.
+
+- **Credential use and outbound HTTPS** require a new local decision. The
+  trusted, verified OMP interface displays the summary, questions, model and
+  recipients. The host binds a single-use, three-minute confirmation to that
+  offer. Each send rechecks the original bytes, approved CLI projection and
+  role file. Only the parent can load its Keychain credential after audit.
+  It uses one fixed Blackfrost origin, the displayed model, system TLS trust,
+  no cookies, redirects, tool protocol, automatic retries or fallbacks.
+  The request limit is 2 KiB. The response limit is 64 KiB with a 30-second
+  resource timeout and a 35-second host deadline. The provider can retain
+  received data under its own terms. Use only authorized fictional material.
+- **Local state** includes the daily project request allowance, separate
+  attributed interpretations and status events. An audited intent and a
+  reserved attempt precede each send. Interruption preserves the unanswered
+  state. Answers never enter the evidence store or drive further actions.
+  Check the original report independently. The confirmation code and raw
+  responses are excluded from long-term storage. Withdrawal hides previous
+  interpretations without deleting the private journal or provider copies.
+  Keep the original account, clock and journal trusted. Restoring an older
+  backup can also restore an older spending count.
+
+### Local package
+
 The [native candidate installer](docs/guide/reader-install.md) is a separate
 operator action. It has no network step. The publisher supplies a public
 verification key and installer digest independently. Verify both before
@@ -265,7 +294,7 @@ The recorded source revision is an assertion by the builder.
   command. An ordinary launch outside a project rechecks that copy and
   transfers control to the original program with its original privileges.
   Its separate settings and access policy apply there.
-- Credential use requires an explicit provisioning or check command. A
+- Credential setup and offline checks require an explicit command. A
   private input stream supplies at most 4 KiB in 15 seconds. Use an
   authenticated local session. The reader records the operation and accesses
   a separate, version-specific Keychain item without attempting to transfer

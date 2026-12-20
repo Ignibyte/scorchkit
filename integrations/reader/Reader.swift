@@ -20,8 +20,13 @@ struct Facts: Decodable {
     let panel: Panel?
 }
 struct Display: Decodable {
+    struct SavedReading: Decodable {
+        let role, state: String
+        let disagreements: [String]
+    }
     let source, freshness: String
     let record: Facts?
+    let readings: [SavedReading]
 }
 struct Preview: Decodable {
     let snapshot_id: String?

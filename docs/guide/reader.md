@@ -27,6 +27,63 @@ Try these questions in order.
 The application only knows the imported records. The [simulated panel](omp.md)
 is a separate exercise. Its opinions have no authority to approve a release.
 
+## Ask a live reader
+
+Inside OMP, type `preview manager` for a single interpretation or
+`preview panel` for all six. Use `next` to see the whole offer. The host
+uses the [Blackfrost chat endpoint](https://blackfrostai.com/api/quickstart)
+with `DeepSeek-V4.1-Flash-1214-Derisked` for each separate text request.
+All six roles use the same model. A separate context for the closing
+opinion provides no evidence of a different underlying model or person.
+Reports and ordinary questions work without a provider or network.
+
+1. Confirm the project, revision, snapshot and source on the Mac. Only
+   fictional summaries with known case counts are eligible. Verify the
+   contents yourself before granting permission. Use nonsensitive samples.
+2. Review the proposed recipients, common facts, fixed role questions and
+   allowance. The numeric revision and snapshot labels appear in the shared
+   summary. Your typed question, project and review aliases, private IDs,
+   imported opinions, credentials and report file stay out of the model input.
+3. To withhold a proposed role, type `decline Session` or another listed
+   name. Withholding a specialist also holds the closing reader. The offer
+   changes. To proceed, type `share` followed by the current short code.
+   The offer expires after three minutes. Its code is valid once for
+   the displayed version and audience. Changing the review cancels it.
+   No new role starts after expiry, even within a confirmed round.
+4. Watch progress or use `readings`. Try `readings Tenancy` to view one
+   answer, `readings 1` to open the first round on that source, and
+   `show source` to compare the local report. The client checks the model
+   field returned by the API. It cannot attest to the backend.
+5. Type `stop readers` to cancel the outstanding request and retain
+   completed work. `withdraw` also hides earlier readings for this exact
+   source, including aliases. Local audit and reading files remain private
+   on the Mac. Neither command can recall data already sent. Check the
+   provider’s terms before sharing.
+
+An interrupted request remains unresolved after restart. A refusal,
+malformed answer, timeout or unavailable provider stops further dispatch.
+There is no automatic retry. A new round needs a new decision. The formal
+case counts and controls come from ScorchKit. The app compares the reader’s
+three structured claims with that report. Review free text yourself.
+
+### Limits and account setup
+
+Use the [staged Keychain check](reader-install.md#prepare-an-update)
+before using a prepared account. The OMP child never receives the key.
+From an enrolled folder with the review closed, `omp limit 0` disables
+requests for that project. `omp limit 6` permits up to six attempts per UTC
+day. The initial and maximum allowance is 12. The host checks the entire
+offer fits first and counts an attempt before each send, even if the
+response is lost. A project keeps up to 96 rounds. A full or unreadable
+history stops new readings and leaves the original report accessible.
+
+The app budgets USD 0.003 per request and limits each output to 512 tokens.
+This local allowance cannot enforce the provider’s invoice. Estimates use
+the [Blackfrost rates](https://blackfrostai.com/pricing) checked on 20
+December 2026 UTC. Per million tokens, input was USD 0.40, cached input
+USD 0.04 and output USD 1.50 including reasoning. Missing usage stays
+unknown. A provider statement is required to establish actual charges.
+
 ## Work with your records
 
 Use `omp enroll LABEL` in a trusted directory to register that exact location

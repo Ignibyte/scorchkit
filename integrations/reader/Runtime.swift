@@ -11,7 +11,13 @@ func sessionFolder() throws -> URL {
     return temp
 }
 
-private func dispatch(_ desk: Conversation, _ dir: URL) throws {
+private struct Progress: Encodable {
+    let id: String
+    let step: Int
+    let rows: [String]
+}
+
+private func dispatch(_ desk: Conversation, _ dir: URL, _ active: inout String) throws {
     let inbox = dir.appendingPathComponent("request")
     guard exists(inbox) else { return }
     let request = try JSONDecoder().decode(Input.self, from: privateFile(inbox, limit: 16384))
@@ -26,6 +32,25 @@ private func dispatch(_ desk: Conversation, _ dir: URL) throws {
         rows = ["Review unavailable. Check your local installation and saved data."]
     }
     try store(rows, dir.appendingPathComponent(request.id))
+    active = request.id
+}
+
+private func advance(_ desk: Conversation, _ dir: URL, _ active: String, _ step: inout Int,
+                     maySend: () -> Bool) throws {
+    guard desk.live.active else { return }
+    let rows: [String]
+    do {
+        guard try desk.live.advance(maySend: maySend), desk.live.following else { return }
+        let view = try desk.project.load(desk.label)
+        rows = try desk.title(view) + desk.live.display(view)
+    } catch {
+        do { try desk.live.stop("Reading interrupted") }
+        catch { desk.live.abort() }
+        guard desk.live.following else { return }
+        rows = ["Reading interrupted. No retry. Check the selected source and type “readings”."]
+    }
+    step += 1
+    try store(Progress(id: active, step: step, rows: rows), dir.appendingPathComponent("progress"))
 }
 
 // The interactive child must stay in the foreground terminal job. A background group would
@@ -113,6 +138,7 @@ func interactive(_ desk: Conversation) throws {
     ]
     try desk.project.audit("open")
     let pid = try launch(command, env: env, in: work)
+    defer { try? desk.live.stop("Session closed") }
     let stop = DispatchSemaphore(value: 0)
     let listeners = [SIGHUP, SIGTERM, SIGINT].map { number in
         signal(number, SIG_IGN)
@@ -124,6 +150,8 @@ func interactive(_ desk: Conversation) throws {
     defer { listeners.forEach { $0.cancel() } }
     var status: Int32 = 0
     var ended = false
+    var active = ""
+    var step = 0
     defer {
         if !ended {
             kill(pid, SIGKILL)
@@ -136,11 +164,24 @@ func interactive(_ desk: Conversation) throws {
         if returned == pid { ended = true; break }
         if returned < 0 && errno != EINTR { ended = true; throw ReviewProblem.message("Lost OMP session.") }
         try require(ProcessInfo.processInfo.systemUptime < expires, "Session expired. Open omp again.")
-        try dispatch(desk, inbox)
+        try dispatch(desk, inbox, &active)
         if stop.wait(timeout: .now() + .milliseconds(40)) == .success {
             try desk.project.audit("interrupted")
             throw ReviewProblem.message("Review session interrupted.")
         }
+        try advance(desk, inbox, active, &step) {
+            // An input, terminal exit or shutdown during the private checks takes priority.
+            if stop.wait(timeout: .now()) == .success {
+                stop.signal()
+                return false
+            }
+            guard !exists(inbox.appendingPathComponent("request")),
+                  ProcessInfo.processInfo.systemUptime < expires else { return false }
+            let result = waitpid(pid, &status, WNOHANG)
+            if result == pid { ended = true }
+            return result == 0
+        }
+        if ended { break }
     }
     try require(status == 0, "OMP exited before completing the session.")
     try desk.checkpoint()

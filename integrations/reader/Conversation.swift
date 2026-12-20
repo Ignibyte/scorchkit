@@ -44,9 +44,13 @@ extension Source {
 
 final class Conversation {
     let project: Project
+    let live: LiveReview
     var label: String { project.index.selected }
 
-    init(_ project: Project) { self.project = project }
+    init(_ project: Project) {
+        self.project = project
+        live = LiveReview(project)
+    }
 
     private var lastSession: URL { project.root.appendingPathComponent("state/last.json") }
 
@@ -87,7 +91,17 @@ final class Conversation {
     }
 
     func reply(_ request: String) throws -> [String] {
+        live.following = false
         try require(request.utf8.count <= 2048, "Question too long. Nothing sent.")
+        // Withdrawal must still work if the original record has disappeared.
+        if request.lowercased() == "withdraw" {
+            try live.withdraw()
+            return ["Sharing withdrawn for this source. Earlier readings hidden. Already sent data cannot be recalled."]
+        }
+        if ["stop readers", "cancel"].contains(request.lowercased()) {
+            try live.stop()
+            return ["Reading stopped. No automatic retries. Type “readings” for the saved progress."]
+        }
         let phrase = request.lowercased().split(whereSeparator: {
             !$0.isLetter && !$0.isNumber && $0 != "-" && $0 != "_"
         }).map(String.init)
@@ -119,10 +133,14 @@ final class Conversation {
         }
         let changed = !targets.isEmpty
         if let target = targets.first {
+            try live.stop("Review changed")
             try project.select(target)
         }
         let preview = try project.load(label)
         let start = title(preview)
+        if !changed, let lines = try live.command(request, preview) {
+            return start + lines
+        }
         let hint = "Ask what is unresolved, who replied, or type “show source” or “help”."
         if has("source","report","proof") && !has("missing","need","needed") {
             return start + preview.screen.split(separator: "\n").map(String.init) +
@@ -134,7 +152,9 @@ final class Conversation {
                 "What is still open?    Show the status report.    What evidence is missing?",
                 "Roles: Manager, Tenancy, Session, Audit, Build, Closing reviewer.",
                 "Saved replies and signed checks are different. Only ScorchKit computes the decision.",
-                "Local reader offline. Use /quit to exit. Reopening this folder restores your selection."
+                live.hint(),
+                "Preview a role, decline ROLE, or share the displayed code. Only fictional summaries are eligible.",
+                "Use “readings” for live results, “stop readers” to stop, “withdraw” to hide prior readings or /quit to exit."
             ]
         }
         guard let facts = preview.view.record else {
@@ -145,6 +165,13 @@ final class Conversation {
             ($0.control == "TENANT" && has("tenancy")) }
         let specific = !detail.isEmpty || has("missing","gaps","controls","evidence","unexamined")
         var body = start
+        for item in preview.view.readings where !item.disagreements.isEmpty {
+            body.append("Saved " + item.role + " (" + words(item.state) + ") disagrees on " +
+                        item.disagreements.map(words).joined(separator: ", ") + ".")
+        }
+        if request.isEmpty || changed || has("reviewers","answered","replied","status","live") {
+            body.append(live.hint())
+        }
         if has("restart","changed","since","yesterday") {
             body.append(try changes())
         }

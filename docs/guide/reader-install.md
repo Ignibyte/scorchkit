@@ -68,7 +68,9 @@ and conflicting credentials. The staged `omp --reader-check` verifies
 Keychain access without a request. Use `--require-reader` last on the install
 command to withhold activation if this check fails. Each release uses a
 separate Keychain entry. Removal preserves credentials. Changing the
-credential or erasing it is a separate operator decision.
+credential or erasing it is a separate operator decision. A positive check
+does not establish a response. Use the [fictional reading walkthrough](reader.md#ask-a-live-reader)
+for the separate, optional live check.
 
 ## Restore or remove
 

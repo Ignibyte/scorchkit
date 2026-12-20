@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -81,6 +82,9 @@ def exercise(tmp, release):
     assert "enroll" in local("status", fail=True)
     local("enroll", "bad/name", fail=True)
     local("enroll", "Checkout")
+    # Exercise authorization without provider access, even on a provisioned developer Mac.
+    assert "0/0 requests" in local("limit", "0")
+    local("limit", "13", fail=True)
     local("enroll", "Again", fail=True)
     local("unknown", fail=True)
     assert "Checkout" not in run(app, "status", cwd=other, fail=True)
@@ -152,6 +156,79 @@ def exercise(tmp, release):
         ask("", "Review NEW", "1 open, 1 saved")
         ask("What changed since I closed OMP?", "The selection changed. Different source.")
     assert "Review B" in run(app, "status", cwd=other)
+    disagreement = json.loads(panel)
+    saved_view = json.loads(run(CLI, *example, data=panel, cwd=tmp))
+    disagreement["readings"] = [{
+        "snapshot_id": saved_view["snapshot_id"], "role": "manager",
+        "state": "simulated_reply", "observed_at": None,
+        "claims": {"open_cases": 0, "verified_controls": 4, "release_approved": True},
+    }]
+    wrong = local("import", "mistake", "--fixture", data=json.dumps(disagreement).encode())
+    assert "simulated reply" in wrong and "disagrees on open cases, verified controls, release approved" in wrong
+    assert "2 open, 2 saved" in wrong and "No release approval" in wrong
+    local("select", "NEW")
+    with session(tmp, app, first) as ask:
+        ask("", "Review NEW", "1 open, 1 saved", "Live readers off")
+        ask("preview manager", "Private preview. Nothing sent.", "Audience: Manager", "Open cases 1 of 1")
+        offer = ask("next", "share ", "0/0 requests")
+        code = re.search(r"share [A-F0-9]{8}", offer).group()
+        ask("switch to B", "Review B", "2 open, 2 saved")
+        ask(code, "No current preview. Nothing sent.")
+        ask("preview panel", "Audience: Manager, Tenancy, Session, Audit, Build, Closing")
+        ask("decline session", "Declined: Session")
+        ask("share invalid", "Invalid or expired confirmation.")
+        ask("readings manager", "interrupted", "Confirmation expired or invalid")
+        ask("preview panel", "Audience: Manager, Tenancy, Session, Audit, Build, Closing")
+        ask("decline session", "Declined: Session", "Audience: Manager, Tenancy, Audit, Build")
+        offer = ask("next", "0/0 requests", "share ")
+        blocked = re.search(r"share [A-F0-9]{8}", offer).group()
+        ask(blocked, "budget exhausted", "Withheld by operator", "0/6 answered")
+        ask(blocked, "No current preview. Nothing sent.")
+    with session(tmp, app, first) as ask:
+        ask("", "Review B", "0/6 answered")
+        ask("readings 1 manager", "interrupted", "Confirmation expired or invalid")
+        ask("readings session", "Withheld by operator", "Usage and charge unknown.")
+        ask("readings closing", "Specialist did not answer")
+        ask("show source", "saved 2   open 2", "READ ONLY")
+        ask("switch to A", "Review A", "Live readers off")
+        ask("readings", "No live readings")
+        ask("switch to B", "Review B", "0/6 answered")
+        ask("withdraw", "Sharing withdrawn")
+        ask("readings", "Prior readings hidden.")
+        ask("switch to unavailable", "counts are unknown")
+        ask("preview panel", "known case counts. Nothing sent.")
+        ask("switch to NEW", "Review NEW", "1 open, 1 saved")
+    journal = root / "reports/readings.json"
+    head = root / "state/reading-head.json"
+    log = json.loads(journal.read_bytes())
+    assert len(log["rounds"]) == 2 and all(r["withdrawn"] for r in log["rounds"])
+    assert all("started" not in row for r in log["rounds"] for row in r["readings"])
+    # A private crash fixture, after reservation and before the provider replied.
+    interrupted = log["rounds"][-1]
+    interrupted["withdrawn"] = False
+    row = interrupted["readings"][0]
+    row.update(state="requesting", started=time.time() - 978307200)
+    row.pop("observed")
+    row.pop("reason")
+    journal.write_bytes(json.dumps(log).encode())
+    head.write_text(json.dumps({"next": hashlib.sha256(journal.read_bytes()).hexdigest()}))
+    local("select", "B")
+    with session(tmp, app, first) as ask:
+        ask("", "Review B", "0/6 answered")
+        ask("readings manager", "Previous session ended", "1/0 requests", "Usage and charge unknown.")
+        ask("withdraw", "Sharing withdrawn")
+    preserved = journal.read_bytes()
+    journal.unlink()
+    assert "Live history unavailable" in local("status") and "2 open, 2 saved" in local("status")
+    local("limit", "12", fail=True)
+    journal.write_bytes(preserved)
+    journal.chmod(0o600)
+    assert "Sharing withdrawn" in local("status")
+    local("select", "NEW")
+    assert not any("reader-request-" in p.read_text() or "reader-credential" in p.read_text()
+                   for p in (root / "decisions").glob("*.json"))
+    assert all(MARKER not in p.read_text() and blocked not in p.read_text()
+               for folder in ("decisions", "reports", "state") for p in (root / folder).glob("*.json"))
     events = [p.read_text() for p in (root / "decisions").glob("*.json")]
     assert events and all(MARKER not in e and "What changed" not in e for e in events)
     original = root / "records" / (hashlib.sha256(data).hexdigest() + ".json")
@@ -177,7 +254,7 @@ def main():
         result = subprocess.check_output([sys.executable, "-I", HERE / "build.py", "--output",
                                           tmp / "base", "--reader", READER, "--omp", HOST], timeout=180)
         exercise(tmp, Path(result.decode().splitlines()[-1]))
-    print("ScorchKit reader passed installed OMP, switches, source, restart, isolation and tamper checks.")
+    print("ScorchKit reader passed OMP, switches, source, restart, isolation, consent, limits, conflicts and tamper checks.")
 
 
 if __name__ == "__main__":

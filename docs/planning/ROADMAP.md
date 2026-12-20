@@ -13,7 +13,7 @@ DeepSeek in OMP and a separate Codex session read both examples. All
 | [Foundation](#milestones-in-order) | Steps 1–6 complete on fictional data. | Preserve the [rehearsal results](../guide/foundation-rehearsal.md) as the comparison for future changes. |
 | [Saved reviews](../guide/private-baseline.md#when-the-saved-review-is-empty) | [Ticket 069](tickets/closed/TICKET-069-saved-reconciliation.md) preserves zero cases and four open controls across Stop. | Compare the [two saved examples](../guide/review-status.md#try-the-two-fictional-records) with both models offline. |
 | [Defensive review in tmux](#defensive-review-in-tmux) | Both [tmux windows](../guide/tmux-status.md) reproduced the approved record and [observed readings](../guide/reader-comparison.md). | Repeat the local checks on a new release. Recheck permission and identity for any new reading. |
-| [OMP application](../guide/reader.md) | Local project recognition, saved questions, source and restart work through an installed OMP test. | Qualify attributed readings and both installation paths on the same final candidate. Keep public distribution separate. |
+| [OMP application](../guide/reader.md) | The native host provides signed installation, project selection and [consent for live fictional readings](../guide/reader.md#ask-a-live-reader). | Qualify both installation paths on the same final candidate. Keep public distribution separate. |
 | [PHP Lotline](#after-the-foundation) | Step 7 remains open. An earlier review has a pinned baseline. | Confirm the release scope, obtain independent control evidence and verify a genuine repair. |
 
 A release decision for Lotline still requires evidence from that product.
@@ -82,6 +82,8 @@ earlier releases.
 | 073 | Open a saved project in ordinary OMP | [The Mac reader](../guide/reader.md) distinguishes zero, two, one and unknown cases, keeps projects separate and reopens the selected source after restart. |
 | 074 | CI prerequisites for the reader | [Separate tool compiler and PostgreSQL clients](../guide/development.md#match-the-ci-tool-versions). The hosted database, coverage and Apple silicon jobs passed at 753349b. Further tool setup and Windows test issues remain. |
 | 075 | Reversible local installation | The [signed candidate](../guide/reader-install.md) checks commands, six role files, recovery and reinstall on isolated Apple silicon home directories. A local signature carries no Apple notarization claim. |
+| 076 | Runner tools and platform tests | The [pinned secret checker](../guide/development.md#match-the-ci-tool-versions) ran on hosted Linux. A private console checkout is still required for the fast gate. |
+| 077 | Attributed fictional readings | [Private preview and reading history](../guide/reader.md#ask-a-live-reader) separate each role’s observations, refusals, interruptions and usage from the formal decision. |
 
 ## Milestones in order
 

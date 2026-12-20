@@ -7,6 +7,8 @@ const file = (name: string) => join(process.env.SK_INBOX!, name)
 let busy = false
 let answer: string[] = []
 let page = 0
+let visible = ''
+let step = 0
 // OMP caps widgets at ten rows. Wrap before paging, including the source report.
 function paint(ctx, delta = 0) {
   const columns = Math.max(18, (process.stdout.columns || 80) - 7)
@@ -37,6 +39,7 @@ async function render(text: string, ctx) {
     return
   }
   answer = []
+  visible = ''
   page = 0
   busy = true
   try {
@@ -54,6 +57,7 @@ async function render(text: string, ctx) {
         unlinkSync(tmp)
         if (!Array.isArray(lines) || !lines.every(x => typeof x === 'string')) throw new Error('invalid view')
         answer = lines
+        visible = id
         paint(ctx)
         return
       }
@@ -68,11 +72,28 @@ async function render(text: string, ctx) {
 }
 
 export default function extension(api) {
+  let timer: ReturnType<typeof setInterval>
   api.on('session_start', async (_event, ctx) => {
     api.setActiveTools([])
     ctx.ui.setStatus('review', 'ScorchKit · saved records · /quit to close')
     await render('', ctx)
+    // Only repaint the matching question. No background prompt or network access.
+    timer = setInterval(() => {
+      if (busy || !visible || !existsSync(file('progress'))) return
+      try {
+        const update = JSON.parse(readFileSync(file('progress'), 'utf8'))
+        if (update.id !== visible || !Number.isSafeInteger(update.step) || update.step <= step ||
+            !Array.isArray(update.rows) || !update.rows.every(x => typeof x === 'string')) return
+        step = update.step
+        answer = update.rows
+        paint(ctx)
+      } catch {
+        ctx.ui.setWidget('review', ['Progress unavailable. Use “readings” to reopen the result.'])
+      }
+    }, 200)
+    timer.unref()
   })
+  api.on('session_shutdown', () => clearInterval(timer))
   api.on('input', async (event, ctx) => {
     const text = event.text.trim()
     if (text === '/quit' || text === '/q') return
