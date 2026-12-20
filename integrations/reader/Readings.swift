@@ -76,7 +76,7 @@ struct Counts: Codable {
     let prompt_tokens_details: Prompt?
 
     var valid: Bool {
-        (0...1_048_576).contains(prompt_tokens) && (0...512).contains(completion_tokens) &&
+        (0...1_048_576).contains(prompt_tokens) && (0...Blackfrost.outputTokens).contains(completion_tokens) &&
         (0...prompt_tokens).contains(prompt_tokens_details?.cached_tokens ?? 0)
     }
 

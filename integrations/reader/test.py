@@ -169,8 +169,9 @@ def exercise(tmp, release):
     local("select", "NEW")
     with session(tmp, app, first) as ask:
         ask("", "Review NEW", "1 open, 1 saved", "Live readers off")
-        ask("preview manager", "Private preview. Nothing sent.", "Audience: Manager", "Open cases 1 of 1")
-        offer = ask("next", "share ", "0/0 requests")
+        first_page = ask("preview manager", "Private preview. Nothing sent.", "Audience: Manager", "Open cases 1 of 1")
+        offer = ask("next", "share ", "0/0 requests", "One request, 512 output tokens each")
+        assert "short JSON object with reasoning effort set to none" in first_page + offer
         code = re.search(r"share [A-F0-9]{8}", offer).group()
         ask("switch to B", "Review B", "2 open, 2 saved")
         ask(code, "No current preview. Nothing sent.")
@@ -180,7 +181,8 @@ def exercise(tmp, release):
         ask("readings manager", "interrupted", "Confirmation expired or invalid")
         ask("preview panel", "Audience: Manager, Tenancy, Session, Audit, Build, Closing")
         ask("decline session", "Declined: Session", "Audience: Manager, Tenancy, Audit, Build")
-        offer = ask("next", "0/0 requests", "share ")
+        offer = ask("next", "0/0 requests", "share ", "Up to 4 requests, 512 output tokens each",
+                    "short JSON object with reasoning effort set to none")
         blocked = re.search(r"share [A-F0-9]{8}", offer).group()
         ask(blocked, "budget exhausted", "Withheld by operator", "0/6 answered")
         ask(blocked, "No current preview. Nothing sent.")
@@ -224,6 +226,24 @@ def exercise(tmp, release):
     journal.write_bytes(preserved)
     journal.chmod(0o600)
     assert "Sharing withdrawn" in local("status")
+    # A separate saved single-role result from a prior build. A length cutoff
+    # still consumed the attempt and tokens, but supplied no usable answer.
+    replay = json.loads(preserved)
+    past = replay["rounds"][-1]
+    stamp = time.time() - 978307200
+    session_role = next(r for r in past["readings"] if r["role"] == "Session")
+    cutoff = dict(session_role, state="failed", reason="Provider reported a length limit",
+                  started=stamp, observed=stamp, usage={"prompt_tokens": 180, "completion_tokens": 512,
+                  "prompt_tokens_details": {"cached_tokens": 0}})
+    replay["rounds"].append(dict(past, created=stamp, withdrawn=False, release="a" * 16, readings=[cutoff]))
+    journal.write_bytes(json.dumps(replay).encode())
+    head.write_text(json.dumps({"next": hashlib.sha256(journal.read_bytes()).hexdigest()}))
+    with session(tmp, app, first) as ask:
+        ask("", "Review B", "0/1 answered")
+        ask("readings Session", "earlier build", "Session  failed", "Provider reported a length limit",
+            "180 in, 512 out, 0 cached", "Estimated USD 0.00084000")
+        ask("readings 2", "Prior readings hidden.")
+        ask("show source", "saved 2   open 2", "READ ONLY")
     local("select", "NEW")
     assert not any("reader-request-" in p.read_text() or "reader-credential" in p.read_text()
                    for p in (root / "decisions").glob("*.json"))

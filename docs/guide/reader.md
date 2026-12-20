@@ -37,6 +37,13 @@ All six roles use the same model. A separate context for the closing
 opinion provides no evidence of a different underlying model or person.
 Reports and ordinary questions work without a provider or network.
 
+The preview shows the requested response format and the token limit.
+The host requests a short JSON object and sets reasoning effort to
+`none` so more of the 512-token allowance is available for the answer.
+These settings describe the request. They cannot guarantee a complete or
+correct reply. The host still checks the model, fields and text before
+displaying an opinion.
+
 1. Confirm the project, revision, snapshot and source on the Mac. Only
    fictional summaries with known case counts are eligible. Verify the
    contents yourself before granting permission. Use nonsensitive samples.
@@ -62,6 +69,11 @@ Reports and ordinary questions work without a provider or network.
 
 An interrupted request remains unresolved after restart. A refusal,
 malformed answer, timeout or unavailable provider stops further dispatch.
+If the provider reports a length limit, that role stays failed. Its
+reported usage can still count toward cost. Reaching 512 tokens alone
+does not prove why an answer failed. In `readings Session`, for example,
+check the status and reported usage separately. A role that never started
+has no reported token count.
 There is no automatic retry. A new round needs a new decision. The formal
 case counts and controls come from ScorchKit. The app compares the reader’s
 three structured claims with that report. Review free text yourself.

@@ -130,7 +130,8 @@ final class LiveReview {
         lines += pending.summary.components(separatedBy: "\n")
         lines += roles.map { $0.rawValue + "  " + $0.question }
         let allowance = roles.count == 1 ? "One request" : "Up to \(roles.count) requests"
-        lines.append("Only these facts and fixed questions. \(allowance), 512 output tokens each.")
+        lines.append(Blackfrost.formatNotice)
+        lines.append("Only these facts and fixed questions. \(allowance), \(Blackfrost.outputTokens) output tokens each.")
         lines.append(log.budget)
         lines.append("Use “decline ROLE” or “withdraw”. With permission type “share \(pending.code)” within 3 minutes.")
         return lines

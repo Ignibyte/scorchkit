@@ -6,18 +6,23 @@ enum Blackfrost {
     static let model = "DeepSeek-V4.1-Flash-1214-Derisked"
     static let audience = "Blackfrost / " + model
     static let endpoint = "https://blackfrostai.com/api/v1/chat/completions"
+    static let outputTokens = 512
+    private static let effort = "none"
+    static let formatNotice = "Requesting a short JSON object with reasoning effort set to \(effort)."
 
     static func request(_ role: ReaderRole, summary: String, key: String) throws -> URLRequest {
         guard let url = URL(string: endpoint) else { throw ReviewProblem.message("Provider unavailable.") }
         let prompt = """
         Read this fictional quality report as the \(role.rawValue) reviewer. Use only these facts. No tools. \
         \(role.question) Reply with only one JSON object with open_cases (integer), verified_controls (integer), \
-        release_approved (boolean), explanation (one short plain English sentence of at most 256 ASCII characters). \
+        release_approved (boolean), explanation (one sentence answering the role question in 8 to 16 words). \
+        Use only English letters and spaces ending with a period in the explanation. \
         No other fields, names, commands or links.
         \(summary)
         """
         let body = try JSONSerialization.data(withJSONObject: [
-            "model": model, "messages": [["role":"user", "content":prompt]], "max_tokens":512
+            "model": model, "messages": [["role":"user", "content":prompt]],
+            "response_format": ["type":"json_object"], "reasoning_effort": effort, "max_tokens": outputTokens
         ])
         try require(body.count <= 2048, "Reading request too large.")
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)
@@ -52,11 +57,17 @@ enum Blackfrost {
         let item = choices[0]
         let finish = item["finish_reason"] as? String
         if finish == "content_filter" { return Result(state: .denied, reason: "Provider policy", usage: usage) }
+        // An exhausted response can lack an assistant message entirely.
+        // Only an explicit finish reason establishes a cutoff, never the counters.
+        let cutoff = Result(state: .failed, reason: "Provider reported a length limit", usage: usage)
         guard let message = item["message"] as? [String:Any], message["role"] as? String == "assistant",
-              message["function_call"] == nil, message["tool_calls"] == nil else { return invalid }
+              message["function_call"] == nil, message["tool_calls"] == nil else {
+            return finish == "length" ? cutoff : invalid
+        }
         if let refusal = message["refusal"] as? String, !refusal.isEmpty {
             return Result(state: .declined, reason: ReaderText.valid(refusal) ? refusal : "Provider refusal", usage: usage)
         }
+        if finish == "length" { return cutoff }
         guard finish == "stop", let text = message["content"] as? String, text.utf8.count <= 1024,
               let bytes = text.data(using: .utf8),
               let fields = try? JSONSerialization.jsonObject(with: bytes) as? [String:Any],

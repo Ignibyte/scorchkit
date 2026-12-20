@@ -84,6 +84,8 @@ earlier releases.
 | 075 | Reversible local installation | The [signed candidate](../guide/reader-install.md) checks commands, six role files, recovery and reinstall on isolated Apple silicon home directories. A local signature carries no Apple notarization claim. |
 | 076 | Runner tools and platform tests | The [pinned secret checker](../guide/development.md#match-the-ci-tool-versions) ran on hosted Linux. A private console checkout is still required for the fast gate. |
 | 077 | Attributed fictional readings | [Private preview and reading history](../guide/reader.md#ask-a-live-reader) separate each role’s observations, refusals, interruptions and usage from the formal decision. |
+| 078–079 | Native integration test selection | The [test and coverage commands](../guide/development.md) use the same Cargo target list without Windows line endings. |
+| 080 | Compact fictional answers | The [reader](../guide/reader.md#ask-a-live-reader) requests a short JSON object within the original limit. An incomplete answer keeps its reported usage and leaves the role unresolved. |
 
 ## Milestones in order
 

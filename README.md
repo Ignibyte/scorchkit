@@ -16,7 +16,9 @@ answers questions locally about the selected report. Ask “What is still
 open?” and then “Show source”. For a fictional record, `preview manager`
 or `preview panel` shows the exact data and audience for an optional
 [DeepSeek reading](docs/guide/reader.md#ask-a-live-reader). Sending requires
-a second decision. The [simulated panel](docs/guide/omp.md) is a separate
+a second decision. Type `readings` to reopen replies, see which roles
+stopped and check reported usage without sending more requests.
+The [simulated panel](docs/guide/omp.md) is a separate
 offline rehearsal. You can also
 [try the CLI](#try-a-review) on any supported platform.
 The [local review beta](docs/planning/LOCAL-BETA.md) works with saved records
