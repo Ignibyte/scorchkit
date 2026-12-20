@@ -87,7 +87,8 @@ earlier releases.
 | 078–079 | Native integration test selection | The [test and coverage commands](../guide/development.md) use the same Cargo target list without Windows line endings. |
 | 080 | Compact fictional answers | The [reader](../guide/reader.md#ask-a-live-reader) requests a short JSON object within the original limit. An incomplete answer keeps its reported usage and leaves the role unresolved. |
 | 081 | Windows compatibility | The [development guide](../guide/development.md) records the CLI stack reserve, stable checkout and local file publication rules. The native job at 2cbc190 reached all 38 targets and narrowed the failures to catalog identity and the provider fixture. |
-| 082 | Cross-platform authorization checks | [Catalog rechecks](../architecture/extensions.md) retain the approved canonical location on Windows. The CLI policy fixture uses the built executable. Require native results on the proposed revision. |
+| 082 | Cross-platform authorization checks | [Catalog rechecks](../architecture/extensions.md) retain the approved canonical location on Windows. The CLI policy fixture uses the built executable. Hosted Windows passed 37 of 38 test executables on d73a281. Catalog rechecks still failed. |
+| 083 | Windows catalog location | [Approved location checks](../architecture/extensions.md) compare the complete canonical location. A second catalog with identical original bytes cannot hide a revocation. Check the native job on each proposed release. |
 
 ## Milestones in order
 

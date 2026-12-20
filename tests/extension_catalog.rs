@@ -582,6 +582,9 @@ fn identical_bytes_at_a_different_location_cannot_reauthorize_a_catalog(
     fs::create_dir(&other)?;
     let copy = other.join("catalog.json");
     fs::copy(&fixture.catalog_path, &copy)?;
+    let unregistered = lifecycle
+        .inspect(&copy, "fixture.release-1")
+        .expect_err("the copy is outside the configured paths");
     fixture.config.catalogs = vec![copy];
     let changed = CatalogLifecycle::new(&fixture.config, &fixture.engagement);
     let direct = changed
@@ -590,7 +593,7 @@ fn identical_bytes_at_a_different_location_cannot_reauthorize_a_catalog(
     let reopen = changed
         .activate(&approval.approval_id)
         .expect_err("a matching catalog must still come from the approved location");
-    for error in [direct, reopen] {
+    for error in [unregistered, direct, reopen] {
         assert!(error.to_string().contains("catalog path is not explicitly configured"));
     }
     let status = changed.status()?;
@@ -604,8 +607,18 @@ fn trusted_revocation_blocks_activation_but_preserves_history(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let directory = tempfile::tempdir()?;
     let mut fixture = fixture(directory.path())?;
+    // An earlier registration with the same filename and signed bytes must
+    // not hide a later revocation in the approved location.
+    let other = directory.path().join("other");
+    fs::create_dir(&other)?;
+    let copy = other.join("catalog.json");
+    fs::copy(&fixture.catalog_path, &copy)?;
+    fixture.config.catalogs.insert(0, copy);
     let lifecycle = CatalogLifecycle::new(&fixture.config, &fixture.engagement);
     let approval = approve_inspected(&lifecycle, &fixture.catalog_path, "fixture.release-1")?;
+    assert_eq!(Path::new(&approval.catalog_path), fixture.catalog_path.canonicalize()?);
+    let before = lifecycle.status()?;
+    assert_eq!(before.transitions.len(), 1);
     fixture.payload.sequence = 2;
     fixture.payload.revocations.push(ExtensionCatalogRevocationV1 {
         release_id: Some("fixture.release-1".to_string()),
@@ -618,7 +631,7 @@ fn trusted_revocation_blocks_activation_but_preserves_history(
     assert!(error.to_string().contains("revoked"));
     let status = lifecycle.status()?;
     assert!(status.active.is_empty());
-    assert_eq!(status.transitions.len(), 1);
+    assert_eq!(status.transitions, before.transitions);
     Ok(())
 }
 

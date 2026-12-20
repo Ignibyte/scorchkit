@@ -55,15 +55,19 @@ pub(super) struct VerifiedRelease {
     pub loaded: LoadedExtension,
 }
 
+fn validate_catalog_config(config: &ExtensionConfig) -> Result<()> {
+    config
+        .validate()
+        .map_err(|reason| ScorchError::Config(format!("invalid extension configuration: {reason}")))
+}
+
 pub(super) fn verify_catalog(
     config: &ExtensionConfig,
     engagement: &Engagement,
     catalog_path: &Path,
     now: UtcTimestamp,
 ) -> Result<VerifiedCatalog> {
-    config.validate().map_err(|reason| {
-        ScorchError::Config(format!("invalid extension configuration: {reason}"))
-    })?;
+    validate_catalog_config(config)?;
     let requested = absolute_path(catalog_path)?;
     if !config
         .catalogs
@@ -147,13 +151,7 @@ pub(super) fn recheck_catalog(
     now: UtcTimestamp,
 ) -> Result<VerifiedCatalog> {
     #[cfg(windows)]
-    let configured = config
-        .catalogs
-        .iter()
-        .find(|path| {
-            absolute_path(path).is_ok_and(|path| matches_approved_drive_path(&path, approved))
-        })
-        .map_or(approved, PathBuf::as_path);
+    let configured = configured_approval_path(config, engagement, approved)?;
     #[cfg(not(windows))]
     let configured = approved;
 
@@ -164,20 +162,48 @@ pub(super) fn recheck_catalog(
     Ok(catalog)
 }
 
-// canonicalize() adds a verbatim prefix to local drive paths. Do not strip
-// other namespace prefixes, fold case, or use the approved path as a new grant.
+// Windows can expand short directory names as well as adding a verbatim
+// prefix. Only consider explicitly registered local files for this comparison.
 #[cfg(windows)]
-fn matches_approved_drive_path(configured: &Path, approved: &Path) -> bool {
+fn configured_approval_path<'a>(
+    config: &'a ExtensionConfig,
+    engagement: &Engagement,
+    approved: &'a Path,
+) -> Result<&'a Path> {
+    validate_catalog_config(config)?;
+    if config.catalogs.iter().any(|entry| absolute_path(entry).is_ok_and(|p| p == approved)) {
+        return Ok(approved);
+    }
+    let Some(drive) = local_drive(approved) else {
+        return Err(catalog_error("catalog path is not explicitly configured"));
+    };
+    authorize_read(engagement, approved)?;
+    let expected = (Some(drive), approved.file_name());
+    for entry in &config.catalogs {
+        let path = absolute_path(entry)?;
+        if (local_drive(&path), path.file_name()) != expected {
+            continue;
+        }
+        if authorize_read(engagement, &path).is_ok()
+            && path.canonicalize().is_ok_and(|resolved| resolved == approved)
+        {
+            return Ok(entry);
+        }
+    }
+    Err(catalog_error("catalog path is not explicitly configured"))
+}
+
+#[cfg(windows)]
+fn local_drive(path: &Path) -> Option<u8> {
     use std::path::{Component, Prefix};
 
-    let mut left = configured.components();
-    let mut right = approved.components();
-    let (Some(Component::Prefix(a)), Some(Component::Prefix(b))) = (left.next(), right.next())
-    else {
-        return false;
+    let Component::Prefix(prefix) = path.components().next()? else {
+        return None;
     };
-    matches!((a.kind(), b.kind()), (Prefix::Disk(x), Prefix::VerbatimDisk(y)) if x == y)
-        && left.eq(right)
+    match prefix.kind() {
+        Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) if path.is_absolute() => Some(drive),
+        _ => None,
+    }
 }
 
 pub(super) fn verify_release(

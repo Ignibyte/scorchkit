@@ -129,11 +129,14 @@ registration and again immediately before worker startup. A rotated locally trus
 can therefore revoke the key bound to an older approval. Revocation blocks execution but does not
 delete approvals, transitions, or prior findings.
 
-Direct inspection requires an explicitly configured path. When Windows stores a
-local drive path with a verbatim prefix, an approval recheck can select the original
-configured drive spelling with the same components. It verifies the configured file
-again and requires its canonical location to match the approval. A copy at another
-location cannot substitute for the approved catalog.
+Direct inspection requires an explicitly configured path. Windows may expand
+short directory names when saving a canonical path. If the spelling changed,
+rechecks consider only configured files with the same name and drive letter.
+They require passive local-state and extension authorization. The selected
+path must resolve to the approved location. After verifying the signature,
+the reader compares the canonical path recorded at open with the approval.
+A copy at another location cannot substitute for the approved catalog or
+hide a revocation.
 
 ## Effects and output
 
