@@ -168,8 +168,11 @@ jobs:
           command -v tmux || brew install tmux
           curl --fail --location --max-time 180 --proto '=https' --proto-redir '=https' \
             https://github.com/can1357/oh-my-pi/releases/download/v19.8.4/omp-darwin-arm64 -o "$RUNNER_TEMP/omp"
+          curl --fail --location --max-time 45 --max-filesize 65536 --proto '=https' --proto-redir '=https' \
+            https://raw.githubusercontent.com/can1357/oh-my-pi/v19.8.4/LICENSE -o "$RUNNER_TEMP/omp.license"
           cargo build --locked --all-features --bin scorchkit
           node integrations/omp/test.ts "$RUNNER_TEMP/omp" target/debug/scorchkit
           python3 -I integrations/status/test.py target/debug/scorchkit
           cargo build --locked --all-features --example scorchkit-reader
           python3 -I integrations/reader/test.py "$RUNNER_TEMP/omp" target/debug/examples/scorchkit-reader target/debug/scorchkit
+          python3 -I integrations/reader/test_package.py "$RUNNER_TEMP/omp" target/debug/examples/scorchkit-reader "$RUNNER_TEMP/omp.license"

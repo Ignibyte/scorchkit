@@ -14,7 +14,6 @@ import time
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE.parents[1] / "tests/fixtures/controls"
 TMUX = Path(shutil.which("tmux")).resolve(strict=True)
-HOST, READER, CLI = [Path(p).absolute() for p in sys.argv[1:]]
 MARKER = "private-example-untouched"
 
 
@@ -50,7 +49,8 @@ def session(tmp, app, project):
             time.sleep(0.08)
         raise AssertionError((terms, screen.strip()[-1800:]))
 
-    call("new-session", "-d", "-x", "125", "-y", "40", "--", app)
+    entry = app if isinstance(app, list) else [app]
+    call("new-session", "-d", "-x", "125", "-y", "40", "--", *entry)
     try:
         yield expect
         call("send-keys", "-l", "--", "/quit")
@@ -181,4 +181,5 @@ def main():
 
 
 if __name__ == "__main__":
+    HOST, READER, CLI = [Path(p).absolute() for p in sys.argv[1:]]
     main()

@@ -73,8 +73,23 @@ func interactive(_ desk: Conversation) throws {
     "contextWindow":32768,"maxTokens":1024}]}}}
     """
     try Data(models.utf8).write(to: config.appendingPathComponent("models.yml"))
-    try Data("setupVersion: 3\nspelling:\n  autocomplete: \"off\"\n".utf8)
-        .write(to: config.appendingPathComponent("config.yml"))
+    let settings = """
+    setupVersion: 3
+    spelling:
+      autocomplete: "off"
+    startup:
+      quiet: true
+      checkUpdate: false
+      setupWizard: false
+      changelogMode: hidden
+    marketplace:
+      autoUpdate: false
+    statusLine:
+      preset: custom
+      leftSegments: [model]
+      rightSegments: []
+    """
+    try Data(settings.utf8).write(to: config.appendingPathComponent("config.yml"))
     let env = ["HOME":temp.path, "TMPDIR":temp.path, "PATH":"/usr/bin:/bin",
                "SK_INACTIVE":UUID().uuidString, "SK_INBOX":inbox.path, "LANG":"en_US.UTF-8",
                "TERM":"xterm-256color", "OMP_DAEMON_IDLE_GRACE_MS":"250"]

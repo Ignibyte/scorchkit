@@ -70,9 +70,6 @@ async function render(text: string, ctx) {
 export default function extension(api) {
   api.on('session_start', async (_event, ctx) => {
     api.setActiveTools([])
-    ctx.ui.setHeader(() => ({
-      render: width => ['ScorchKit    /    Review workspace'.slice(0, width)],
-    }))
     ctx.ui.setStatus('review', 'ScorchKit · saved records · /quit to close')
     await render('', ctx)
   })

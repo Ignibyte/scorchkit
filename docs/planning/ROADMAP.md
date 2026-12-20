@@ -13,7 +13,7 @@ DeepSeek in OMP and a separate Codex session read both examples. All
 | [Foundation](#milestones-in-order) | Steps 1–6 complete on fictional data. | Preserve the [rehearsal results](../guide/foundation-rehearsal.md) as the comparison for future changes. |
 | [Saved reviews](../guide/private-baseline.md#when-the-saved-review-is-empty) | [Ticket 069](tickets/closed/TICKET-069-saved-reconciliation.md) preserves zero cases and four open controls across Stop. | Compare the [two saved examples](../guide/review-status.md#try-the-two-fictional-records) with both models offline. |
 | [Defensive review in tmux](#defensive-review-in-tmux) | Both [tmux windows](../guide/tmux-status.md) reproduced the approved record and [observed readings](../guide/reader-comparison.md). | Repeat the local checks on a new release. Recheck permission and identity for any new reading. |
-| [OMP application](../guide/reader.md) | Local project recognition, saved questions, source and restart work through an installed OMP test. | Qualify installation, signed distribution, attributed readings and recovery on the same release. |
+| [OMP application](../guide/reader.md) | Local project recognition, saved questions, source and restart work through an installed OMP test. | Qualify attributed readings and both installation paths on the same final candidate. Keep public distribution separate. |
 | [PHP Lotline](#after-the-foundation) | Step 7 remains open. An earlier review has a pinned baseline. | Confirm the release scope, obtain independent control evidence and verify a genuine repair. |
 
 A release decision for Lotline still requires evidence from that product.
@@ -80,6 +80,8 @@ earlier releases.
 | 071 | Read-only tmux viewer | [Terminal rehearsal](../guide/tmux-status.md#check-the-workflow-offline) confirms both captures, withdrawal, missing windows, interruption and offline replay. |
 | 072 | Observed two independent readings per example and verified the shared view | [Twelve claims](../guide/reader-comparison.md) matched both formal reports. The [13 acceptance cases](REVIEW-ACCEPTANCE.md#acceptance-cases) preserve the separate product decision. |
 | 073 | Open a saved project in ordinary OMP | [The Mac reader](../guide/reader.md) distinguishes zero, two, one and unknown cases, keeps projects separate and reopens the selected source after restart. |
+| 074 | CI prerequisites for the reader | [Separate tool compiler and PostgreSQL clients](../guide/development.md#match-the-ci-tool-versions). The hosted database, coverage and Apple silicon jobs passed at 753349b. Further tool setup and Windows test issues remain. |
+| 075 | Reversible local installation | The [signed candidate](../guide/reader-install.md) checks commands, six role files, recovery and reinstall on isolated Apple silicon home directories. A local signature carries no Apple notarization claim. |
 
 ## Milestones in order
 

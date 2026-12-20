@@ -325,7 +325,13 @@ offline_review_gate() {
         cargo build --locked --all-features --example scorchkit-reader || return 1
         python3 -I integrations/reader/test.py "$OMP_BIN" \
             "${CARGO_TARGET_DIR:-target}/debug/examples/scorchkit-reader" \
-            "${CARGO_TARGET_DIR:-target}/debug/scorchkit"
+            "${CARGO_TARGET_DIR:-target}/debug/scorchkit" || return 1
+        if [ -z "${OMP_LICENSE:-}" ]; then
+            echo "OMP_LICENSE must name the pinned OMP 19.8.4 license file" >&2
+            return 1
+        fi
+        python3 -I integrations/reader/test_package.py "$OMP_BIN" \
+            "${CARGO_TARGET_DIR:-target}/debug/examples/scorchkit-reader" "$OMP_LICENSE"
     else
         echo "Portable Rust replay only. OMP qualification requires the macOS arm64 CI job."
     fi

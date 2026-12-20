@@ -1,9 +1,9 @@
 # Ask OMP about a saved review
 
 This Apple silicon component opens one saved ScorchKit report in OMP 19.8.4.
-It answers common questions locally using a verified reader. The first build
-is for qualification. A local build alone does not complete installation,
-activate a model or establish a public release.
+Use the [verified installer](reader-install.md) to prepare a local candidate,
+then open a new terminal and type `omp sample`. Questions about the selected
+record work locally without a provider.
 
 ## Use an enrolled project
 

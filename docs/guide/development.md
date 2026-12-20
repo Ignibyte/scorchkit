@@ -165,9 +165,12 @@ skip, retry, baseline, suppression, or broad exclusion to obtain green.
 
 ## Quality commands
 
-On macOS arm64, delivery gate 23 requires Node 24 or newer, tmux,
-sandbox-exec and `OMP_BIN` pointing to the [qualified OMP binary](omp.md).
-The gate builds the Rust reader and tests a fresh private installation.
+On macOS arm64, delivery gate 23 requires Node 24 or newer, Python 3.9 or
+later, Swift, tmux, sandbox-exec, `OMP_BIN` pointing to the
+[qualified OMP binary](omp.md), and `OMP_LICENSE` pointing to its
+[19.8.4 license](https://raw.githubusercontent.com/can1357/oh-my-pi/v19.8.4/LICENSE).
+The gate builds the Rust reader and checks [signed installation and recovery](reader-install.md)
+in disposable home directories.
 All platforms run the offline repair and reopening suite. CI exercises
 the installed extension on a separate Apple silicon runner.
 

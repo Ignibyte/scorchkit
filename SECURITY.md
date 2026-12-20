@@ -246,6 +246,32 @@ does not authenticate a project or establish authority to disclose a report.
   supplied to OMP. Use a trusted account, terminal, OS and publisher build.
   After a forced shutdown, treat leftover temporary directories as sensitive.
 
+The [native candidate installer](docs/guide/reader-install.md) is a separate
+operator action. It has no network step. The publisher supplies a public
+verification key and installer digest independently. Verify both before
+trusting the candidate. The publisher generates an ephemeral Ed25519 key,
+so the signature binds one candidate and does not establish a lasting
+publisher identity. The installer checks the fixed inventory, license and
+runtime pins, file hashes, native signatures and executable architecture.
+The recorded source revision is an assertion by the builder.
+
+- Installation authorizes owner-local writes in the private reader directory,
+  command links in `~/.local/bin` and a minimal zsh profile only on a new
+  account missing that path and startup file. Journaled preparation,
+  activation, rollback and removal require an exclusive installation lock.
+  Diagnostics contain operations, release identities and timestamps.
+- External execution covers staged checks with a 15-second deadline. Explicit
+  adoption accepts the independent digest of a trusted private native OMP
+  command. An ordinary launch outside a project rechecks that copy and
+  transfers control to the original program with its original privileges.
+  Its separate settings and access policy apply there.
+- Credential use requires an explicit provisioning or check command. A
+  private input stream supplies at most 4 KiB in 15 seconds. Use an
+  authenticated local session. The reader records the operation and accesses
+  a separate, version-specific Keychain item without attempting to transfer
+  previous authorizations. Credentials, project state and history survive
+  uninstall. Protect the user account, shell, local backups and terminal.
+
 ## Synthetic OMP review capabilities
 
 The optional Apple silicon rehearsal is a trusted local operator tool. Explicit

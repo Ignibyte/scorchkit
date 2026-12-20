@@ -9,9 +9,10 @@ back to the exact revision and see what still needs proof.
 [Follow a round](#how-a-review-works) · [Build the CLI](#install) ·
 [Defensive test plan](docs/guide/defensive-review.md) · [Roadmap](docs/planning/ROADMAP.md) · [Read-only tmux view](docs/guide/tmux-status.md) · [Observed answers](docs/guide/reader-comparison.md)
 
-On Apple silicon, the [saved-review application](docs/guide/reader.md)
-opens a project in OMP and answers ordinary questions about its selected record.
-This stage runs locally. The [simulated panel](docs/guide/omp.md) is a
+On Apple silicon, [install a verified reader candidate](docs/guide/reader-install.md)
+and try `omp sample`. To use your own trusted folder, run `omp enroll LABEL`
+once and type `omp` there. The [saved-review application](docs/guide/reader.md)
+answers questions locally about the selected report. The [simulated panel](docs/guide/omp.md) is a
 separate rehearsal for collecting opinions. You can also
 [try the CLI](#try-a-review) on any supported platform.
 The [local review beta](docs/planning/LOCAL-BETA.md) works with saved records
