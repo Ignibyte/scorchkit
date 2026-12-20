@@ -193,8 +193,9 @@ For each ticket, exercise the changed public interface and record what you obser
 
 Run `just integration` for the workspace integration targets, `just check` during development,
 and `just validate` for delivery. The gate measures coverage using the integration targets.
-The [integration script](../../bin/integration.sh) passes the same names to
-both commands whether the runner emits LF or CRLF. The normal suite runs
+The [integration script](../../bin/integration.sh) reads test names from Cargo
+metadata for both commands. It uses tab separators to keep Windows line
+endings out of arguments and rejects empty or malformed names. The normal suite runs
 every selected test executable even if an earlier executable fails.
 Any such failure still fails the command.
 The browser and database checks exercise the running application in the isolated guest.

@@ -13,6 +13,7 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-cargo-target-list-001` | Avoid native line endings as data delimiters and require a distinct end marker before executing an integration target list. | `AAR-079-cargo-target-list` |
 | `PR-scorchkit-windows-test-names-001` | Compare the exact target arguments against the workspace inventory under LF and CRLF and verify a failing child still fails the command. | `AAR-078-windows-test-names` |
 | `PR-scorchkit-review-readers-001` | Reserve the attempt before sending, bind it to an exact source, guard the history separately and interrupt unresolved roles on recovery without replaying requests. | `AAR-077-review-readers` |
 | `PR-scorchkit-runner-tools-001` | Check the exact release archive and executable before relying on a hosted tool, then cross-compile all integration targets with warnings denied. | `AAR-076-runner-tools` |

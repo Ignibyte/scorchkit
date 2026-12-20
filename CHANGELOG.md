@@ -5,6 +5,7 @@ All notable changes to ScorchKit will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- The [integration selector](bin/integration.sh) uses tab-delimited target names and checks the end of the list in both test modes (TICKET-079).
 - The [integration script](bin/integration.sh) preserves exact test target names on Windows. Cargo now reports all executables that fail during a normal integration run (TICKET-078).
 - The two Linux jobs [verify the Gitleaks archive and executable](docs/guide/development.md#match-the-ci-tool-versions). Windows can compile the team and adapter fixtures with warnings denied (TICKET-076).
 - The [CI setup](docs/guide/development.md#match-the-ci-tool-versions) selects a separate compiler for cargo-machete and PostgreSQL 16 backup clients for both database jobs. Windows builds omit inactive Unix permission helpers (TICKET-074).
