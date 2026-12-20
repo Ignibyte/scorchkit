@@ -1,0 +1,3 @@
+# Keep workflow contracts, shell scripts and pinned role bytes stable on checkout.
+* text=auto eol=lf
+*.png binary

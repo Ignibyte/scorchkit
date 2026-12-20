@@ -5,6 +5,7 @@ All notable changes to ScorchKit will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Windows [development builds](docs/guide/development.md) reserve space for CLI startup. Git checkout preserves packaged text, local review paths stay portable and Windows state publication uses write-through files with directory checks (TICKET-081).
 - The [OMP reader](docs/guide/reader.md#ask-a-live-reader) requests compact JSON within the existing token allowance and reports explicit length cutoffs while keeping available usage (TICKET-080).
 - The [integration selector](bin/integration.sh) uses tab-delimited target names and checks the end of the list in both test modes (TICKET-079).
 - The [integration script](bin/integration.sh) preserves exact test target names on Windows. Cargo now reports all executables that fail during a normal integration run (TICKET-078).

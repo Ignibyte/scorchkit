@@ -2,7 +2,7 @@
 
 This directory is the canonical ticket store.
 
-**Next ticket number:** `081`
+**Next ticket number:** `082`
 
 ## Open queue
 

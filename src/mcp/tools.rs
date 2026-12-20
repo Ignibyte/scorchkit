@@ -833,10 +833,17 @@ impl ScorchKitServer {
             .manifests
             .iter()
             .map(|manifest| {
-                manifest
+                let relative = manifest
                     .strip_prefix(&code_context.path)
-                    .map(|relative| relative.to_string_lossy().into_owned())
-                    .map_err(|_| "detected manifest escaped the canonical code root".to_string())
+                    .map_err(|_| "detected manifest escaped the canonical code root")?;
+                let name = relative.to_str().ok_or("manifest path is not UTF-8")?;
+                // Only filesystem-derived names use native separators. Declared
+                // paths still pass through the strict portable-path validator.
+                #[cfg(windows)]
+                let name = name.replace('\\', "/");
+                #[cfg(not(windows))]
+                let name = name.to_owned();
+                Ok(name)
             })
             .collect::<Result<Vec<_>, String>>()?;
         let (project, registered_targets) = if let Some(project_ref) = params.project {

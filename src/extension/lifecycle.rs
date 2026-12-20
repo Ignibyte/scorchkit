@@ -713,6 +713,8 @@ fn require_private_directory_metadata(metadata: &std::fs::Metadata) -> Result<()
     }
     #[cfg(unix)]
     require_private_mode(metadata)?;
+    #[cfg(windows)]
+    crate::windows_support::check_directory_metadata(metadata)?;
     Ok(())
 }
 
@@ -757,7 +759,7 @@ fn write_immutable_json<T: Serialize>(
         Ok(mut file) => {
             file.write_all(&bytes)?;
             file.sync_all()?;
-            sync_parent(path)?;
+            finish_publication(path)?;
             Ok(())
         }
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -795,12 +797,14 @@ fn atomic_write_json<T: Serialize>(engagement: &Engagement, path: &Path, value: 
         let _ = std::fs::remove_file(&temporary);
         return Err(error.into());
     }
-    sync_parent(path)
+    finish_publication(path)
 }
 
 fn private_create_new(path: &Path) -> std::io::Result<File> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
+    #[cfg(windows)]
+    crate::windows_support::write_through(&mut options);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -830,9 +834,12 @@ fn require_private_mode(metadata: &std::fs::Metadata) -> Result<()> {
     Ok(())
 }
 
-fn sync_parent(path: &Path) -> Result<()> {
+fn finish_publication(path: &Path) -> Result<()> {
     let parent = path.parent().ok_or_else(|| catalog_error("lifecycle path has no parent"))?;
+    #[cfg(unix)]
     File::open(parent)?.sync_all()?;
+    #[cfg(windows)]
+    crate::windows_support::check_publication_directory(parent)?;
     Ok(())
 }
 

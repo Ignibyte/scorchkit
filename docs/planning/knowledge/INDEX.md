@@ -13,6 +13,7 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-windows-local-state-001` | Check a clean checkout against its Git blobs and require native execution of version output, portable record paths and authorized local publication. | `AAR-081-windows-local-state` |
 | `PR-scorchkit-reader-json-001` | Check the declared finish reason, preserve any valid counters on failure and retest every new signed reader with real bounded fictional replies. | `AAR-080-reader-json` |
 | `PR-scorchkit-cargo-target-list-001` | Avoid native line endings as data delimiters and require a distinct end marker before executing an integration target list. | `AAR-079-cargo-target-list` |
 | `PR-scorchkit-windows-test-names-001` | Compare the exact target arguments against the workspace inventory under LF and CRLF and verify a failing child still fails the command. | `AAR-078-windows-test-names` |

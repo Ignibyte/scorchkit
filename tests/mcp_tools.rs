@@ -201,6 +201,8 @@ async fn application_context_and_workflow_are_read_only_stable_and_scope_honest(
     assert_eq!(Path::new(&context.code_root), expected_code_root);
     assert!(context.languages.contains(&"rust".to_string()));
     assert!(context.manifests.contains(&"Cargo.toml".to_string()));
+    assert!(context.manifests.iter().any(|path| path == "crates/scorchkit-core/Cargo.toml"));
+    assert!(context.manifests.iter().all(|path| !path.contains('\\')));
     assert_eq!(context.change_set.as_ref().expect("change set").changed_paths.len(), 2);
     assert!(context.registered_targets.is_empty());
     assert_eq!(context.persona_labels, ["member"]);
@@ -246,6 +248,17 @@ async fn application_context_and_workflow_are_read_only_stable_and_scope_honest(
         tool_contract("plan_appsec_workflow").expect("workflow contract").tool_class,
         scorchkit::mcp::contract::McpToolClass::Read
     );
+}
+
+#[tokio::test]
+async fn application_context_rejects_nonportable_declared_paths() {
+    let server = workflow_test_server();
+    for path in [r"crates\scorchkit-core\Cargo.toml", "../Cargo.toml"] {
+        let mut params = workflow_context_params();
+        params.artifacts = vec![path.to_string()];
+        let error = server.do_application_context(params).await.expect_err("unsafe artifact name");
+        assert!(error.contains("invalid relative path"), "{error}");
+    }
 }
 
 #[tokio::test]

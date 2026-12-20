@@ -114,8 +114,9 @@ impl SupplyChainSnapshotStore {
 
     /// Verify a staged snapshot, move it into immutable storage, and atomically select it.
     ///
-    /// The previous current pointer is replaced only after the complete snapshot directory and
-    /// manifest are durable. Existing snapshot directories are never overwritten.
+    /// Replace the pointer only after verifying the complete snapshot and syncing its manifest.
+    /// Unix also syncs publication directories. Windows uses write-through files and directory
+    /// checks, which do not guarantee that a rename will survive a power loss.
     pub fn promote(
         &self,
         staged_directory: &Path,
@@ -126,10 +127,11 @@ impl SupplyChainSnapshotStore {
         let provider_root = self.root.join(&manifest.provider);
         require_canonical_descendant(&self.root, &provider_root, "provider cache")?;
         let staging_root = provider_root.join("staging");
-        require_canonical_descendant(&provider_root, &staging_root, "provider staging root")?;
-        let canonical_stage = staged_directory.canonicalize()?;
-        if canonical_stage != expected_stage.canonicalize()?
-            || !canonical_stage.starts_with(&staging_root.canonicalize()?)
+        let staging_root =
+            require_canonical_descendant(&provider_root, &staging_root, "provider staging root")?;
+        let canonical_stage =
+            require_canonical_descendant(&staging_root, &expected_stage, "provider staging slot")?;
+        if canonical_stage != staged_directory.canonicalize()?
             || !canonical_stage.starts_with(&self.root)
         {
             return Err(ScorchError::Config(
@@ -142,7 +144,7 @@ impl SupplyChainSnapshotStore {
         let manifest_bytes = serde_json::to_vec_pretty(manifest)?;
         let manifest_path = canonical_stage.join("manifest.json");
         write_new_synced(&manifest_path, &manifest_bytes)?;
-        sync_directory(&canonical_stage)?;
+        finish_publication(&canonical_stage)?;
 
         let snapshots = provider_root.join("snapshots");
         create_private_directory_if_missing(&snapshots)?;
@@ -156,7 +158,7 @@ impl SupplyChainSnapshotStore {
             )));
         }
         fs::rename(&canonical_stage, &final_directory)?;
-        sync_directory(&snapshots)?;
+        finish_publication(&snapshots)?;
 
         let pointer = CurrentPointer {
             snapshot_id: manifest.snapshot_id.clone(),
@@ -167,7 +169,7 @@ impl SupplyChainSnapshotStore {
         let temporary_pointer = provider_root.join(format!("current.{}.new", manifest.snapshot_id));
         write_new_synced(&temporary_pointer, &pointer_bytes)?;
         fs::rename(&temporary_pointer, &pointer_path)?;
-        sync_directory(&provider_root)?;
+        finish_publication(&provider_root)?;
 
         self.read_current(
             &manifest.provider,
@@ -422,6 +424,8 @@ fn reject_symlink(path: &Path) -> Result<()> {
 
 fn require_canonical_descendant(root: &Path, path: &Path, label: &str) -> Result<PathBuf> {
     reject_symlink(path)?;
+    #[cfg(windows)]
+    crate::windows_support::check_publication_directory(path)?;
     let canonical = path.canonicalize()?;
     if !canonical.is_dir() || !canonical.starts_with(root) {
         return Err(ScorchError::Config(format!(
@@ -524,14 +528,21 @@ fn is_sha256(value: &str) -> bool {
 }
 
 fn write_new_synced(path: &Path, bytes: &[u8]) -> Result<()> {
-    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(windows)]
+    crate::windows_support::write_through(&mut options);
+    let mut file = options.open(path)?;
     file.write_all(bytes)?;
     file.sync_all()?;
     Ok(())
 }
 
-fn sync_directory(path: &Path) -> Result<()> {
+fn finish_publication(path: &Path) -> Result<()> {
+    #[cfg(unix)]
     File::open(path)?.sync_all()?;
+    #[cfg(windows)]
+    crate::windows_support::check_publication_directory(path)?;
     Ok(())
 }
 

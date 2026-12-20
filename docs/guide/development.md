@@ -198,6 +198,18 @@ metadata for both commands. It uses tab separators to keep Windows line
 endings out of arguments and rejects empty or malformed names. The normal suite runs
 every selected test executable even if an earlier executable fails.
 Any such failure still fails the command.
+
+Git checks out repository text with LF endings on every host. This keeps workflow
+contracts and the exact bytes of the packaged roles stable. On Windows the CLI
+reserves 16 MiB of main-thread stack at link time so a debug build can parse
+commands such as `--version`. The setting applies only to the CLI binary.
+
+For local publication, both the catalog and the provider cache sync regular files
+before replacing pointers. Unix also syncs the containing directory. Windows uses
+write-through file handles and checks the publication directory for reparse points.
+Those checks cannot guarantee that a rename survives a power loss. Verify recovery
+from the retained files before relying on a recovered pointer.
+
 The browser and database checks exercise the running application in the isolated guest.
 
 ## Code conventions

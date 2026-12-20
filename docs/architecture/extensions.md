@@ -117,9 +117,10 @@ accepted sequence and its exact payload per catalog, exact active approval point
 append-preserved transitions whose links must reconstruct those pointers. Activation and rollback
 accept only approvals already committed in that history, reopen and compare every approved
 artifact, perform Wasm import/export/instantiation/ABI health validation, then publish the state
-through a same-directory write-sync-rename and parent sync. Failure leaves the previous pointer
-unchanged. Rollback never infers a version: it requires the extension ID and exact prior approval
-digest.
+through a same-directory write, sync and rename. Unix syncs the parent directory. Windows uses
+write-through regular files and rejects redirected publication directories. Errors before
+replacement leave the previous pointer unchanged. A failed check after replacement requires
+reading the current state again. Rollback requires the extension ID and exact prior approval digest.
 
 An active release can restart and execute while its catalog file is absent, provided its approval,
 manifest, and module still match. If an applicable configured catalog is present, ScorchKit

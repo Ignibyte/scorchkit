@@ -13,7 +13,7 @@ DeepSeek in OMP and a separate Codex session read both examples. All
 | [Foundation](#milestones-in-order) | Steps 1–6 complete on fictional data. | Preserve the [rehearsal results](../guide/foundation-rehearsal.md) as the comparison for future changes. |
 | [Saved reviews](../guide/private-baseline.md#when-the-saved-review-is-empty) | [Ticket 069](tickets/closed/TICKET-069-saved-reconciliation.md) preserves zero cases and four open controls across Stop. | Compare the [two saved examples](../guide/review-status.md#try-the-two-fictional-records) with both models offline. |
 | [Defensive review in tmux](#defensive-review-in-tmux) | Both [tmux windows](../guide/tmux-status.md) reproduced the approved record and [observed readings](../guide/reader-comparison.md). | Repeat the local checks on a new release. Recheck permission and identity for any new reading. |
-| [OMP application](../guide/reader.md) | The native host provides signed installation, project selection and [consent for live fictional readings](../guide/reader.md#ask-a-live-reader). | Qualify both installation paths on the same final candidate. Keep public distribution separate. |
+| [OMP application](../guide/reader.md) | The native host provides signed installation, project selection and [consent for live fictional readings](../guide/reader.md#ask-a-live-reader). | A separate clean macOS login remains open. Both installation paths need independent results on one signed build. The hosted console check is blocked on private Rustal access. |
 | [PHP Lotline](#after-the-foundation) | Step 7 remains open. An earlier review has a pinned baseline. | Confirm the release scope, obtain independent control evidence and verify a genuine repair. |
 
 A release decision for Lotline still requires evidence from that product.
@@ -86,6 +86,7 @@ earlier releases.
 | 077 | Attributed fictional readings | [Private preview and reading history](../guide/reader.md#ask-a-live-reader) separate each role’s observations, refusals, interruptions and usage from the formal decision. |
 | 078–079 | Native integration test selection | The [test and coverage commands](../guide/development.md) use the same Cargo target list without Windows line endings. |
 | 080 | Compact fictional answers | The [reader](../guide/reader.md#ask-a-live-reader) requests a short JSON object within the original limit. An incomplete answer keeps its reported usage and leaves the role unresolved. |
+| 081 | Windows compatibility | The [development guide](../guide/development.md) records the CLI stack reserve, stable checkout and local file publication rules. Confirm native execution in the hosted job for the proposed revision. |
 
 ## Milestones in order
 

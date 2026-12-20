@@ -108,8 +108,12 @@ use.
 Refresh is a separate policy-owned provider effect. A request supplies every URL, relative path,
 digest, snapshot ID, schema version, upstream build time, and maximum age. ScorchKit streams each
 object into same-filesystem staging under a hard byte limit, verifies its SHA-256 and structure,
-then atomically promotes the completed manifest. Failure leaves the previous current snapshot in
-place. A refresh accepts at most 256 unique artifact paths, and the configured download limit caps
+then atomically promotes the completed manifest. Failure before current-pointer replacement
+leaves the previous pointer in place. Unix syncs the publication directories. Windows uses
+write-through manifest and pointer files and checks the directories for redirects. If a check
+fails after replacement, read the current state again before proceeding.
+
+A refresh accepts at most 256 unique artifact paths, and the configured download limit caps
 the complete refresh as well as each response. The request's maximum age can only shorten the
 configured provider lifetime. It cannot extend it. When an upstream build time is supplied,
 freshness is measured from that time rather than the download time.
