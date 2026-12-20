@@ -39,6 +39,17 @@ fast jobs build cargo-machete 0.10.1 separately with Rust 1.100.0. The
 [CI setup script](../../bin/ci-tools.sh) checks both versions. Running the
 installed dependency checker does not change the compiler used by Cargo.
 
+The two Ubuntu x86-64 jobs that check for secrets use the same
+[Gitleaks 8.30.1 release](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1).
+CI checks the archive SHA-256 before extraction and the version before installation.
+Keep the release and checksum together when updating the tool.
+
+The fast and delivery gates both require the [local console](../architecture/rustal-console.md).
+Run `bash bin/console.sh preflight` to verify the sibling source and pin.
+A public checkout alone cannot satisfy this prerequisite. Keep private
+source and credentials out of pull request jobs. A failed preflight blocks
+the gate even when the workspace tests passed.
+
 Test and coverage jobs use PostgreSQL 16 for both the service and the client
 utilities. Check `pg_dump --version`, `pg_restore --version` and `psql --version`
 before a local upgrade rehearsal. A newer client can include restore settings

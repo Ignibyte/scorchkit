@@ -5,6 +5,7 @@ All notable changes to ScorchKit will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- The two Linux jobs [verify the Gitleaks archive and executable](docs/guide/development.md#match-the-ci-tool-versions). Windows can compile the team and adapter fixtures with warnings denied (TICKET-076).
 - The [CI setup](docs/guide/development.md#match-the-ci-tool-versions) selects a separate compiler for cargo-machete and PostgreSQL 16 backup clients for both database jobs. Windows builds omit inactive Unix permission helpers (TICKET-074).
 - The [offline OMP panel](docs/guide/omp.md) shows local help for ordinary text and mistyped commands. Quitting the panel also allows its background helper to exit before cleanup (TICKET-064).
 

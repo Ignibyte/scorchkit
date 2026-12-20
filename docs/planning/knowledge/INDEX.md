@@ -13,6 +13,7 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-runner-tools-001` | Check the exact release archive and executable before relying on a hosted tool, then cross-compile all integration targets with warnings denied. | `AAR-076-runner-tools` |
 | `PR-scorchkit-reader-package-001` | Interrupt a copy, rehearse partial link and removal states, roll back twice, then reopen the actual sample. Restore only commands whose ownership is established. | `AAR-075-reader-package` |
 | `PR-scorchkit-review-ci-001` | Verify backup client major versions at the job boundary and build a newer checker with an explicitly selected compiler independent of the product. | `AAR-074-review-ci` |
 | `PR-scorchkit-review-application-001` | Exercise explicit source questions and cross-session switches through the installed host. Compare the previous selection and its trust inputs with the new selection. | `AAR-073-review-application` |

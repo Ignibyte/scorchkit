@@ -865,6 +865,7 @@ async fn seed_object_fixtures(
     other_cell_reader: &TeamSession,
     root: &std::path::Path,
 ) -> Result<ObjectFixtures, Box<dyn Error>> {
+    assert!(std::fs::symlink_metadata(root)?.is_dir());
     assert!(reader
         .put_object(Uuid::new_v4(), TeamObjectKindV1::Evidence, b"reader denied")
         .await

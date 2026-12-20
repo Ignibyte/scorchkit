@@ -6,11 +6,11 @@ use scorchkit::config::{
     ModelAdapterConfig, ModelAnalysisConfig, ModelRoleBindingConfig, ModelServiceDataPolicy,
 };
 use scorchkit::engine::events::{EventBus, ScanEvent};
-use scorchkit::model_analysis::{model_readiness_for_role, ModelAnalysisService};
+use scorchkit::model_analysis::ModelAnalysisService;
 use scorchkit::{
     Capability, EffectClass, Engagement, EngagementPolicy, Finding, ModelAnalysisInput,
-    ModelAnalysisResponse, ModelEvaluationCorpus, ModelExecutionLocation, ModelReadinessState,
-    ModelResponsePayload, ModelRole, PolicyTarget, ScopeRule, Severity, MODEL_ANALYSIS_CONTRACT_V1,
+    ModelAnalysisResponse, ModelEvaluationCorpus, ModelExecutionLocation, ModelResponsePayload,
+    ModelRole, PolicyTarget, ScopeRule, Severity, MODEL_ANALYSIS_CONTRACT_V1,
 };
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -67,6 +67,8 @@ fn analysis(digest: String) -> ModelAnalysisResponse {
 #[cfg(unix)]
 #[tokio::test]
 async fn evaluated_process_reopens_with_exact_role_and_retains_scanner_proof() -> TestResult {
+    use scorchkit::model_analysis::model_readiness_for_role;
+    use scorchkit::ModelReadinessState;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
