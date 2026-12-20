@@ -23,6 +23,7 @@ pub mod schedule;
 #[cfg(feature = "mcp")]
 pub mod serve;
 mod status;
+pub use status::read as read_status;
 #[cfg(feature = "team")]
 pub mod team;
 #[cfg(feature = "storage")]

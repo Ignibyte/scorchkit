@@ -222,6 +222,30 @@ Do not open a public issue for an unpatched vulnerability that could put users a
 Use the repository owner's private reporting channel when one is published. Until then, contact the
 owner privately before disclosure.
 
+## Saved-review application on Apple silicon
+
+The [project reader](docs/guide/reader.md) is a private, local view for an
+authorized operator. Enrollment binds one directory by physical path, device
+and inode. Verify the operator, folder and evidence independently. A label
+does not authenticate a project or establish authority to disclose a report.
+
+- Passive input includes a bounded status document on stdin, the current
+  directory identity and verification of the release files. The reader checks
+  the immutable input digest before each read. Imports allow up to 1 MiB and
+  15 seconds. The display projection is limited to 32 KiB.
+- Local writes cover private project records, selection, last session, an
+  exclusive lock, audit events and disposable terminal storage. Opening a
+  project, reading, importing, selecting and closing leave versioned events.
+  Protect this storage and any recovery copies as private evidence. The audit
+  history does not provide tamper resistance against the account owner.
+- External execution is limited to the checked reader for eight seconds per
+  read and the pinned OMP runtime for eight hours per session. A private
+  extension handles text locally. The OMP child has no provider key, enabled
+  tools or outbound IP access. The OS profile allows Unix sockets, the runtime,
+  local system resources and the session directory. No raw evidence is
+  supplied to OMP. Use a trusted account, terminal, OS and publisher build.
+  After a forced shutdown, treat leftover temporary directories as sensitive.
+
 ## Synthetic OMP review capabilities
 
 The optional Apple silicon rehearsal is a trusted local operator tool. Explicit

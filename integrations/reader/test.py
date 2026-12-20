@@ -1,0 +1,184 @@
+"""Black-box checks for an Apple silicon build, using a disposable terminal and synthetic data."""
+
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+FIXTURES = HERE.parents[1] / "tests/fixtures/controls"
+TMUX = Path(shutil.which("tmux")).resolve(strict=True)
+HOST, READER, CLI = [Path(p).absolute() for p in sys.argv[1:]]
+MARKER = "private-example-untouched"
+
+
+def run(command, *args, cwd, data=b"", fail=False):
+    p = subprocess.run([command, *args], cwd=cwd, input=data, capture_output=True, timeout=20,
+                       env={"LANG": "en_US.UTF-8", "HOME": str(cwd), "PATH": "/usr/bin:/bin",
+                            "SHELL": "/bin/sh", "TERM": "xterm-256color"})
+    assert MARKER.encode() not in p.stdout + p.stderr
+    if fail:
+        assert p.returncode != 0 and not p.stdout, (command, args, p.returncode)
+        return p.stderr.decode()
+    assert p.returncode == 0, (command, args, p.stderr[:350])
+    return p.stdout.decode()
+
+
+@contextmanager
+def session(tmp, app, project):
+    # A separate socket, no user tmux configuration, no existing server interaction.
+    tmux = [TMUX, "-f", "/dev/null", "-S", tmp / "ui.sock"]
+    def call(*args):
+        return run(*tmux, *args, cwd=project)
+
+    def expect(question, *terms):
+        if question:
+            call("send-keys", "-l", "--", question)
+            call("send-keys", "Enter")
+        until = time.monotonic() + 18
+        while time.monotonic() < until:
+            screen = call("capture-pane", "-p")
+            assert MARKER not in screen
+            if all(t in screen for t in terms):
+                return screen
+            time.sleep(0.08)
+        raise AssertionError((terms, screen.strip()[-1800:]))
+
+    call("new-session", "-d", "-x", "125", "-y", "40", "--", app)
+    try:
+        yield expect
+        call("send-keys", "-l", "--", "/quit")
+        call("send-keys", "Enter")
+        until = time.monotonic() + 10
+        while time.monotonic() < until:
+            p = subprocess.run([*tmux, "has-session"], capture_output=True, timeout=4)
+            if p.returncode == 1:
+                return
+            time.sleep(.1)
+        raise AssertionError("OMP did not close the session")
+    finally:
+        subprocess.run([*tmux, "kill-server"], capture_output=True, timeout=4)
+
+
+def exercise(tmp, release):
+    first = tmp / "Project One"
+    other = tmp / "Project Two"
+    first.mkdir()
+    other.mkdir()
+    app = release / "omp"
+    base = release.parents[1]
+    def local(*args, **kw):
+        return run(app, *args, cwd=first, **kw)
+
+    assert "6 role files" in local("--check")
+    assert "19.8.4" in local("--version")
+    assert "enroll" in local("status", fail=True)
+    local("enroll", "bad/name", fail=True)
+    local("enroll", "Checkout")
+    local("enroll", "Again", fail=True)
+    local("unknown", fail=True)
+    assert "Checkout" not in run(app, "status", cwd=other, fail=True)
+    root, = (base / "projects").iterdir()
+    panel = (FIXTURES / "status-panel.json").read_bytes()
+    third = json.loads(panel)
+    del third["record"]["panel"]
+    saved = third["record"]["remediation"]["review"]
+    saved["items"] = saved["items"][1:]
+    saved["items"][0]["id"] = "imported:" + MARKER
+    saved["total"] = len(saved["items"])
+    third["snapshot_label"] = 23
+    data = json.dumps(third).encode()
+    example = ["review-status", "--fixture", "--preview"]
+    for raw in (panel, data, (FIXTURES / "status-empty.json").read_bytes()):
+        expected = run(CLI, *example, data=raw, cwd=tmp)
+        assert expected == run(release / "scorchkit", *example, data=raw, cwd=tmp)
+    assert json.loads(run(CLI, *example, data=data, cwd=tmp))["view"]["record"]["open_cases"] == 1
+    local("import", "new", "--expect-plan", "1"*64, "--implementation", "2"*64, fail=True, data=data)
+    for bad in (b"{}", data + b" " * 1048576, b"invalid"):
+        local("import", "new", "--fixture", fail=True, data=bad)
+    local("import", "B", "--fixture", fail=True, data=data)
+    no_export = json.loads(data)
+    del no_export["record"]["remediation"]
+    no_export["snapshot_label"] = 39
+    view = local("import", "plan", "--fixture", data=json.dumps(no_export).encode())
+    assert "No case export supplied" in view and "unknown open, unknown saved" in view
+    local("import", "new", "--fixture", data=data)
+    assert "Review NEW" in local("status")
+    assert "2 open, 2 saved" in local("select", "b")
+    local("select", "does-not-exist", fail=True)
+    run(app, "enroll", "Another", cwd=other)
+    # A copied project file cannot activate a different project. Restore its own state afterwards.
+    second, = [d for d in (base / "projects").iterdir() if d != root]
+    state = second / "project.json"
+    before = state.read_bytes()
+    state.write_bytes((root / "project.json").read_bytes())
+    assert "does not match" in run(app, "status", fail=True, cwd=other)
+    state.write_bytes(before)
+    foreign = run(app, "status", cwd=other)
+    assert "Another" in foreign and "Checkout" not in foreign
+    with session(tmp, app, first) as ask:
+        ask("", "Checkout", "Review B", "Snapshot 2", "2 open, 2 saved", "No release approval")
+        assert "busy" in local("status", fail=True)
+        ask("What is still open in the empty review?", "Review A", "0 open, 0 saved", "Processing is unknown")
+        ask("What is still open?", "Review A", "0 of 4 controls verified", "No release approval")
+        ask("Switch to the panel review. Can we close it?", "Review B", "2 open, 2 saved", "4 of 4 specialists")
+        ask("Who answered?", "Tenancy, Session, Audit and Build")
+        ask("Show source", "SCORCHKIT", "READ ONLY", "Page 1/")
+        ask("next", "Usage unknown", "Page 2/")
+        ask("back", "History not_supplied", "Page 1/")
+        ask("Switch to unavailable", "Review NONE", "counts are unknown")
+        ask("switch to new", "Review NEW", "Snapshot 23", "1 open, 1 saved")
+        ask("What evidence is missing?", "unexamined", "missing applicable citation")
+        ask("Show source", "Snapshot 23", "saved 1   open 1", "READ ONLY")
+    with session(tmp, app, first) as ask:
+        ask("", "Review NEW", "1 open, 1 saved")
+        ask("What changed since I closed OMP?", "Same selection. Same source.", "New records since closing OMP: 0.")
+        result = ask("Show source for review UNKNOWN", "No change.")
+        assert "READ ONLY" not in result
+        ask("What am I reviewing?", "Review NEW", "Observed 2026-12-19", "1 open, 1 saved")
+        ask("Show source for review A", "Review A", "saved 0   open 0", "READ ONLY")
+    with session(tmp, app, other) as ask:
+        second_view = ask("", "Another", "Review B", "2 open, 2 saved")
+        assert "Checkout" not in second_view and "NEW" not in second_view
+    assert "Review A" in local("status")
+    local("select", "NEW")
+    with session(tmp, app, first) as ask:
+        ask("", "Review NEW", "1 open, 1 saved")
+        ask("What changed since I closed OMP?", "The selection changed. Different source.")
+    assert "Review B" in run(app, "status", cwd=other)
+    events = [p.read_text() for p in (root / "decisions").glob("*.json")]
+    assert events and all(MARKER not in e and "What changed" not in e for e in events)
+    original = root / "records" / (hashlib.sha256(data).hexdigest() + ".json")
+    assert original.read_bytes() == data
+    original.write_bytes(panel)
+    local("status", fail=True)
+    original.unlink()
+    original.symlink_to(release / "A.json")
+    local("status", fail=True)
+    original.unlink()
+    local("status", fail=True)
+    assert "Review A" in local("select", "a")
+    role = release / "skills/SESSION.md"
+    role.chmod(0o600)
+    role.write_text("different instructions")
+    assert "mismatch" in local("--check", fail=True)
+
+
+def main():
+    os.umask(0o077)
+    with tempfile.TemporaryDirectory(prefix="sk-reader.", dir="/private/tmp") as directory:
+        tmp = Path(directory)
+        result = subprocess.check_output([sys.executable, "-I", HERE / "build.py", "--output",
+                                          tmp / "base", "--reader", READER, "--omp", HOST], timeout=180)
+        exercise(tmp, Path(result.decode().splitlines()[-1]))
+    print("ScorchKit reader passed installed OMP, switches, source, restart, isolation and tamper checks.")
+
+
+if __name__ == "__main__":
+    main()

@@ -9,10 +9,11 @@ back to the exact revision and see what still needs proof.
 [Follow a round](#how-a-review-works) · [Build the CLI](#install) ·
 [Defensive test plan](docs/guide/defensive-review.md) · [Roadmap](docs/planning/ROADMAP.md) · [Read-only tmux view](docs/guide/tmux-status.md) · [Observed answers](docs/guide/reader-comparison.md)
 
-[Open a review in OMP](docs/guide/omp.md) on Apple silicon, or
-[try the CLI](#try-a-review) on any supported platform. OMP is the
-interactive host for the bundled synthetic panel. You can stop after
-three replies, restart, and watch the last reviewer finish.
+On Apple silicon, the [saved-review application](docs/guide/reader.md)
+opens a project in OMP and answers ordinary questions about its selected record.
+This stage runs locally. The [simulated panel](docs/guide/omp.md) is a
+separate rehearsal for collecting opinions. You can also
+[try the CLI](#try-a-review) on any supported platform.
 The [local review beta](docs/planning/LOCAL-BETA.md) works with saved records
 and requires no model provider. Running [application checks](#application-checks-and-authorization)
 requires a separate engagement policy.

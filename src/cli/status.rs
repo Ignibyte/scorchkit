@@ -23,7 +23,13 @@ struct Preview {
     view: View,
 }
 
-pub(super) fn read(args: &ReviewStatusArgs, output: Option<&OutputFormat>) -> Result<()> {
+/// Read a bounded status envelope from standard input and write the requested projection.
+///
+/// # Errors
+///
+/// Fails before display if the record, pins, approval or output format is invalid.
+/// Also reports input and output errors.
+pub fn read(args: &ReviewStatusArgs, output: Option<&OutputFormat>) -> Result<()> {
     let fail = |s: &str| ScorchError::Config(s.into());
     let terminal = matches!(output, Some(OutputFormat::Terminal));
     if !(matches!(output, None | Some(OutputFormat::Json)) || terminal && !args.preview) {

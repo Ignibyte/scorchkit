@@ -1,5 +1,8 @@
 # Run a synthetic review in OMP
 
+For ordinary questions about a saved report, see the
+[project reader](reader.md). This page covers the older panel rehearsal.
+
 [Why we use OMP](../../README.md#why-we-use-omp) describes the maintainer’s experience with the previous harness.
 
 The [native extension](../../integrations/omp/extension.ts) opens a local dashboard in
