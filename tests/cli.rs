@@ -290,47 +290,53 @@ fn test_cli_webhook_lifecycle_help() {
         .stdout(predicate::str::contains("run-due"));
 }
 
-/// Webhook CLI dispatch emits JSON and rejects malformed delivery identifiers.
+/// Read-only database commands keep diagnostics separate from their JSON results.
+#[cfg(feature = "storage")]
+fn check_list_and_status_streams(
+    family: &str,
+    invalid_id: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if std::env::var("DATABASE_URL").is_err() {
+        eprintln!("DATABASE_URL not set — skipping CLI {family} integration test");
+        return Ok(());
+    }
+    // Force the same diagnostic stream as a slow query without depending on timing.
+    for traced in [false, true] {
+        let mut command = Command::cargo_bin("scorchkit")?;
+        if traced {
+            command.env("RUST_LOG", "sqlx::query=debug");
+        } else {
+            command.env_remove("RUST_LOG");
+        }
+        let list = command.args([family, "list"]).output()?;
+        assert!(list.status.success(), "{family} list failed");
+        assert!(serde_json::from_slice::<serde_json::Value>(&list.stdout)?.is_array());
+        if traced {
+            let diagnostics = String::from_utf8_lossy(&list.stderr);
+            assert!(diagnostics.contains("DEBUG") || diagnostics.contains("WARN"));
+        }
+    }
+    let invalid = Command::cargo_bin("scorchkit")?
+        .env("RUST_LOG", "sqlx::query=debug")
+        .args([family, "status", "not-a-uuid"])
+        .output()?;
+    assert!(!invalid.status.success());
+    assert!(invalid.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains(invalid_id));
+    Ok(())
+}
+
 #[cfg(feature = "storage")]
 #[test]
 fn test_cli_webhook_list_and_invalid_status_contract() {
-    let Ok(database_url) = std::env::var("DATABASE_URL") else {
-        eprintln!("DATABASE_URL not set — skipping CLI webhook integration test");
-        return;
-    };
-    let list = Command::cargo_bin("scorchkit")
-        .unwrap()
-        .args(["webhook", "list", "--database-url", &database_url])
-        .output()
-        .expect("list webhook deliveries");
-    assert!(list.status.success(), "webhook list failed");
-    assert!(serde_json::from_slice::<serde_json::Value>(&list.stdout)
-        .expect("webhook list JSON")
-        .is_array());
+    check_list_and_status_streams("webhook", "invalid webhook delivery UUID")
+        .expect("webhook output streams");
+}
 
-    // Exercise the same diagnostic stream as a slow query without depending on timing.
-    let traced = Command::cargo_bin("scorchkit")
-        .unwrap()
-        .env("RUST_LOG", "sqlx::query=debug")
-        .args(["webhook", "list", "--database-url", &database_url])
-        .output()
-        .expect("list webhook deliveries with query diagnostics");
-    assert!(traced.status.success());
-    assert!(serde_json::from_slice::<serde_json::Value>(&traced.stdout)
-        .expect("webhook list JSON with query diagnostics")
-        .is_array());
-    let diagnostics = String::from_utf8_lossy(&traced.stderr);
-    assert!(diagnostics.contains("DEBUG") || diagnostics.contains("WARN"));
-
-    let invalid = Command::cargo_bin("scorchkit")
-        .unwrap()
-        .env("RUST_LOG", "sqlx::query=debug")
-        .args(["webhook", "status", "not-a-uuid", "--database-url", &database_url])
-        .output()
-        .expect("check invalid webhook status");
-    assert!(!invalid.status.success());
-    assert!(invalid.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid webhook delivery UUID"));
+#[cfg(feature = "storage")]
+#[test]
+fn test_cli_job_list_and_invalid_status_contract() {
+    check_list_and_status_streams("job", "invalid scan job UUID").expect("job output streams");
 }
 
 /// Job commands fail explicitly when `PostgreSQL` was not configured.
@@ -403,11 +409,7 @@ async fn test_cli_job_run_and_status_lifecycle() {
     })
     .await
     .expect("CLI job process joined");
-    assert!(
-        run_output.status.success(),
-        "CLI job failed: {}",
-        String::from_utf8_lossy(&run_output.stderr)
-    );
+    assert!(run_output.status.success(), "CLI job failed");
     let job: scorchkit::runner::job::ScanJob =
         serde_json::from_slice(&run_output.stdout).expect("decode CLI job output");
     assert_eq!(job.state, scorchkit::runner::job::ScanJobState::Succeeded);

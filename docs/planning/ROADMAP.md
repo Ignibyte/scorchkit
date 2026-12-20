@@ -91,6 +91,7 @@ earlier releases.
 | 083 | Windows catalog location | [Approved location checks](../architecture/extensions.md) compare the complete canonical location. A second catalog with identical original bytes cannot hide a revocation. [Windows CI](https://github.com/Ignibyte/scorchkit/actions/runs/50585191209) passed all 21 catalog cases on 7e8903b. |
 | 084 | Webhook JSON output | The [CLI](../architecture/hooks.md) keeps query diagnostics and slow database warnings on stderr. The public test parses the entire list response with query tracing enabled. |
 | 085 | Release source identity | The [release guide](../guide/releases.md) and package metadata identify the canonical repository. The verification rehearsal rejects the former spelling and an unrelated source. The [private reader](../guide/reader-install.md) uses a separate package and verification key. |
+| 086 | CLI diagnostics | All command tracing now uses stderr. [Public CLI checks](../guide/development.md#test-public-behavior) parse complete database lists under ordinary and debug logging and check that malformed IDs produce no stdout. |
 
 ## Milestones in order
 

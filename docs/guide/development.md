@@ -156,6 +156,12 @@ resolution, timeout, output caps, exit policy, process-tree cleanup, and authori
 
 ## Test public behavior
 
+The CLI writes tracing events to stderr at every verbosity level. Capture
+stdout and stderr separately when consuming a command result. Check the exit
+status first, then parse the entire stdout document for JSON commands.
+Include a case with diagnostics enabled. A slow database read can generate
+a warning even when a command succeeds.
+
 Use integration and end-to-end checks through public interfaces. The owner
 retired unit and mutation testing on 2026-12-05. Exercise relevant cases from
 the following list.

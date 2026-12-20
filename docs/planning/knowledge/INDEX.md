@@ -13,6 +13,7 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-cli-diagnostic-stream-001` | Set the diagnostic writer once at the CLI entry point and test results with both default and explicit filters. Capture stdout and stderr independently without dumping private diagnostics. | `AAR-086-cli-diagnostic-stream` |
 | `PR-scorchkit-release-source-identity-001` | Check the exact project identity against an independently confirmed repository, guide examples, host metadata and workflow references. Rehearse rejection of a different builder after recalculating checksums. | `AAR-085-release-source-identity` |
 | `PR-scorchkit-webhook-json-output-001` | Test structured CLI output with tracing enabled. Parse the complete stdout document and verify diagnostics on stderr. | `AAR-084-webhook-json-output` |
 | `PR-scorchkit-windows-catalog-location-001` | Recheck existing approvals against the complete authorized file location. Prove a same-name, same-content neighbor cannot conceal a revocation or change saved history. | `AAR-083-windows-catalog-location` |
