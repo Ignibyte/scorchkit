@@ -1,5 +1,9 @@
 # Install ScorchKit Project 1.2
 
+For online setup, see the [one-command installer](distribution/START.md).
+The [release guide](distribution/README.md) covers signing, verification
+and publishing. The instructions below cover offline installation.
+
 Use **one archive** on a Mac or Linux computer with a local Docker engine.
 The installer selects Linux ARM64 or AMD64 using Docker's server architecture.
 Each payload includes the prebuilt Rust service, PostgreSQL 16 and a separate

@@ -13,6 +13,10 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `BF-scorchkit-channel-history-001` | Sorting installed releases confused the last staged version with the last version used by a project. | [AAR-092](aar/AAR-092-private-distribution.md) |
+| `PR-scorchkit-channel-history-001` | Bind rollback to the actual project predecessor. Exercise skipped versions and an unrelated damaged cache. | [AAR-092](aar/AAR-092-private-distribution.md) |
+| `BF-scorchkit-cold-start-001` | Pull progress mixed with JSON, npm 12 required explicit Git permission and the registry required separate visibility settings. | [AAR-092](aar/AAR-092-private-distribution.md) |
+| `PR-scorchkit-cold-start-001` | Test the published command with an empty user profile and image store, parse its JSON, and verify both signed downloads and registry access independently. | [AAR-092](aar/AAR-092-private-distribution.md) |
 | `BF-scorchkit-platform-001` | An emulated project could select the native platform when activating a staged kit. | [AAR-091](aar/AAR-091-portable-install.md) |
 | `PR-scorchkit-platform-001` | Use Docker's server architecture, preserve the project platform and require explicit switching. Check actual prior releases. | [AAR-091](aar/AAR-091-portable-install.md) |
 | `BF-scorchkit-kit-recovery-001` | A fresh archive did not repair a damaged installed copy. | [AAR-091](aar/AAR-091-portable-install.md) |

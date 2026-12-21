@@ -426,6 +426,15 @@ inputs and handoffs with appropriate host storage controls.
 | External execution | The CLI selects a local Unix Docker socket and pinned images. Engine and database have no external network or published ports. Unix peer authentication, an unprivileged role and a stored project ID bind the service to its database. Bounded requests and fixed commands transfer selected files without mounting the project or host socket. |
 | Local reports | A short-lived, offline compiler uses a frozen SDK, restricted resources and an explicit source list. The interpreter allows no imports, caps memory at 4 MiB and meters fuel. Output is at most 4096 bytes of untrusted text. Reports and opinions cannot replace a retained observation. |
 | Host and provider | Opening a project can run host extensions. Review them before opening OMP. Native OMP owns provider configuration, local sessions, tool approval and any provider traffic. The interactive hook adds cached project and revision metadata to its manager prompt. Choose an authorized provider before prompting. Approve only appropriate briefs, file access and tool actions. |
+| Distribution network | The optional online launcher trusts the initial GitHub package. It verifies signed catalogs with a pinned P-256 public key, accepts bounded HTTPS responses from the distribution repository, and requests pinned images through the local Docker daemon. A missing registry image permits only a checksummed GitHub release download with a single restricted HTTPS redirect to the release asset host. No project supplies these URLs. |
+| Distribution storage and execution | User-owned physical directories hold the signed CLI, previous versions and per-project rollback markers. The launcher verifies CLI and image identities, serializes installation and logs action state in `~/.local/share/scorchkit-project/channel/events.ndjson`. Explicit `--adopt` accepts only the corresponding byte-identical offline link. OMP starts in the new directory after the health check. |
+| Release management | A maintainer verifies the exact offline input and build revision and signs the catalog outside the repository. The publisher only targets the public distribution repository. It checks the allowlist, draft assets, Git tree, publisher identity and version ordering before promotion. GitHub release history and workflow logs record publication. Registry publication uses the distribution workflow token with package write access. |
+
+The [distribution guide](integrations/project/distribution/README.md)
+describes trust on first use, independent verification, registry publication
+and rollback. Installing via npx executes the selected GitHub package.
+Verify the launcher and publisher independently when that initial trust
+is insufficient. Keep the private key outside both repositories.
 
 The project setup skill is editable guidance. It never provisions an
 account. Review changes to that skill before following them. Keep any

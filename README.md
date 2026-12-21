@@ -11,10 +11,20 @@ back to the exact revision and see what still needs proof.
 
 ## Start a project in OMP
 
-Install the [ScorchKit project kit](integrations/project/README.md) once.
-The same archive supports local Linux ARM64 and AMD64 Docker engines on
-macOS and Linux. It includes the service, database and offline report
-compiler. Configure native OMP, then start from your projects folder.
+Use the [distribution guide](integrations/project/distribution/START.md)
+to check the host prerequisites. With Docker Compose, native OMP, tmux,
+Git, npx and the system tools available on macOS or Linux, run this
+once from your projects directory.
+
+```sh
+npx --yes --allow-git=root github:Ignibyte/scorchkit-distribution my-project
+```
+
+It creates the folder, starts the Linux ARM64 or AMD64 service and
+database, checks their health and opens OMP in the project. The report
+compiler downloads on first use. The [offline kit](integrations/project/README.md)
+includes all three images for both architectures. After installing that
+archive, use the following commands instead.
 
 ```sh
 scorchkit-project init my-project

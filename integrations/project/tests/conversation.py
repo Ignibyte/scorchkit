@@ -3,6 +3,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import threading
 import time
@@ -117,7 +118,7 @@ class Review:
         return reply('Waiting for observations')
 
 
-def interact(folder, env, model):
+def interact(folder, env, model, *, launch=('omp',), startup_seconds=15):
     server = ThreadingHTTPServer(('127.0.0.1', 0), Rehearsal)
     server.model = model
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -151,8 +152,9 @@ spelling:
                               env=dict(env, SHELL='/bin/bash', TERM='xterm-256color', REVIEW_TEST='fixture'),
                               capture_output=True, text=True, check=check, timeout=10).stdout
     try:
-        tmux('new-session', '-d', '-x', '144', '-y', '42', '-s', 'manager', '-c', str(folder), 'exec omp')
-        for _ in range(60):
+        tmux('new-session', '-d', '-x', '144', '-y', '42', '-s', 'manager', '-c', str(folder),
+             'exec ' + shlex.join(launch))
+        for _ in range(4 * startup_seconds):
             screen = tmux('capture-pane', '-p')
             if 'Rehearsal' in screen and (not model.project or model.project + ' · ScorchKit' in screen):
                 break
