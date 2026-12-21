@@ -9,6 +9,12 @@ Preserve the private `.scorchkit/storage.json` binding with `.local/`. If
 either is missing or the volume changed, return to the original Docker
 context and recover the original files or restore into a fresh project.
 
+If a required image is missing, use the matching installed release.
+Check the Linux platform in `scorchkit.lock` against your local Docker
+engine. Run the release installer once per user. Neither project creation
+nor report compilation requires a host Rust installation. Keep the same
+architecture when updating an existing database volume.
+
 Export the observation history to a new file in a private existing directory.
 
 ```sh

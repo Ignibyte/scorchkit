@@ -11,9 +11,10 @@ back to the exact revision and see what still needs proof.
 
 ## Start a project in OMP
 
-Install the [ScorchKit project kit](integrations/project/README.md) and
-configure native OMP. On a Mac with an ARM64 Docker engine, start from
-the folder where you keep projects.
+Install the [ScorchKit project kit](integrations/project/README.md) once.
+The same archive supports local Linux ARM64 and AMD64 Docker engines on
+macOS and Linux. It includes the service, database and offline report
+compiler. Configure native OMP, then start from your projects folder.
 
 ```sh
 scorchkit-project init my-project

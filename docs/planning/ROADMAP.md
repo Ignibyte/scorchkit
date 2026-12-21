@@ -10,7 +10,7 @@ DeepSeek in OMP and a separate Codex session read both examples. All
 
 | Area | Where we are | What remains |
 |---|---|---|
-| [Docker project kit](../../integrations/project/README.md) | Kit 1.1 includes editable provider guidance. Two scripted providers exercised all six roles. [Live acceptance](knowledge/aar/AAR-090-portable-omp.md) covered native OMP on Blackfrost, two reviewers, tmux recovery and a new report compiled in Docker. | Test additional providers and architectures separately. A fresh OMP process may require Keychain approval again. |
+| [Docker project kit](../../integrations/project/README.md) | [Kit 1.2](knowledge/aar/AAR-091-portable-install.md) bundles the service, database and offline compiler for ARM64 and AMD64. A clean Linux installation and a fresh on-device reply after OMP restart passed. [Blackfrost](knowledge/aar/AAR-090-portable-omp.md) exercised reviewers and report authoring. | Verify native AMD64 hardware. The current AMD64 result uses Rosetta. OMP may request Keychain access again on restart. |
 | [Live release inventory](../guide/omp-inventory.md) | Native OMP used the Linux inventory, DeepSeek and Muse reviewers, and a separate Codex reading. Switching back preserved the signed reader and enrolled report. | Local acceptance used an empty home under the existing macOS user. A separate system account and distribution to other machines were outside this test. |
 | [Foundation](#milestones-in-order) | Steps 1–6 complete on fictional data. | Preserve the [rehearsal results](../guide/foundation-rehearsal.md) as the comparison for future changes. |
 | [Saved reviews](../guide/private-baseline.md#when-the-saved-review-is-empty) | [Ticket 069](tickets/closed/TICKET-069-saved-reconciliation.md) preserves zero cases and four open controls across Stop. | Compare the [two saved examples](../guide/review-status.md#try-the-two-fictional-records) with both models offline. |
@@ -97,6 +97,8 @@ earlier releases.
 | 087 | Original VM inventory | [Retained guest evidence](../guide/omp-inventory.md) remains accessible through `omp-inventory`. |
 | 088 | Local files | [Profile collection and recovery](../guide/local-files.md) keep build output separate from retained packages. |
 | 089 | Section 8 project setup | [ARM64 acceptance](knowledge/aar/AAR-089-project-bootstrap.md) covered init, up, ordinary OMP, reviewer dispatch, inventory parity, offline report modules, rollback and recovery. |
+| 090 | Native OMP provider setup | [Live trial](knowledge/aar/AAR-090-portable-omp.md) covered reviewer delegation, report edits and recovery of a conversation. |
+| 091 | Portable installation | [Distribution checks](knowledge/aar/AAR-091-portable-install.md) covered a clean Linux VM, two image architectures and rollback using the original kits. |
 
 ## Milestones in order
 

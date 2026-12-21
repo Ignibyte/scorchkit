@@ -188,6 +188,24 @@ class Installation:
         self.run(folder, 'status', fail=True)
         self.run(folder, 'rollback', executable=old / CLI)
         self.run(folder, 'up', fail=True)
+        lock = folder / 'scorchkit.lock'
+        previous = json.loads(lock.read_bytes())
+        arm = metadata['platform'] == 'linux/arm64'
+        if arm:
+            previous['platform'] = 'linux/amd64'
+        else:
+            # A missing platform always identifies a legacy ARM64 lock.
+            previous.pop('platform')
+        wrong = json.dumps(previous).encode()
+        lock.write_bytes(wrong)
+        self.run(folder, 'upgrade', fail=True)
+        check(lock.read_bytes() == wrong and [p.read_bytes() for p in paths] == before,
+              'Cross-platform upgrade changed the project')
+        if arm:
+            previous.pop('platform')
+        else:
+            previous['platform'] = metadata['platform']
+        lock.write_text(json.dumps(previous))
         # Simulate the 1.0 file layout in this disposable project.
         guide = folder / GUIDE
         shutil.rmtree(guide)

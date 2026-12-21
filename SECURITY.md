@@ -412,7 +412,7 @@ account, installed tools, staging sources and both hosts as trusted.
 
 ## Docker project for local review
 
-The [ARM64 project kit](integrations/project/README.md) assumes a trusted
+The [ARM64 and AMD64 project kit](integrations/project/README.md) assumes a trusted
 single-user machine, private folders, a trusted local Docker daemon,
 a verified distribution and trusted OMP extensions. Docker administrators
 control volumes and processes. Checksums detect changes relative to trusted
@@ -434,9 +434,19 @@ there can also be used outside a project. Check the selected model before
 sharing a project summary. A successful model listing alone proves
 neither authentication nor delegation.
 
-The maintainer builds from a trusted checkout using pinned dependencies
-and public base images. The operator can load the bundled engine and
-compiler without a registry. Docker may fetch the pinned PostgreSQL
-image on first use. On the prepared Mac, switching the default OMP link
+The maintainer builds from a trusted checkout with pinned public base
+images. The operator must verify the archive against a separately trusted
+digest before extraction. Installation reads fixed payload names, checks
+their embedded digests and stages files in a per-user release directory.
+It records requested and completed or failed operations in
+`~/.local/share/scorchkit-project/install.ndjson`. Switching an existing
+managed command requires explicit activation. An unrelated command
+blocks installation. The installer never changes OMP or shell profiles.
+
+The Docker CLI must use a local Unix socket. The selected release pins
+the architecture and identities of the service, database and compiler.
+The services have pulling disabled. Loading a missing image verifies
+the bundled archive before invoking Docker. Explicit emulation assumes
+a trusted host that already supports it. On the prepared Mac, switching the default OMP link
 uses the existing installation locks and log. It requires the expected
 old links and verified native binary and does not migrate credentials.

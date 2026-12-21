@@ -1,6 +1,9 @@
 # Application layout
 
-The project runs a prebuilt Linux ARM64 ScorchKit review executable.
+The project runs the prebuilt Linux ARM64 or AMD64 ScorchKit review
+executable selected by your installation. The kit supplies all three
+images. Docker loads missing images locally and verifies their identities.
+The project uses a separate offline compiler for report changes.
 The Rust ledger accepts passive inventory bytes over a local stream.
 The database records counts, artifact hashes, citations and optional
 source revisions. The runtime discards the source bytes after parsing.

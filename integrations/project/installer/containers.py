@@ -49,9 +49,10 @@ class Docker:
     def image(self, which):
         image = RELEASE['images'][which]
         def identity():
-            return self.run('image', 'inspect', '--format', '{{.Id}}', image['image'],
+            return self.run('image', 'inspect', '--format', '{{.Id}} {{.Os}}/{{.Architecture}}', image['image'],
                             optional=True).decode().strip()
-        if not identity():
+        actual = identity()
+        if not actual:
             bundle = CLI.parent / image['file']
             require(bundle.is_file() and not bundle.is_symlink(), 'Install the complete release kit')
             sha = hashlib.sha256()
@@ -60,7 +61,9 @@ class Docker:
                     sha.update(chunk)
             require(sha.hexdigest() == image['checksum'], 'Unexpected image archive checksum')
             self.run('load', '--input', str(bundle), timeout=300)
-        require(identity() == image['id'], 'Installed image differs from the pinned release')
+            actual = identity()
+        require(actual == image['id'] + ' ' + RELEASE['platform'],
+                'Installed image differs from the pinned release or architecture')
         return image['image']
 
     def storage(self):
@@ -77,8 +80,9 @@ class Docker:
         else:
             require(not os.path.lexists(LOCAL / 'context.json'), 'Missing project storage binding')
         platform = self.run('version', '--format', '{{.Server.Os}}/{{.Server.Arch}}').strip()
-        require(platform == b'linux/arm64', 'This release requires a Linux ARM64 Docker host')
+        require(platform in (b'linux/arm64', b'linux/amd64'), 'Use a Linux ARM64 or AMD64 Docker engine')
         self.image('runtime')
+        self.image('database')
         self.compose('up', '-d', '--wait', '--wait-timeout', '90', 'db', timeout=140)
         self.compose('exec', '-T', 'db', 'psql', '-X', '-U', 'postgres', '-d', 'postgres',
                      '-v', 'ON_ERROR_STOP=1', '-v', 'project=' + self.uid, '-f', '-',
@@ -110,7 +114,8 @@ class Docker:
 
     def build(self, archive):
         image = self.image('builder')
-        data = self.run('run', '--rm', '-i', '--pull=never', '--network=none', '--read-only',
+        data = self.run('run', '--rm', '-i', '--platform', RELEASE['platform'],
+                        '--pull=never', '--network=none', '--read-only',
                         '--security-opt=no-new-privileges', '--cap-drop=ALL', '--pids-limit=90',
                         '--memory=768m', '--cpus=2', '--tmpfs=/work:rw,uid=65534,gid=65534,size=96m',
                         '--tmpfs=/tmp:rw,size=16m', image, data=archive, timeout=120)

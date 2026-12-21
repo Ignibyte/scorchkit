@@ -13,6 +13,10 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `BF-scorchkit-platform-001` | An emulated project could select the native platform when activating a staged kit. | [AAR-091](aar/AAR-091-portable-install.md) |
+| `PR-scorchkit-platform-001` | Use Docker's server architecture, preserve the project platform and require explicit switching. Check actual prior releases. | [AAR-091](aar/AAR-091-portable-install.md) |
+| `BF-scorchkit-kit-recovery-001` | A fresh archive did not repair a damaged installed copy. | [AAR-091](aar/AAR-091-portable-install.md) |
+| `PR-scorchkit-kit-recovery-001` | Test both clean installs and installed corruption. Preserve conflicts and document recovery. | [AAR-091](aar/AAR-091-portable-install.md) |
 | `BF-scorchkit-native-signin-001` | Model discovery succeeded before a native Keychain request timed out. | [AAR-090](aar/AAR-090-portable-omp.md) |
 | `PR-scorchkit-native-signin-001` | Verify the model and completed reply in the actual session. Time the first prompt with the operator. | [AAR-090](aar/AAR-090-portable-omp.md) |
 | `BF-scorchkit-console-workspace-001` | Missing dependency workspace members broke SQLx metadata during compilation. | [AAR-090](aar/AAR-090-portable-omp.md) |

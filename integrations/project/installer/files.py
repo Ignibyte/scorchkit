@@ -141,6 +141,9 @@ def add_model_guide(dest):
 def update(old, rollback):
     current = tuple(map(int, old['version'].split('.')))
     target = tuple(map(int, RELEASE['version'].split('.')))
+    # Earlier kits shipped only ARM64. Preserve the original database platform.
+    require(old.get('platform', 'linux/arm64') == RELEASE['platform'],
+            'Keep the original architecture or restore a verified snapshot into a new project')
     if current == target:
         require(old == RELEASE, 'Conflicting release identity')
         return {'version': RELEASE['version'], 'changed': False}

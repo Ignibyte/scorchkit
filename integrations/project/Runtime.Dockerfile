@@ -4,7 +4,7 @@ COPY crates/ crates/
 COPY src/ src/
 COPY integrations/project/runtime/ integrations/project/runtime/
 WORKDIR /src/integrations/project/runtime
-RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/integrations/project/runtime/target \
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --locked --release -j 3 && cp target/release/scorchkit /tmp/scorchkit
 FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 COPY --from=compile /tmp/scorchkit /usr/local/bin/scorchkit
