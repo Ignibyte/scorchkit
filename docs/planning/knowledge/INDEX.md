@@ -13,6 +13,18 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `BF-scorchkit-native-signin-001` | Model discovery succeeded before a native Keychain request timed out. | [AAR-090](aar/AAR-090-portable-omp.md) |
+| `PR-scorchkit-native-signin-001` | Verify the model and completed reply in the actual session. Time the first prompt with the operator. | [AAR-090](aar/AAR-090-portable-omp.md) |
+| `BF-scorchkit-console-workspace-001` | Missing dependency workspace members broke SQLx metadata during compilation. | [AAR-090](aar/AAR-090-portable-omp.md) |
+| `PR-scorchkit-console-workspace-001` | Check the physical checkout, approved pin and offline workspace metadata before building the console. | [AAR-090](aar/AAR-090-portable-omp.md) |
+| `BF-scorchkit-project-context-001` | An OMP project hook also ran in child sessions and repeated the manager summary there. | [AAR-089](aar/AAR-089-project-bootstrap.md) |
+| `PR-scorchkit-project-context-001` | Check the actual manager and reviewer requests and unrelated folders in interactive OMP. | [AAR-089](aar/AAR-089-project-bootstrap.md) |
+| `PR-scorchkit-project-state-001` | Verify an existing project's volume binding before starting services. | [AAR-089](aar/AAR-089-project-bootstrap.md) |
+| `PR-scorchkit-coverage-files-001` | Preserve names present before coverage. Collect only recognized new regular profiles under Cargo's selected target, including on failure. Check ignored folders for retained records before cleaning. | `AAR-088-coverage-files` |
+| `BF-scorchkit-coverage-files-001` | An isolated instrumented child can leave empty or populated default profiles in the checkout even though Git ignores them. | `AAR-088-coverage-files` |
+| `PR-scorchkit-inventory-session-001` | Inspect the actual outbound inventory tool set and require a complete terminal answer attributed to the requested session and model. A process exit or a tool request alone cannot prove a reading. | `AAR-087-omp-review-recovery` |
+| `BF-scorchkit-inventory-source-001` | A live manager used the report digest where a source commit was required. | `AAR-087-omp-review-recovery` |
+| `PR-scorchkit-inventory-source-001` | Name both source fields and verify each model comparison against the original commits. | `AAR-087-omp-review-recovery` |
 | `PR-scorchkit-cli-diagnostic-stream-001` | Set the diagnostic writer once at the CLI entry point and test results with both default and explicit filters. Capture stdout and stderr independently without dumping private diagnostics. | `AAR-086-cli-diagnostic-stream` |
 | `PR-scorchkit-release-source-identity-001` | Check the exact project identity against an independently confirmed repository, guide examples, host metadata and workflow references. Rehearse rejection of a different builder after recalculating checksums. | `AAR-085-release-source-identity` |
 | `PR-scorchkit-webhook-json-output-001` | Test structured CLI output with tracing enabled. Parse the complete stdout document and verify diagnostics on stderr. | `AAR-084-webhook-json-output` |
@@ -206,7 +218,7 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 | `PR-scorchkit-immutable-object-publication-001` | Publish encrypted objects as immutable digest-addressed versions and reconcile retirement through a durable transactional deletion ledger. | `AAR-034-team-suite` |
 | `PR-scorchkit-cell-service-exclusive-lease-001` | Hold one database-scoped connection-lifetime lease for every service cell whose correctness includes process-local journals, quotas, or admission state. | `AAR-034-team-suite` |
 | `PR-scorchkit-resolved-secret-uniqueness-001` | Compare resolved credential and key values across isolation cells at startup, then zeroize the comparison state. | `AAR-034-team-suite` |
-| `PR-scorchkit-pinned-sibling-validation-mirror-001` | When a separately pinned sibling checkout is active, validate a fingerprint-identical worktree mirror beside a clean exact-pin sibling and bind the receipt to the original tree. | `AAR-034-team-suite` |
+| `PR-scorchkit-pinned-sibling-validation-mirror-001` | Superseded for the console by TICKET-090. Use the [repository-local console setup](../../../apps/scorchkit-console/README.md#prepare-the-console-dependency) and validate the original tree directly. | `AAR-034-team-suite` |
 | `PR-scorchkit-package-database-env-boundary-001` | Expose each database URL only to the package or test lane that owns it, especially when one gate builds independent SQLx consumers. | `AAR-034-team-suite` |
 | `PR-scorchkit-approval-preview-exact-binding-001` | Bind approval to the exact candidate and normalized-diff digests returned by inspection, and reject either mismatch before durable publication. | `AAR-035-extension-catalog` |
 | `PR-scorchkit-durable-lifecycle-single-writer-001` | Serialize approval and pointer transitions with one cross-process lock, and require an append-preserved approval transition before activation. | `AAR-035-extension-catalog` |

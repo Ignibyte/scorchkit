@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+umask 077
+tar -xf - --no-same-owner --no-same-permissions
+cargo build --release --frozen --offline --target wasm32-unknown-unknown --manifest-path modules/custom/report/Cargo.toml >&2
+cat target/wasm32-unknown-unknown/release/project_report.wasm

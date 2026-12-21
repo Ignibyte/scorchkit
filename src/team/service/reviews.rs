@@ -1,4 +1,5 @@
 //! Authenticated, named review revisions over encrypted cell inputs.
+mod guidance;
 mod history;
 mod inventory;
 mod render;
@@ -10,6 +11,7 @@ use crate::UtcTimestamp;
 use scorchkit_control::{ControlErrorCodeV1, ControlErrorV1, TeamAuditOutcomeV1, TeamPermissionV1};
 use scorchkit_core::{observation::redact_text, sha256_hex};
 use serde::{Deserialize, Serialize};
+use toml::from_str as parse_toml;
 use uuid::Uuid;
 
 type Result<T> = std::result::Result<T, ControlErrorV1>;
@@ -260,7 +262,7 @@ impl ReviewResponse {
             events,
             eligible,
             close_outcomes,
-            modules: inventory::guidance(),
+            modules: guidance::guidance(),
         })
     }
 }
@@ -372,7 +374,7 @@ impl TeamSession {
                 "schema":SCHEMA,
                 "available":allowed,
                 "pinned_module":pin,
-                "modules":inventory::guidance()
+                "modules":guidance::guidance()
             }))
         })
         .await

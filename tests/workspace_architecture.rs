@@ -70,10 +70,16 @@ fn optional_rustal_console_stays_outside_the_core_workspace_graph() {
         console["dependencies"]["scorchkit-control"]["path"].as_str(),
         Some("../../crates/scorchkit-control")
     );
-    assert_eq!(
-        console["dependencies"]["rustal"]["path"].as_str(),
-        Some("../../../rustal/crates/rustal")
-    );
+    for group in ["dependencies", "dev-dependencies"] {
+        assert_eq!(
+            console[group]["rustal"]["path"].as_str(),
+            Some("../../target/console-source/crates/rustal")
+        );
+    }
+    let pin = "8b741c4c0e4c87542dea575aea9be9acfa3bf728";
+    assert_eq!(console["package"]["metadata"]["scorchkit"]["rustal_revision"].as_str(), Some(pin));
+    let helper = std::fs::read_to_string(root.join("bin/console.sh")).expect("console helper");
+    assert!(helper.lines().any(|line| line == format!("pinned_revision=\"{pin}\"")));
     let console_client = std::fs::read_to_string(root.join("apps/scorchkit-console/src/client.rs"))
         .expect("console client source");
     assert!(

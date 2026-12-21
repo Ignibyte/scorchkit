@@ -1,0 +1,8 @@
+[package]
+name = "scorchkit-report-sdk"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+test = false

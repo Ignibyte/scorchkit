@@ -45,10 +45,25 @@ CI checks the archive SHA-256 before extraction and the version before installat
 Keep the release and checksum together when updating the tool.
 
 The fast and delivery gates both require the [local console](../architecture/rustal-console.md).
-Run `bash bin/console.sh preflight` to verify the sibling source and pin.
+[Prepare the pinned dependency](../../apps/scorchkit-console/README.md#prepare-the-console-dependency)
+in `target/console-source` and run `bash bin/console.sh preflight`.
+The check uses a real checkout inside ScorchKit. It requires no symlinks
+or changes in the parent directory.
 A public checkout alone cannot satisfy this prerequisite. Keep private
 source and credentials out of pull request jobs. A failed preflight blocks
 the gate even when the workspace tests passed.
+
+## Coverage files and local state
+
+Run one coverage job per checkout. An isolated child can start without
+`LLVM_PROFILE_FILE` and leave a default raw LLVM profile in the workspace.
+After the report finishes, [the integration script](../../bin/integration.sh)
+moves new default profiles to a private directory under Cargo's selected
+target directory. It leaves existing paths and symlinks alone and preserves
+the coverage result. See [local files](local-files.md) before removing build
+products or archived reports.
+
+## Database checks
 
 Test and coverage jobs use PostgreSQL 16 for both the service and the client
 utilities. Check `pg_dump --version`, `pg_restore --version` and `psql --version`

@@ -1,0 +1,9 @@
+*
+!crates/scorchkit-core/
+!crates/scorchkit-time/
+!crates/scorchkit-policy/
+!src/team/service/reviews/inventory.rs
+!src/team/service/reviews/inventory/formats.rs
+!integrations/project/runtime/Cargo.toml
+!integrations/project/runtime/Cargo.lock
+!integrations/project/runtime/src/

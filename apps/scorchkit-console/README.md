@@ -4,9 +4,32 @@
 API. It is deliberately outside the root Cargo workspace: building ScorchKit core does not locate
 or compile Rustal, and the console has its own lockfile.
 
-The current source-stack profile requires the sibling Rustal checkout at the exact revision checked
-by `bash bin/console.sh preflight`. The helper refuses a different revision or dirty Rustal/derive
-source so a path dependency cannot silently change the delivered console.
+## Prepare the console dependency
+
+From the ScorchKit checkout, use a trusted local Git bundle containing the
+approved Rustal commit. Keep the original bundle outside the build directory.
+Set `CONSOLE_BUNDLE` to its absolute path. For a fresh build directory run
+
+```sh
+(
+    set -eu
+    test ! -L target
+    test ! -e target/console-source
+    test ! -L target/console-source
+    git bundle verify "$CONSOLE_BUNDLE"
+    git clone --no-checkout "$CONSOLE_BUNDLE" target/console-source
+    git -C target/console-source sparse-checkout set --cone .sqlx crates examples/bookmark-site
+    git -C target/console-source checkout --detach 8b741c4c0e4c87542dea575aea9be9acfa3bf728
+    bash bin/console.sh preflight
+)
+```
+
+The helper requires a physical checkout under this repository, the exact
+approved commit and clean dependency sources, workspace manifest and SQLx
+metadata. It rejects linked directories. The location is fixed even with
+a separate `CARGO_TARGET_DIR`. The checkout is disposable. Recreate it
+from the trusted bundle if a clean operation removed it. Leave other
+projects alone. The standalone Docker kit has no console dependency.
 
 Start ScorchKit's control API with its normal bearer-authenticated loopback configuration. Then set:
 

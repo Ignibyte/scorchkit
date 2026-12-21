@@ -1,5 +1,10 @@
 # Install the saved-review candidate on Apple silicon
 
+If the live inventory profile is active, [restore the previous command links](omp-inventory.md#roll-back-or-update)
+before using this installer. Reactivate the inventory profile after servicing
+the signed reader. Reselect [native OMP](omp-inventory.md#select-native-omp-on-a-prepared-mac)
+for project work after reactivation.
+
 This local qualification build is for macOS 15 or later with zsh. A publisher
 supplies the package, the installer SHA-256 and an Ed25519 public key over
 a separate trusted channel. The signature covers the exact build, both

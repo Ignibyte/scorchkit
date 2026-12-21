@@ -1,0 +1,2 @@
+# Optional nonsecret local notes. Copy to local.toml for machine-specific notes.
+label = "local"

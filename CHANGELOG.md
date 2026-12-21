@@ -5,6 +5,7 @@ All notable changes to ScorchKit will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Coverage now moves new default LLVM profiles to a private build folder on success or failure. The [local files guide](docs/guide/local-files.md) separates disposable files from saved reports, recovery packages and installation state (TICKET-088).
 - Kept [CLI tracing](docs/guide/development.md#test-public-behavior) on stderr across commands so query warnings cannot corrupt JSON results (TICKET-086).
 - Aligned the [release verification guide](docs/guide/releases.md), policy, schema URL and plugin links with Ignibyte/scorchkit and verified rejection of alternate source and builder identities (TICKET-085).
 - The webhook CLI now keeps database warnings and tracing on stderr so a JSON reader can parse the complete response on stdout (TICKET-084).
@@ -19,10 +20,13 @@ All notable changes to ScorchKit will be documented in this file.
 - The [offline OMP panel](docs/guide/omp.md) shows local help for ordinary text and mistyped commands. Quitting the panel also allows its background helper to exit before cleanup (TICKET-064).
 
 ### Changed
+- The [project kit](integrations/project/README.md) ships editable provider setup guidance, keeps six OMP roles independent of model choice and preserves custom instructions on upgrade. The [optional console](apps/scorchkit-console/README.md#prepare-the-console-dependency) builds from a pinned physical checkout inside the repository (TICKET-090).
 - [OMP is the documented review host](README.md#why-we-use-omp) for the synthetic panel on Apple silicon. The maintainer explains the change and credits Codex for development (TICKET-063).
 - The engine accepts specialists and an independent closer through a [vendor-neutral host contract](docs/guide/review-host.md). Replace old plugin pins and remove retired AI adapter settings. Built-in inference defaults to disabled. New saved findings use `scorchkit.saved-findings/v1`. Historical snapshots retain their original provenance (TICKET-061).
 
 ### Added
+- The [Docker project kit](integrations/project/README.md) creates an independent project with OMP instructions and roles, persistent local inventory observations, snapshot recovery and a separate Rust compiler for custom text reports. The prepared Mac can retain the original VM launcher as `omp-inventory` (TICKET-089).
+- Added [live OMP inventory review](docs/guide/omp-inventory.md) on prepared Apple silicon Macs with a local Linux guest. DeepSeek can request separate BUILD and AUDIT readings, recover partial work and reuse the source citation. Codex interpretation is optional. The previous commands can be restored (TICKET-087).
 - The [OMP project reader](docs/guide/reader.md#ask-a-live-reader) supports a private preview, six optional DeepSeek interpretations of fictional summaries and separate history with interruption, spending and withdrawal controls (TICKET-077).
 - The [signed Mac candidate](docs/guide/reader-install.md) adds offline setup, zsh discovery, a sample project, optional Keychain provisioning, rollback and recovery of an existing chat launcher (TICKET-075).
 - The [project reader](docs/guide/reader.md) opens a saved review in an isolated OMP terminal on Apple silicon. The delivery gate checks ordinary questions, the original local projection and restart across two projects (TICKET-073).

@@ -1,0 +1,118 @@
+"""Fixed local Docker operations for a single verified project."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import resource
+import shutil
+import subprocess
+import tempfile
+import time
+
+from files import CLI, LOCAL, RELEASE, ROOT, child, encode, read, require, write
+
+
+def limit_output():
+    resource.setrlimit(resource.RLIMIT_FSIZE, (3 << 20, 3 << 20))
+
+
+class Docker:
+    def __init__(self, uid):
+        self.uid = uid
+        self.name = 'sk' + uid
+        self.binary = shutil.which('docker')
+        require(self.binary and Path(self.binary).is_absolute(), 'Docker CLI required')
+        self.env = {k: os.environ[k] for k in ('PATH', 'HOME', 'DOCKER_CONFIG', 'DOCKER_CONTEXT',
+                                               'DOCKER_HOST', 'TMPDIR', 'XDG_RUNTIME_DIR') if k in os.environ}
+        self.env.update(PROJECT_ID=uid, LANG='C', DOCKER_CLI_HINTS='false')
+        host = self.env.get('DOCKER_HOST') or self.run(
+            'context', 'inspect', '--format', '{{.Endpoints.docker.Host}}').decode().strip()
+        require(host.startswith('unix:///'), 'Use a local Docker context with a Unix socket')
+        self.env.pop('DOCKER_CONTEXT', None)
+        self.env['DOCKER_HOST'] = host
+
+    def run(self, *args, data=b'', timeout=25, optional=False):
+        with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+            p = subprocess.run([self.binary, *args], cwd=ROOT, env=self.env, input=data,
+                               stdout=out, stderr=err, preexec_fn=limit_output, timeout=timeout)
+            if p.returncode and optional:
+                return b''
+            require(not p.returncode, 'Docker ' + args[0] + ' failed. Check local Docker, the kit and project status.')
+            require(out.tell() < 3 << 20, 'Output limit reached')
+            out.seek(0)
+            return out.read()
+
+    def compose(self, *args, **options):
+        return self.run('compose', '--env-file', '/dev/null', '--project-name', self.name,
+                        '--file', str(ROOT / 'compose.yaml'), *args, **options)
+
+    def image(self, which):
+        image = RELEASE['images'][which]
+        def identity():
+            return self.run('image', 'inspect', '--format', '{{.Id}}', image['image'],
+                            optional=True).decode().strip()
+        if not identity():
+            bundle = CLI.parent / image['file']
+            require(bundle.is_file() and not bundle.is_symlink(), 'Install the complete release kit')
+            sha = hashlib.sha256()
+            with bundle.open('rb') as stream:
+                for chunk in iter(lambda: stream.read(1 << 20), b''):
+                    sha.update(chunk)
+            require(sha.hexdigest() == image['checksum'], 'Unexpected image archive checksum')
+            self.run('load', '--input', str(bundle), timeout=300)
+        require(identity() == image['id'], 'Installed image differs from the pinned release')
+        return image['image']
+
+    def storage(self):
+        volume = self.run('volume', 'inspect', '--format', '{{.CreatedAt}}', self.name + '_records',
+                          optional=True).decode().strip()
+        require(volume, 'Original project storage missing. Check your Docker context and backups.')
+        return encode(dict(project=self.uid, volume_created=volume))
+
+    def up(self):
+        marker = child(ROOT, '.scorchkit/storage.json')
+        resume = os.path.lexists(marker)
+        if resume:
+            require(read(marker) == self.storage(), 'Wrong project storage. Check the Docker context.')
+        else:
+            require(not os.path.lexists(LOCAL / 'context.json'), 'Missing project storage binding')
+        platform = self.run('version', '--format', '{{.Server.Os}}/{{.Server.Arch}}').strip()
+        require(platform == b'linux/arm64', 'This release requires a Linux ARM64 Docker host')
+        self.image('runtime')
+        self.compose('up', '-d', '--wait', '--wait-timeout', '90', 'db', timeout=140)
+        self.compose('exec', '-T', 'db', 'psql', '-X', '-U', 'postgres', '-d', 'postgres',
+                     '-v', 'ON_ERROR_STOP=1', '-v', 'project=' + self.uid, '-f', '-',
+                     data=read(child(ROOT, '.scorchkit/migrate.sql')))
+        if not resume:
+            write(marker, self.storage(), True)
+        self.compose('up', '-d', '--wait', '--wait-timeout', '70', 'engine', timeout=95)
+        return self.request('status')
+
+    def down(self):
+        require(read(child(ROOT, '.scorchkit/storage.json')) == self.storage(), 'Wrong project storage')
+        self.compose('down', '--timeout', '12', timeout=50)
+        write(LOCAL / 'context.json', encode(dict(project=self.uid, state='stopped')))
+        return {'project': self.uid, 'state': 'stopped', 'records': 'retained'}
+
+    def request(self, action, **params):
+        require(read(child(ROOT, '.scorchkit/storage.json')) == self.storage(), 'Wrong project storage')
+        container = self.compose('ps', '-q', 'engine').decode().strip()
+        require(container and container.isalnum(), 'Project stopped. Run scorchkit-project up')
+        actual = self.run('inspect', '--format', '{{.Image}}', container).decode().strip()
+        require(actual == RELEASE['images']['runtime']['id'], 'Recreate the service with scorchkit-project up')
+        answer = self.run('exec', '-i', container, 'scorchkit', 'request',
+                          data=encode(dict(action=action, **params)))
+        response = json.loads(answer)
+        require(response.get('project') == self.uid, 'Wrong project response')
+        if action in ('observe', 'status', 'restore'):
+            write(LOCAL / 'context.json', encode(dict(response, state='ready', checked=int(time.time()))))
+        return response
+
+    def build(self, archive):
+        image = self.image('builder')
+        data = self.run('run', '--rm', '-i', '--pull=never', '--network=none', '--read-only',
+                        '--security-opt=no-new-privileges', '--cap-drop=ALL', '--pids-limit=90',
+                        '--memory=768m', '--cpus=2', '--tmpfs=/work:rw,uid=65534,gid=65534,size=96m',
+                        '--tmpfs=/tmp:rw,size=16m', image, data=archive, timeout=120)
+        require(data.startswith(b'\0asm') and len(data) <= 262144, 'Expected a small WebAssembly report')
+        return data

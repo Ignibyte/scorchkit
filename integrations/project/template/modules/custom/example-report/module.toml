@@ -1,0 +1,3 @@
+abi = "scorchkit.report/v1"
+input = "package_count"
+output = "plain_text"

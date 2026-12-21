@@ -1,0 +1,11 @@
+/.local/
+/.scorchkit/storage.json
+/.env
+/config/local.*
+!/config/local.example.toml
+/reports/exports/*
+!/reports/exports/.gitkeep
+**/target/
+*.profraw
+*.wasm
+.DS_Store

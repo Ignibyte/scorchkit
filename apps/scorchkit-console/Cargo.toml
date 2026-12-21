@@ -32,7 +32,7 @@ reqwest = { version = "0.13", default-features = false, features = [
   "rustls",
   "stream",
 ] }
-rustal = { path = "../../../rustal/crates/rustal" }
+rustal = { path = "../../target/console-source/crates/rustal" }
 scorchkit-control = { path = "../../crates/scorchkit-control" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -53,7 +53,9 @@ zeroize = "1"
 
 [dev-dependencies]
 axum = "0.8"
-rustal = { path = "../../../rustal/crates/rustal", features = ["test-utils"] }
+rustal = { path = "../../target/console-source/crates/rustal", features = [
+  "test-utils",
+] }
 
 [lints.rust]
 unsafe_code = "deny"

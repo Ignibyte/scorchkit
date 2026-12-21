@@ -97,7 +97,7 @@ in the `scorchkit` package because they exercise the composed application.
 
 `apps/scorchkit-console` is an independently locked Rustal binary and deliberately declares its own
 empty `[workspace]`. It depends only on the stable `scorchkit-control` package plus frontend/client
-utilities and the exact reviewed sibling Rustal source. Root `cargo metadata`, builds, tests,
+utilities and the exact reviewed Rustal source in `target/console-source`. Root `cargo metadata`, builds, tests,
 and integration coverage contain neither `scorchkit-console` nor Rustal. Its own preflight,
 Clippy/tests, browser/render, asset, audit, and dependency-direction contracts provide separate
 delivery evidence. See [Rustal local console](rustal-console.md).

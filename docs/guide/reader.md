@@ -1,5 +1,9 @@
 # Ask OMP about a saved review
 
+If the [inventory commands](omp-inventory.md) are active, substitute
+`scorchkit-reader` for `omp` in the saved-review examples on this page.
+For example, run `scorchkit-reader status` in an enrolled folder.
+
 This Apple silicon component opens one saved ScorchKit report in OMP 19.8.4.
 Use the [verified installer](reader-install.md) to prepare a local candidate,
 then open a new terminal and type `omp sample`. Questions about the selected

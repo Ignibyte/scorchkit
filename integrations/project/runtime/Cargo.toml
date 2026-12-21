@@ -1,0 +1,24 @@
+[package]
+name = "scorchkit-project-runtime"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "scorchkit"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+base64 = "0.22"
+postgres = { version = "0.19", features = ["with-serde_json-1"] }
+scorchkit-core = { version = "=3.0.0", path = "../../../crates/scorchkit-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+wasmi = { version = "1.1.0", features = ["extra-checks"] }
+
+[lints.rust]
+unsafe_code = "forbid"

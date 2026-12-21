@@ -9,17 +9,47 @@ back to the exact revision and see what still needs proof.
 [Follow a round](#how-a-review-works) · [Build the CLI](#install) ·
 [Defensive test plan](docs/guide/defensive-review.md) · [Roadmap](docs/planning/ROADMAP.md) · [Read-only tmux view](docs/guide/tmux-status.md) · [Observed answers](docs/guide/reader-comparison.md)
 
+## Start a project in OMP
+
+Install the [ScorchKit project kit](integrations/project/README.md) and
+configure native OMP. On a Mac with an ARM64 Docker engine, start from
+the folder where you keep projects.
+
+```sh
+scorchkit-project init my-project
+cd my-project
+scorchkit-project up
+omp
+```
+
+Choose an OMP model with tool calling for delegation. The
+[setup skill](integrations/project/template/.agents/skills/scorchkit-model-setup/SKILL.md)
+covers provider choice and includes an optional Blackfrost example.
+You can switch models with `/model`. No provider account ships with ScorchKit.
+
+Ask “What is this project and where did we leave off?” OMP reads this
+folder's instructions, review skills, roles and cached observation. To
+try a supplied example, follow the [first start guide](integrations/project/template/docs/getting-started.md).
+Return to the folder and type `omp` whenever the services are running.
+`scorchkit-project down` stops them while retaining observations.
+
+The kit includes a prebuilt Rust inventory service and an independent
+compiler for [custom text reports](integrations/project/template/docs/module-development.md).
+It needs no core checkout or host Rust toolchain. The project supports
+local evidence review. For details on the full engine see [Install](#install).
+
+On the previously prepared Mac, `omp-inventory` still opens the
+[legacy VM review](docs/guide/omp-inventory.md). Use `omp-inventory --status`
+to see earlier opinions and `scorchkit --version` to identify the guest
+engine. The [local files guide](docs/guide/local-files.md) describes retained data.
+
 ## Open a saved review in OMP
 
-On Apple silicon, [verify and install the private reader](docs/guide/reader-install.md)
-once. It includes OMP, six role files and a fictional sample. The reader
-needs no compiler, Python, database or VM. The [tagged CLI](docs/guide/releases.md)
-has a separate release process.
-
-In a new terminal use `omp sample` to try the example. In a trusted project
-folder, run `omp enroll LABEL` once. If the project is already enrolled,
-just type `omp` there. Confirm the project and review shown in the header.
-A previous chat launcher may still open in unrelated folders.
+The [private reader](docs/guide/reader-install.md) includes six role files
+and a fictional sample. If the prepared Mac also has native OMP, use
+`scorchkit-reader sample`, `scorchkit-reader enroll LABEL` and
+`scorchkit-reader` in the enrolled folder. A standalone reader installation
+uses the command names in its own guide.
 
 The [saved-review application](docs/guide/reader.md)
 answers questions locally about the selected report. Ask “What is still

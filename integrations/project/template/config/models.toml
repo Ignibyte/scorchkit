@@ -1,0 +1,3 @@
+# Operator notes only. Choose the provider and model in native OMP.
+# Leave each project role unpinned so OMP can apply your selection.
+# See .agents/skills/scorchkit-model-setup/SKILL.md

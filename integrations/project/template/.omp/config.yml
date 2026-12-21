@@ -1,0 +1,9 @@
+# Keep operator account and model selection in native OMP.
+tools:
+  approvalMode: always-ask
+composer:
+  predictions: false
+task:
+  maxConcurrency: 2
+  maxRecursionDepth: 1
+  speculativeLaunch: false

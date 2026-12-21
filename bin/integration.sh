@@ -25,8 +25,38 @@ done <<< "$names"
 case "${1:-integration}" in
     integration) exec cargo test --workspace --all-features --locked --no-fail-fast "${targets[@]}" ;;
     coverage)
-        exec cargo llvm-cov --workspace --all-features --locked "${targets[@]}" \
-            --ignore-filename-regex '(^|/)main\.rs$' --fail-under-lines "${2:-62}"
+        # An instrumented child with a cleared environment can write LLVM's
+        # default profile in the workspace. Leave pre-existing files alone.
+        root="$(jq -ej '.workspace_root' <<< "$metadata")"
+        target="$(jq -ej '.target_directory' <<< "$metadata")"
+        before=("$root"/default_*.profraw)
+        status=0
+        cargo llvm-cov --workspace --all-features --locked "${targets[@]}" \
+            --ignore-filename-regex '(^|/)main\.rs$' --fail-under-lines "${2:-62}" || status=$?
+
+        # Preserve Cargo's exit code if housekeeping also fails under set -e.
+        if (( status != 0 )); then
+            trap 'exit "$status"' EXIT
+        fi
+        # Keep unmatched raw data separate from the report, even on failure.
+        saved=""
+        for profile in "$root"/default_*.profraw; do
+            [[ -f "$profile" && ! -L "$profile" ]] || continue
+            [[ "${profile##*/}" =~ ^default_[0-9]+_[0-9]+_[0-9]+\.profraw$ ]] || continue
+            for old in "${before[@]}"; do
+                [[ "$profile" != "$old" ]] || continue 2
+            done
+            if [[ -s "$profile" ]]; then
+                magic="$(od -An -N8 -tx1 "$profile" | tr -d '[:space:]')"
+                [[ "$magic" == 8172666f72706cff || "$magic" == ff6c70726f667281 ]] || continue
+            fi
+            if [[ -z "$saved" ]]; then
+                saved="$(mktemp -d "$target/coverage-profiles.XXXXXXXX")"
+                printf 'Supplemental LLVM profiles: %s\n' "$saved"
+            fi
+            mv "$profile" "$saved/"
+        done
+        exit "$status"
         ;;
     *) echo 'usage: bash bin/integration.sh [coverage FLOOR]' >&2; exit 2 ;;
 esac

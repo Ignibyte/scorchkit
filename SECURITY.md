@@ -361,3 +361,82 @@ can interfere with these processes or replace stored pins. Abrupt machine
 failure or an uncatchable kill can leave private local residue. Treat
 terminal recordings and retained copies as sensitive. Reconfirm source
 identity, current status and sharing permission outside the viewer.
+
+## OMP release inventory
+
+The [inventory client](docs/guide/omp-inventory.md) is an operator-owned
+Mac and Linux integration for a trusted local checkout. It does not add
+scanner operations. Treat the guest, its database administrator, the local
+account, installed tools, staging sources and both hosts as trusted.
+
+- Passive input includes one of two committed Cargo lockfiles up to 1 MiB,
+  an optional 32 KiB build record and the packaged review instructions.
+  Only the lockfile enters the guest. Local state includes private stages,
+  per-case SQLite history, Linux review records and encrypted objects.
+  The guest checks an exact object-root policy. The managed session is pinned
+  to the lockfile digest and Cargo inventory module. It cannot start tools.
+- Local processes include Git, Lima, the guest CLI and database provisioning,
+  the pinned OMP runtime and optional Codex CLI. The host records the selected
+  input, intent, session, status and returned opinions. The staged
+  `scorchkit --version` records a request and reads the version from the
+  same guest executable. The agent receives
+  no database secret. Guest storage uses a short-lived authenticated loopback
+  service, a private object directory and a separate peer-authenticated role.
+  Only the trusted local host may make the storage request.
+- Activating or restoring the daily commands is a local state change. The
+  installer checks ownership, command targets, PATH, guest and runtime before
+  activation. It holds the inventory and available reader installation locks.
+  It records the previous links in `switch.json` and actions in
+  `installation.log`. Protect the private staging directory, including older
+  versions required for rollback. Close reviews before changing the install.
+- Blackfrost sharing requires the selected case digest and an operator-provided
+  credential. Interactive approval applies to one displayed review and roster.
+  Only a foreground yes can request the named OMP Chat entry via the macOS
+  Keychain when no environment key was supplied. A decline or a local status
+  check does not access that item. Scripted approval requires a recipient
+  digest and a separately supplied key. Review the recipient, model and
+  summary before use. Live questions
+  and role outputs are disclosed. Use nonsensitive text. The parent keeps
+  the provider key, uses system TLS to a fixed origin and follows no redirects.
+  OMP receives an ephemeral local token and can reach the local adapter over
+  loopback. Its OS profile also permits Unix sockets and normal file access.
+  This profile depends on a trusted runtime. It is not a general sandbox.
+- Requests are limited to 64 KiB, 768 output tokens and 20 attempts per
+  invocation. `--request-limit N` can lower the shared allowance for the
+  manager and its reviewers. Each invocation starts a new allowance.
+  Response bodies are bounded at 512 KiB with a 25-second socket
+  timeout. Reviewers have 55 seconds, one provider attempt and a 512-byte
+  rationale. The optional Codex interpretation has its own 80-second limit
+  and separate credential and provider policy. An operator can decline that
+  reading. No response can alter the formal evidence or approve a release.
+
+## Docker project for local review
+
+The [ARM64 project kit](integrations/project/README.md) assumes a trusted
+single-user machine, private folders, a trusted local Docker daemon,
+a verified distribution and trusted OMP extensions. Docker administrators
+control volumes and processes. Checksums detect changes relative to trusted
+values. They do not authenticate an issuer. Protect snapshots, original
+inputs and handoffs with appropriate host storage controls.
+
+| Capability | Enforcement and audit |
+|---|---|
+| Passive input | Only selected regular local files, up to 1 MiB for each inventory. Package names and links remain data. The service parses four inventory formats and records counts and citations. |
+| Local state | Project identity binds to the physical path and original records volume. The CLI checks managed file digests and records requested, failed and completed project operations under `.local/`. PostgreSQL stores at most 512 observations and verifies row checksums. Restore requires a separate empty project, snapshot digest and valid citations. |
+| External execution | The CLI selects a local Unix Docker socket and pinned images. Engine and database have no external network or published ports. Unix peer authentication, an unprivileged role and a stored project ID bind the service to its database. Bounded requests and fixed commands transfer selected files without mounting the project or host socket. |
+| Local reports | A short-lived, offline compiler uses a frozen SDK, restricted resources and an explicit source list. The interpreter allows no imports, caps memory at 4 MiB and meters fuel. Output is at most 4096 bytes of untrusted text. Reports and opinions cannot replace a retained observation. |
+| Host and provider | Opening a project can run host extensions. Review them before opening OMP. Native OMP owns provider configuration, local sessions, tool approval and any provider traffic. The interactive hook adds cached project and revision metadata to its manager prompt. Choose an authorized provider before prompting. Approve only appropriate briefs, file access and tool actions. |
+
+The project setup skill is editable guidance. It never provisions an
+account. Review changes to that skill before following them. Keep any
+credential helper in the trusted user profile. A provider configured
+there can also be used outside a project. Check the selected model before
+sharing a project summary. A successful model listing alone proves
+neither authentication nor delegation.
+
+The maintainer builds from a trusted checkout using pinned dependencies
+and public base images. The operator can load the bundled engine and
+compiler without a registry. Docker may fetch the pinned PostgreSQL
+image on first use. On the prepared Mac, switching the default OMP link
+uses the existing installation locks and log. It requires the expected
+old links and verified native binary and does not migrate credentials.

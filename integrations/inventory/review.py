@@ -1,0 +1,683 @@
+"""ScorchKit release review for the local Mac and the private Lima guest."""
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import http.client
+import http.server
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import signal
+import sqlite3
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+SOURCE = Path(os.environ.get('SCORCHKIT_INVENTORY_SOURCE', REPO)).resolve(strict=True)
+HOME = Path.home()
+LIMA = HOME / ".local/bin/limactl"
+OMP = HOME / ".local/share/omp-chat/omp"
+OMP_PIN = 'cf46730001de879bbceafdfbd7f1d915bf09ba3be5df55bb8c8eee8b42687bc8'
+MANAGER = 'DeepSeek-V4.1-Flash-1214-Derisked'
+ROLES = ('BUILD', 'AUDIT')
+LIMIT = 1048576
+INPUTS = {"root": "Cargo.lock", "console": "apps/scorchkit-console/Cargo.lock"}
+SAFE_ENV = dict(PATH="/usr/bin:/bin", LANG="en_US.UTF-8", HOME=str(HOME))
+
+
+def require(ok, issue):
+    if not ok:
+        raise ValueError(issue)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':')).encode()
+
+
+def unique(fields):
+    result = dict(fields)
+    require(len(result) == len(fields), 'duplicate field')
+    return result
+
+
+def private(path):
+    mode = path.lstat()
+    require(mode.st_uid == os.getuid() and stat.S_ISDIR(mode.st_mode) and
+            not mode.st_mode & 0o077 and path == path.resolve(), 'unsafe state directory')
+
+
+def read(path, bound=LIMIT):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), 'rb') as f:
+        info = os.fstat(f.fileno())
+        require(stat.S_ISREG(info.st_mode) and info.st_size <= bound, 'invalid local document')
+        data = f.read(bound + 1)
+        require(len(data) <= bound, 'document too large')
+        return data
+
+
+def command(args, data=b'', timeout=12, cwd=SOURCE):
+    result = subprocess.run(args, cwd=cwd, input=data, env=SAFE_ENV, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, timeout=timeout, check=True)
+    require(len(result.stdout) <= LIMIT, 'oversized command result')
+    return result.stdout
+
+
+def source(which):
+    commit = command(['/usr/bin/git', 'rev-parse', '--verify', 'HEAD']).decode().strip()
+    require(re.fullmatch('[a-f0-9]{40}', commit), 'unknown commit')
+    path = INPUTS[which]
+    raw = read(SOURCE / path)
+    require(command(['/usr/bin/git', 'show', commit + ':' + path]) == raw,
+            'local lockfile differs from the selected commit')
+    return commit, raw
+
+
+def build(path, selected_commit):
+    if path is None:
+        return None
+    raw = read(path, 32768)
+    doc = json.loads(raw, object_pairs_hook=unique)
+    require(isinstance(doc, dict) and type(doc.get('verified')) is bool, 'invalid build record')
+    commit = doc.get('source')
+    require(commit is None or (isinstance(commit, str) and re.fullmatch('[a-f0-9]{40}', commit)),
+            'invalid build source')
+    status = 'source missing' if commit is None else (
+        'source matches, issuer unverified' if commit == selected_commit else 'different source revision')
+    return dict(record=digest(raw), reported_commit=commit, reported_check=doc['verified'], comparison=status,
+                attribution='issuer authentication and event history not established')
+
+
+def guest_client():
+    binary = LIMA.stat()
+    require(stat.S_ISREG(binary.st_mode) and binary.st_uid in (0, os.getuid()) and
+            not binary.st_mode & 0o022, 'untrusted VM client')
+    return [str(LIMA), 'shell', '--workdir=/', 'scorchkit', '--', 'sudo', '-n', '-u', 'scorch_inventory']
+
+
+def observe(which, report):
+    commit, raw = source(which)
+    try:
+        answer = command(guest_client() + ['/usr/bin/python3', '-I', '/opt/scorch-inventory/guest.py'],
+                         raw, timeout=90, cwd='/')
+    except subprocess.SubprocessError as exc:
+        raise ValueError('Guest review unavailable. Check the scorchkit VM and inventory database.') from exc
+    info = json.loads(answer, object_pairs_hook=unique)
+    count, names = info['packages'], info['distinct']
+    sha = digest(raw)
+    citation = digest(f'inventory/v1:cargo_lock:{sha}:{count}'.encode())
+    require(type(count) is int and type(names) is int and 0 < names <= count <= LIMIT
+            and info['digest'] == sha and info['citation'] == citation and
+            info['review'] == 'lock-' + sha[:55] and info['revision'] == 5, 'stale guest response')
+    require(re.fullmatch('[a-f0-9]{64}', info['run_id']), 'missing guest run')
+    inventory = dict(project='ScorchKit', inventory=which, commit=commit, packages=count,
+                     distinct_names=names, citation=citation, lock_sha256=sha,
+                     inventory_revision=info['revision'], build=build(report, commit))
+    return inventory, info['run_id'], info['import_only']
+
+
+class History:
+    """Persist open attempts separately so a dead process cannot supply an opinion."""
+    def __init__(self, path):
+        self.lock = threading.RLock()
+        self.db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+        self.db.execute('CREATE TABLE IF NOT EXISTS events (at INTEGER, case_id TEXT, session TEXT, '
+                        'role TEXT, state TEXT, model TEXT, body TEXT)')
+        self.case = '-'
+        self.session = str(uuid.uuid4())
+
+    def record(self, state, role='MANAGER', model='', body=None, session=None):
+        with self.lock:
+            self.db.execute('INSERT INTO events VALUES (?,?,?,?,?,?,?)',
+                            (int(time.time()), self.case, session or self.session, role,
+                             state, model, json.dumps(body)))
+
+    def results(self, audit_model=None):
+        with self.lock:
+            rows = self.db.execute("SELECT role,session,state,model,body FROM events WHERE "
+                                   "case_id=? AND state IN ('assigned','returned','unavailable') "
+                                   "ORDER BY rowid", (self.case,))
+            latest, completed = {}, {}
+            for role, session, state, model, body in rows:
+                if audit_model and role == 'AUDIT' and model != audit_model:
+                    continue
+                key = role if audit_model else role + '/' + model
+                latest[key] = dict(session=session, state='interrupted' if state == 'assigned' else state,
+                                   model=model, opinion=json.loads(body))
+                if state == 'returned':
+                    completed[key] = latest[key]
+            # Preserve an accepted reading independently of subsequent failed attempts.
+            for key, prior in completed.items():
+                if latest[key]['session'] != prior['session']:
+                    latest[key] = dict(prior, last_attempt=latest[key])
+            return latest
+
+    def close(self):
+        self.db.close()
+
+
+def checked_opinion(text, role, assignment):
+    require(len(text.encode()) <= 2048, 'oversized opinion')
+    result = json.loads(text, object_pairs_hook=unique)
+    require(set(result) == {'control', 'assignment', 'opinion', 'rationale'}
+            and result['control'] == role and result['assignment'] == assignment
+            and result['opinion'] in ('supports', 'disputes', 'needs_context'),
+            'incorrect review assignment')
+    reason = result['rationale']
+    require(isinstance(reason, str) and reason.strip() and reason.isprintable()
+            and len(reason.encode()) <= 512 and not re.search(r'://|@|[/\\]|[A-Za-z0-9_-]{32}', reason),
+            'unsafe rationale')
+    return result
+
+
+def run_child(cmd, cwd, env, data, timeout):
+    # Drain one bounded output stream, including on an unclean child exit.
+    with tempfile.TemporaryFile(dir=cwd) as output:
+        proc = subprocess.Popen(cmd, cwd=cwd, env=env, start_new_session=True,
+                                stdin=subprocess.PIPE, stdout=output, stderr=subprocess.DEVNULL)
+        try:
+            proc.stdin.write(data)
+            proc.stdin.close()
+            end = time.monotonic() + timeout
+            while proc.poll() is None:
+                require(time.monotonic() < end and output.tell() <= LIMIT, 'review stopped')
+                time.sleep(.05)
+            require(proc.returncode == 0 and output.tell() <= LIMIT, 'review failed')
+            output.seek(0)
+            return output.read()
+        finally:
+            if proc.poll() is None:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+
+
+def assistant_text(raw, model, specialist=False):
+    events = [json.loads(line, object_pairs_hook=unique) for line in raw.splitlines()]
+    messages = [e['message'] for e in events if e.get('type') == 'message_end'
+                and e['message'].get('role') == 'assistant']
+    require(messages and (not specialist or len(messages) == 1), 'missing terminal answer')
+    terminal = messages[-1]
+    require(terminal.get('model') == model and terminal.get('provider') == 'blackfrost'
+            and terminal.get('stopReason') == 'stop', 'incorrect provider or incomplete answer')
+    text = ''.join(item['text'] for item in terminal['content'] if item['type'] == 'text').strip()
+    require(text and all(ch.isprintable() or ch in '\n\t' for ch in text), 'invalid answer text')
+    return text
+
+
+def ask_to_share(args, facts, roster, history):
+    """Choose a recipient for this exact observation, once, from a local terminal."""
+    print(f"ScorchKit · {facts['inventory']} · {facts['commit']}")
+    print(f"{facts['packages']} entries · {facts['distinct_names']} names · revision {facts['inventory_revision']}")
+    print("Lock", facts['lock_sha256'])
+    print("Citation", facts['citation'])
+    report = facts['build']
+    if report:
+        print("Report", report['record'])
+        print("Reported source", report['reported_commit'] or 'missing', '·', report['comparison'])
+        print("Reported check", report['reported_check'], '·', report['attribution'])
+    else:
+        print("No build record selected")
+    if args.codex:
+        print("Codex · gpt-6-sol · Daybreak Blue requested · one independent build question")
+        question = "Send these facts to Codex without OMP replies?"
+    else:
+        print(f"Blackfrost · manager and BUILD {MANAGER} · AUDIT {roster['AUDIT']}")
+        prior = history.results(args.audit_model)
+        for role in ROLES:
+            if role in prior:
+                item = prior[role]
+                answer = item['opinion']
+                print(role, item['state'], f"{answer['opinion']} · {answer['rationale']}" if answer else '')
+        print(f"Share these facts, role instructions, your questions and role replies for this session "
+              f"(up to {args.request_limit} requests). Keep private records out of chat.")
+        origin = 'environment' if os.environ.get('BLACKFROST_API_KEY') else 'OMP Chat – Blackfrost in Keychain'
+        question = f"Connect to Blackfrost using {origin}? Enter stays offline."
+    try:
+        return input(question + ' [y/N] ').strip().lower() in ('y', 'yes')
+    except EOFError:
+        return False
+
+
+def chat_credential(history):
+    # Only after the operator chose this account in the foreground terminal.
+    # Never put the value in an argument, child environment, file or log.
+    history.record('keychain-requested')
+    try:
+        value = command(['/usr/bin/security', 'find-generic-password', '-s', 'local.omp-chat.blackfrost',
+                         '-a', 'Blackfrost', '-w'], timeout=90, cwd='/').strip()
+        require(re.fullmatch(rb'[A-Za-z0-9_.-]{32,220}', value), 'invalid Blackfrost credential')
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        history.record('keychain-unavailable')
+        raise ValueError('OMP Chat Keychain access unavailable. Use --offline for local review.') from exc
+    history.record('keychain-available')
+    return value.decode('ascii')
+
+
+def codex_read(summary, question):
+    # Separate ephemeral reader. It never receives OMP replies or provider settings.
+    prompt = ('Review these release inventory facts independently. Explain what is established '
+              'and what remains unknown in at most 70 words. Do not call tools.\n' +
+              encode(summary).decode() + '\n' + question)
+    cmd = [str(HOME / '.local/bin/codex'), 'exec', '--ignore-user-config', '--ephemeral',
+           '--skip-git-repo-check', '--no-subagents', '--sandbox', 'read-only',
+           '-c', 'web_search="disabled"', '--model', 'gpt-6-sol', '--cyber-access-program',
+           'daybreak_blue', '--color', 'never', '--json']
+    for feature in ('apps', 'shell_tool', 'unified_exec', 'shell_snapshot', 'hooks'):
+        cmd.extend(['--disable', feature])
+    with tempfile.TemporaryDirectory(dir='/private/tmp') as cwd:
+        raw = run_child(cmd + ['-'], cwd, SAFE_ENV, prompt.encode(), 80)
+    events = [json.loads(line) for line in raw.splitlines()]
+    require([e.get('type') for e in events] ==
+            ['thread.started', 'turn.started', 'item.completed', 'turn.completed']
+            and events[2]['item']['type'] == 'agent_message', 'incomplete independent reading')
+    answer = events[2]['item']['text'].strip()
+    require(answer and len(answer.encode()) <= 1536 and all(c.isprintable() or c == '\n' for c in answer),
+            'invalid independent reading')
+    return dict(interpretation=answer, daybreak='Blue requested, backend selection unconfirmed')
+
+
+class Endpoint(http.server.BaseHTTPRequestHandler):
+    """Allow only the current native OMP session, never log prompts or authorization."""
+    def log_message(self, *_):
+        pass
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(8)
+
+    def do_POST(self):
+        app = self.server.app
+        role, model, session = 'UNKNOWN', '', 'unidentified'
+        try:
+            token = self.headers.get('Authorization', '')
+            require(token.startswith('Bearer '), 'missing session')
+            with app.guard:
+                role, model, session = app.sessions[token[7:]]
+            length = int(self.headers.get('Content-Length', 0))
+            require(0 <= length <= 65536 and 'Transfer-Encoding' not in self.headers, 'invalid length')
+            if self.path == '/v1/chat/completions':
+                payload = self.rfile.read(length)
+                require(length == len(payload), 'incomplete request')
+                response = app.complete(role, model, session, payload)
+                return self.reply(200, response, 'text/event-stream')
+            require(role == 'MANAGER' and not length, 'unrecognized operation')
+            if self.path in ('/opened', '/turn-ended', '/closed'):
+                app.history.record(self.path[1:], role, model, session=session)
+                return self.reply(200, b'ok')
+            require(self.path in ('/opinion/BUILD', '/opinion/AUDIT'), 'unknown opinion')
+            opinion = app.review(self.path.split('/')[-1])
+            self.reply(200, encode(opinion))
+        except Exception as e:
+            issue = str(e) if type(e) is ValueError else type(e).__name__
+            app.history.record('request-denied', role, model, issue, session)
+            with contextlib.suppress(OSError):
+                self.reply(403, encode(dict(error=dict(message='Review unavailable. Check provider access and consent.'))))
+
+    def reply(self, status, body, kind='application/json'):
+        self.send_response(status)
+        self.send_header('Content-Type', kind)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class Runtime:
+    def __init__(self, args, history, facts, key):
+        self.args, self.history, self.facts, self.key = args, history, facts, key
+        self.guard = threading.Lock()
+        self.sessions = {}
+        self.locks = {r: threading.Lock() for r in ROLES}
+        self.sent, self.answered, self.attempts = {}, set(), set()
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Endpoint)
+        self.server.daemon_threads = False
+        self.server.app = self
+        self.port = self.server.server_port
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+
+    def current(self):
+        commit, raw = source(self.args.inventory)
+        require(commit == self.facts['commit'] and digest(raw) == self.facts['lock_sha256'] and
+                self.facts['build'] == build(self.args.build, commit), 'source has changed')
+
+    def complete(self, role, model, session, payload):
+        """Keep credentials in the host and verify the provider's returned model before display."""
+        request = json.loads(payload, object_pairs_hook=unique)
+        require(request['model'] == model and request['stream'] is True, 'unexpected model')
+        # OMP 19.8.4 advertises report_issue alongside extension tools.
+        # Only the two inventory opinions belong in this conversation.
+        tools = [t for t in request.get('tools', []) if t['function']['name'] != 'report_issue']
+        require([t['function']['name'] for t in tools] ==
+                (['inventory_opinion'] if role == 'MANAGER' else []), 'unexpected capability')
+        body = {k: request[k] for k in ('model', 'messages', 'stream')}
+        if tools:
+            body['tools'] = tools
+        for message in body['messages']:
+            parts = message.get('content')
+            if message['role'] == 'system' and isinstance(parts, str):
+                message['content'] = re.sub(r'<workstation>.*?</workstation>', '', parts, flags=re.S)
+            if message['role'] == 'user' and isinstance(parts, list):
+                for part in parts:
+                    require(part.get('type') == 'text', 'non-text input')
+                    part['text'] = re.sub(r'/(?:private/)?tmp/ski[.][a-zA-Z0-9_-]+', '[workspace]', part['text'])
+        body['max_tokens'] = 768
+        if model == MANAGER:
+            body['reasoning_effort'] = 'none'
+        elif model == 'Muse-Glimmer-1.5-30B-Derisked':
+            body['reasoning_effort'] = 'low'
+        if role != 'MANAGER':
+            body['response_format'] = {'type': 'json_object'}
+        outgoing = encode(body)
+        require(len(outgoing) <= 65536 and not any(s in outgoing for s in
+                (b'/Users/', b'/tmp/', b'[[package]]', b'Bearer ', b'PRIVATE KEY')),
+                'unsupported message')
+        self.current()
+        with self.guard:
+            require(session in {v[2] for v in self.sessions.values()}, 'expired session')
+            if not self.key:
+                self.history.record('provider-unavailable', role, model, session=session)
+                raise ValueError('provider unavailable')
+            require(sum(self.sent.values()) < self.args.request_limit and
+                    (role == 'MANAGER' or not self.sent.get(session)), 'request allowance reached')
+            self.sent[session] = self.sent.get(session, 0) + 1
+            self.history.record('provider-request', role, model, session=session)
+        conn = http.client.HTTPSConnection('blackfrostai.com', 443, timeout=25)
+        try:
+            conn.request('POST', '/api/v1/chat/completions', outgoing, {
+                'Content-Type': 'application/json', 'Authorization': 'Bearer ' + self.key})
+            result = conn.getresponse()
+            require(result.status == 200, f'provider HTTP {result.status}')
+            require(result.getheader('Content-Type', '').startswith('text/event-stream'),
+                    'unexpected provider format')
+            data = result.read(512 * 1024 + 1)
+            require(len(data) <= 512 * 1024, 'oversized reply')
+            packets = [line[5:].strip() for line in data.splitlines() if line.startswith(b'data:')]
+            require(packets and packets.pop() == b'[DONE]' and packets, 'truncated reply')
+            frames = [json.loads(line, object_pairs_hook=unique) for line in packets]
+            require(all(f.get('model') == model for f in frames), 'model mismatch')
+            choices = [c for f in frames for c in f.get('choices', [])]
+            require(choices and not any(c['delta'].get('refusal') for c in choices), 'missing answer')
+            finish = choices[-1].get('finish_reason')
+            require(finish != 'length', 'provider output limit reached')
+            require(finish in ('stop', 'tool_calls'), 'incomplete answer')
+            self.current()
+            self.history.record('provider-answer', role, model, session=session)
+            if (choices[-1]['finish_reason'] == 'stop' and
+                    any(c['delta'].get('content') for c in choices)):
+                with self.guard:
+                    self.answered.add(session)
+            return data
+        except Exception:
+            self.history.record('provider-failed', role, model, session=session)
+            raise
+        finally:
+            conn.close()
+
+    @contextlib.contextmanager
+    def client(self, role, model, session, instruction):
+        token = secrets.token_hex(32)
+        with tempfile.TemporaryDirectory(prefix='ski.', dir='/private/tmp') as folder:
+            root = Path(folder)
+            agent = root / '.omp/agent'
+            agent.mkdir(parents=True)
+            # OMP otherwise spends another provider request proposing the operator's next question.
+            (agent / 'config.yml').write_text('setupVersion: 3\ncomposer:\n  predictions: false\n'
+                                              'spelling:\n  autocomplete: "off"\n')
+            cfg = dict(baseUrl=f'http://127.0.0.1:{self.port}/v1', api='openai-completions',
+                       apiKey='INVENTORY_SESSION', models=[dict(id=model, name=model, reasoning=False,
+                                                               contextWindow=32768, maxTokens=768)])
+            (agent / 'models.yml').write_bytes(encode(dict(providers=dict(blackfrost=cfg))))
+            report = self.facts['build']
+            env = dict(SAFE_ENV, HOME=folder, TMPDIR=folder, TERM='xterm-256color',
+                       INVENTORY_BUILD=report['comparison'] if report else 'No build record selected',
+                       OMP_DAEMON_IDLE_GRACE_MS='250', INVENTORY_SESSION=token,
+                       INVENTORY_PORT=str(self.port),
+                       INVENTORY_LABEL=f"ScorchKit · {self.facts['commit'][:10]} · {model} · " +
+                                       ('live' if self.key else 'offline · no provider'),
+                       INVENTORY_LINE=f"{self.facts['inventory']} · {self.facts['packages']} entries · " +
+                                      f"{self.facts['distinct_names']} names · citation {self.facts['citation'][:12]}")
+            profile = ('(version 1)(allow default)(deny network-outbound)'
+                       f'(allow network-outbound (remote ip "localhost:{self.port}"))'
+                       '(allow network-outbound (remote unix-socket))')
+            cmd = ['/usr/bin/sandbox-exec', '-p', profile, str(OMP), '--cwd', folder, '--offline',
+                   '--no-prewalk', '--no-title', '--no-session', '--no-context-files', '--no-rules',
+                   '--no-lsp', '--no-extensions', '--no-skills', '--model', 'blackfrost/' + model,
+                   '--agent-name', role, '--session-id', session, '--system-prompt', instruction]
+            if role == 'MANAGER':
+                cmd += ['--tools=inventory_opinion', '--trusted-extension', str(HERE / 'extension.ts')]
+            else:
+                cmd += ['--no-tools', '--tools=']
+            with self.guard:
+                self.sessions[token] = (role, model, session)
+            try:
+                yield cmd, env, folder
+            finally:
+                with self.guard:
+                    self.sessions.pop(token, None)
+
+    def review(self, role):
+        with self.locks[role]:
+            self.current()
+            prior = self.history.results(self.args.audit_model).get(role)
+            model = self.args.audit_model if role == 'AUDIT' else MANAGER
+            if prior and ((prior['state'] == 'returned' and prior['model'] == model)
+                          or role in self.attempts):
+                return prior
+            self.attempts.add(role)
+            session = str(uuid.uuid4())
+            self.history.record('assigned', role, model, session=session)
+            skill = REPO / '.agents/skills' / ('scorchkit-review-' + role.lower()) / 'SKILL.md'
+            try:
+                prompt = dict(id=session, control=role, evidence_digest=self.history.case,
+                              observation=self.facts)
+                task = read(skill).decode() + (
+                    '\nReturn the requested JSON immediately. Keep the rationale to one short sentence. '
+                    'The inventory source is observation.commit. Only observation.build.reported_commit '
+                    'can identify the reported build source. The record digest identifies the document.')
+                with self.client(role, model, session, task) as (cmd, env, home):
+                    raw = run_child(cmd + ['--mode', 'json', '-p', encode(prompt).decode()],
+                                    home, env, b'', 55)
+                require(session in self.answered, 'incomplete reviewer')
+                text = assistant_text(raw, model, specialist=True)
+                result = checked_opinion(text, role, session)
+                self.current()
+                self.history.record('returned', role, model, result, session)
+            except Exception:
+                self.history.record('unavailable', role, model, session=session)
+            return self.history.results(self.args.audit_model)[role]
+
+    def manager(self):
+        instruction = read(HERE / 'manager.md').decode() + '\nApproved review facts and earlier opinions\n'
+        prior = {r: v for r, v in self.history.results(self.args.audit_model).items() if r in ROLES}
+        instruction += encode(dict(facts=self.facts, prior=prior)).decode()
+        session = self.history.session
+        with self.client('MANAGER', MANAGER, session, instruction) as (cmd, env, cwd):
+            if self.args.ask:
+                cmd.extend(['--mode', 'json', '-p', self.args.ask])
+                try:
+                    output = run_child(cmd, cwd, env, b'', 130)
+                except ValueError as exc:
+                    raise ValueError('No completed manager reply. Check provider access and the review history.') from exc
+                require(session in self.answered and output.strip(), 'no live manager answer')
+                print(assistant_text(output, MANAGER))
+            else:
+                require(sys.stdin.isatty(), 'interactive terminal required')
+                proc = subprocess.Popen(cmd, cwd=cwd, env=env)
+                try:
+                    proc.wait(timeout=8 * 3600)
+                    require(proc.returncode == 0, 'OMP failed')
+                finally:
+                    if proc.poll() is None:
+                        proc.terminate()
+                        proc.wait(timeout=5)
+
+
+def check_runtime():
+    info = OMP.lstat()
+    require(info.st_uid == os.getuid() and not info.st_mode & 0o077 and os.access(OMP, os.X_OK)
+            and digest(read(OMP, 400000000)) == OMP_PIN, 'OMP 19.8.4 pin mismatch')
+
+
+def run(args, history):
+    if args.version:
+        history.record('engine-version-requested')
+        version = command(guest_client() + ['/opt/scorch-inventory/scorchkit', '--version'],
+                          cwd='/').decode().strip()
+        require(re.fullmatch(r'scorchkit [0-9]+\.[0-9]+\.[0-9]+', version), 'unexpected guest version')
+        history.record('engine-version', body=version)
+        print(version, '(Linux guest, inventory only)')
+        return
+    history.record('observe-' + args.inventory)
+    facts, run_id, imports = observe(args.inventory, args.build)
+    history.case = digest(encode([facts, run_id]))
+    history.record('observed', body=facts)
+    require(re.fullmatch('[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}', args.audit_model), 'invalid reviewer model')
+    if args.check:
+        check_runtime()
+        print(f"OMP 19.8.4 · {MANAGER} · ScorchKit {facts['commit'][:10]} · {facts['inventory']} "
+              f"· citation {facts['citation'][:12]}")
+        return
+    roster = dict(MANAGER=MANAGER, BUILD=MANAGER, AUDIT=args.audit_model)
+    offers = dict(blackfrost=digest(encode([history.case, 'Blackfrost', roster])),
+                  codex=digest(encode([history.case, 'Codex', 'gpt-6-sol', 'daybreak_blue'])))
+    if args.status:
+        print(json.dumps(dict(case=history.case, facts=facts, inventory_run=run_id, import_only=imports,
+                              opinions=history.results(), blackfrost=roster,
+                              independent='Codex gpt-6-sol, Daybreak Blue requested', approval=offers),
+                         indent=2), flush=True)
+        return
+    require(args.ask is None or (args.ask.strip() and len(args.ask.encode()) < 2048
+            and args.ask.isprintable()), 'invalid inventory question')
+    recipient = 'codex' if args.codex else 'blackfrost'
+    interactive = (not args.offline and args.share is None and args.ask is None and not args.review
+                   and sys.stdin.isatty() and sys.stdout.isatty())
+    if interactive:
+        if ask_to_share(args, facts, roster, history):
+            args.share = offers[recipient]
+        else:
+            history.record('declined-' + recipient)
+            if args.codex:
+                print('No Codex request sent.')
+                return
+    if args.share is not None:
+        require(secrets.compare_digest(args.share, offers[recipient]),
+                'review changed, check the summary and recipient')
+        require(observe(args.inventory, args.build)[:2] == (facts, run_id), 'source changed before sharing')
+        history.record('approved-' + recipient, body=offers[recipient])
+    if args.codex:
+        require(args.share, 'confirm the exact independent reading with --share')
+        session = str(uuid.uuid4())
+        model = 'gpt-6-sol (requested)'
+        history.record('assigned', 'CODEX', model, session=session)
+        try:
+            answer = codex_read(facts, 'What does this record establish about the build and attribution?')
+            require(observe(args.inventory, args.build)[:2] == (facts, run_id), 'source changed')
+            history.record('returned', 'CODEX', model, answer, session)
+            print(json.dumps(answer))
+        except Exception:
+            history.record('unavailable', 'CODEX', model, session=session)
+            raise
+        return
+    check_runtime()
+    key = os.environ.get('BLACKFROST_API_KEY') if args.share else None
+    if args.share:
+        if interactive and not key:
+            key = chat_credential(history)
+        require(key and key.isascii() and key.isprintable() and len(key) <= 4096,
+                'Blackfrost credential unavailable')
+    if not key:
+        print('Offline. No Blackfrost request authorized. Live answers unavailable.', flush=True)
+    else:
+        print('Blackfrost receives the approved facts, review instructions, participant replies '
+              'and questions entered this session. Do not paste private records.', flush=True)
+    runtime = Runtime(args, history, facts, key)
+    try:
+        if args.review:
+            result = runtime.review(args.review)
+            print(json.dumps(result))
+            require(result['state'] == 'returned', 'specialist unavailable')
+        else:
+            runtime.manager()
+    finally:
+        runtime.close()
+
+
+def main(engine=False, installed_build=False):
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=(
+        'Inspect the Linux inventory engine. Use omp for review and scorchkit-reader for saved reports.'
+        if engine else __doc__))
+    parser.add_argument('--inventory', choices=INPUTS, default='root')
+    report = parser.add_mutually_exclusive_group()
+    report.add_argument('--build', type=Path, help='local build report with verified and optional source')
+    report.add_argument('--inventory-only', action='store_true', help='omit the installed build record')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--status', action='store_true')
+    parser.add_argument('--audit-model', default=MANAGER)
+    if engine:
+        parser.set_defaults(check=False)
+        mode.add_argument('--version', action='store_true', help='identify the installed Linux inventory engine')
+    else:
+        parser.set_defaults(version=False)
+        mode.add_argument('--check', action='store_true', help='verify runtime and guest observation locally')
+        sharing = parser.add_mutually_exclusive_group()
+        sharing.add_argument('--share', metavar='APPROVAL', help='approve this review and recipient for this invocation')
+        sharing.add_argument('--offline', action='store_true', help='open without a provider or Keychain prompt')
+        parser.add_argument('--request-limit', type=int, choices=range(1, 21), default=20, metavar='N',
+                            help='maximum Blackfrost requests including all roles this session (1 to 20)')
+        mode.add_argument('--review', choices=ROLES)
+        mode.add_argument('--codex', action='store_true')
+        mode.add_argument('--ask', help='one question about the inventory')
+    args = parser.parse_args()
+    if engine:
+        args.status = True
+    elif args.offline and args.codex:
+        parser.error('--offline cannot request Codex')
+    state = HOME / '.local/share/scorchkit-inventory'
+    if installed_build and args.inventory == 'root' and not args.inventory_only and args.build is None:
+        args.build = state / 'installed-build.json'
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private(state)
+    with open(state / 'session.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        history = History(state / 'history.sqlite')
+        try:
+            run(args, history)
+        except BaseException:
+            history.record('interrupted')
+            raise
+        finally:
+            history.close()
+
+
+def cli(engine=False, installed_build=False):
+    try:
+        main(engine, installed_build)
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError, sqlite3.Error) as error:
+        reason = str(error) if type(error) is ValueError else type(error).__name__
+        print('Review incomplete.', reason, file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    cli()
