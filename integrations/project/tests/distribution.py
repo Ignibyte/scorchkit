@@ -64,7 +64,8 @@ def exercise(kit, root, arch, full):
     selected = link.resolve(strict=True)
     with zipfile.ZipFile(selected) as archive:
         release = json.loads(archive.read('release.json'))
-    check(release['platform'] == platform and len(release['images']) == 3, 'Incomplete image set')
+    check(release['platform'] == platform and set(release['images']) == {'runtime', 'database', 'builder', 'worker'}
+          and release['images']['worker']['id'] == release['worker'], 'Incomplete image set')
     check('already active' in invoke(kit, env, *flags) and link.resolve() == selected, 'Not idempotent')
     installed = selected.parent / 'README.md'
     original = installed.read_bytes()
@@ -74,22 +75,26 @@ def exercise(kit, root, arch, full):
     installed.write_bytes(original)
 
     other = 'linux/amd64' if native == 'linux/arm64' else 'linux/arm64'
-    prior = io.BytesIO()
-    with zipfile.ZipFile(prior, 'w') as archive:
-        archive.writestr('release.json', json.dumps({'version': '1.0.0', 'platform': other}))
-    earlier = prior.getvalue()
-    name = '1.0.0-' + hashlib.sha256(earlier).hexdigest()[:16]
-    previous = selected.parent.parent / name / CLI
-    previous.parent.mkdir()
-    previous.write_bytes(earlier)
-    link.unlink()
-    link.symlink_to(previous)
-    check('staged' in invoke(kit, env, *flags) and link.resolve() == previous, 'Unexpected activation')
-    if (kit / native.replace('/', '-')).exists():
-        check('--platform' in invoke(kit, env, '--activate', fail=True) and link.resolve() == previous,
-              'Implicit architecture change')
-    invoke(kit, env, '--platform', platform, '--activate')
-    check(link.resolve() == selected and previous.read_bytes() == earlier, 'Lost previous release')
+    for previous_platform in (other, native):
+        prior = io.BytesIO()
+        with zipfile.ZipFile(prior, 'w') as archive:
+            archive.writestr('release.json', json.dumps({'version': '1.2.0', 'platform': previous_platform}))
+        earlier = prior.getvalue()
+        name = '1.2.0-' + hashlib.sha256(earlier).hexdigest()[:16]
+        previous = selected.parent.parent / name / CLI
+        previous.parent.mkdir()
+        previous.write_bytes(earlier)
+        link.unlink()
+        link.symlink_to(previous)
+        check('staged' in invoke(kit, env, *flags) and link.resolve() == previous, 'Unexpected activation')
+        if previous_platform != native:
+            for extra in ([], ['--platform', platform]):
+                check('previous architecture' in invoke(kit, env, *extra, '--activate', fail=True)
+                      and link.resolve() == previous, 'Architecture change')
+        else:
+            invoke(kit, env, '--platform', platform, '--activate')
+            check(link.resolve() == selected, 'Failed native activation')
+        check(previous.read_bytes() == earlier, 'Lost previous release')
     events = [json.loads(line) for line in (home / '.local/share' / CLI / 'install.ndjson').read_text().splitlines()]
     check({'failed', 'requested', 'activated', 'already active', 'staged'} == {e['state'] for e in events},
           'Missing install audit outcomes')

@@ -15,6 +15,7 @@ pub mod events;
 pub mod evidence;
 pub mod exploration;
 pub mod finding;
+pub mod footprint;
 pub mod model_analysis;
 pub mod observation;
 pub mod risk_score;

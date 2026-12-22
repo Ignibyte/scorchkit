@@ -13,6 +13,48 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `BF-scorchkit-source-export-001` | A required Rust module under a reports directory was absent from the default Git file list. | [AAR-113](aar/AAR-113-blue-handoff.md) |
+| `BF-scorchkit-pilot-scope-receipts-001` | A complete subset and a global history head could obscure missing evidence and the selected case’s receipts. | [AAR-112](aar/AAR-112-blue-pilot.md) |
+| `BF-scorchkit-fresh-host-catalog-001` | A cached tool list made a new connection appear ready for an undiscovered call. | [AAR-111](aar/AAR-111-blue-acceptance.md) |
+| `BF-scorchkit-kit-preflight-001` | Late image checks and early file checks could respectively switch a launcher too soon or miss edits. | [AAR-110](aar/AAR-110-blue-kit.md) |
+| `BF-scorchkit-explicit-status-baseline-001` | Two managed reviews of the same release inherited changes from a preceding deployment. | [AAR-109](aar/AAR-109-blue-status.md) |
+| `BF-scorchkit-governing-retest-001` | A later pass obscured the governing failure reference on a reopened repair. | [AAR-108](aar/AAR-108-blue-recheck.md) |
+| `BF-scorchkit-applicable-roster-001` | A mixed roster with an approved exclusion could not start. An observation with two applicable sources could not be returned. | [AAR-107](aar/AAR-107-blue-panel.md) |
+| `BF-scorchkit-control-projection-001` | A rejected claim for an unrelated release could influence current case counts or hide the accepted inventory digest. | [AAR-106](aar/AAR-106-blue-controls.md) |
+| `BF-scorchkit-certificate-clock-001` | A maximum-date public fixture could produce a next transition outside the permitted time domain. | [AAR-105](aar/AAR-105-blue-certificates.md) |
+| `BF-scorchkit-configuration-selection-001` | The launcher could read and offer a configuration capture larger than the service permits. | [AAR-104](aar/AAR-104-blue-configuration.md) |
+| `BF-scorchkit-report-attribution-001` | A later conflicting run left the first producer and scope attached to a mixed report. | [AAR-103](aar/AAR-103-blue-reports.md) |
+| `BF-scorchkit-spdx-exception-001` | A standalone license exception could satisfy a package declaration requirement. | [AAR-102](aar/AAR-102-blue-provenance.md) |
+| `BF-scorchkit-document-replay-001` | A retry acknowledged the measurement while the requested private SBOM could still be absent. | [AAR-101](aar/AAR-101-blue-sbom.md) |
+| `BF-scorchkit-build-placeholder-001` | Equal version placeholders in two files could appear to resolve an exception. | [AAR-100](aar/AAR-100-blue-build.md) |
+| `BF-scorchkit-manager-handoff-001` | An offline summary could direct work to an expired reviewer or a closer the manager had never assigned. | [AAR-099](aar/AAR-099-blue-manager.md) |
+| `BF-scorchkit-managed-occurrence-001` | A managed inventory measurement originally reached unbound inventory history. | [AAR-098](aar/AAR-098-blue-enforcement.md) |
+| `BF-scorchkit-review-stop-reason-001` | A fresh read after expiration could replace a prior no-work or exhausted-count stop with the later time limit. | [AAR-097](aar/AAR-097-blue-ledger.md) |
+| `BF-scorchkit-worker-lifetime-001` | A fixed auxiliary command inherited client limits without inheriting the checker’s internal deadline. | [AAR-096](aar/AAR-096-blue-worker.md) |
+| `BF-scorchkit-concurrent-discovery-001` | Exclusive discovery blocked concurrent client startup even though a sequential stdio test passed. | [AAR-095](aar/AAR-095-blue-capabilities.md) |
+| `BF-scorchkit-footprint-origin-001` | A restored citation could be mistaken for a project-local measurement. | [AAR-094](aar/AAR-094-blue-footprint.md) |
+| `PR-scorchkit-source-export-001` | Check the proposed Git tree for omitted source modules and build the packaged runtime from a clean export before handoff. | [AAR-113](aar/AAR-113-blue-handoff.md) |
+| `PR-scorchkit-pilot-scope-receipts-001` | Keep the scope of a workflow decision explicit. Preserve unknown case counts and cite signed receipts for each selected repair part. Recheck permission across input waits. | [AAR-112](aar/AAR-112-blue-pilot.md) |
+| `PR-scorchkit-fresh-host-catalog-001` | Use independent cold profiles for native discovery probes and conversations. Confirm live tool results against protected service receipts and authorization events. | [AAR-111](aar/AAR-111-blue-acceptance.md) |
+| `PR-scorchkit-kit-preflight-001` | Before activation check present tags. Recheck project storage and file hashes after offline image preparation. Use an atomic private journal bound to the project and target. | [AAR-110](aar/AAR-110-blue-kit.md) |
+| `PR-scorchkit-explicit-status-baseline-001` | Preserve the exact prior review and release, even when release identities coincide. Compare missing evidence separately from equal citations. | [AAR-109](aar/AAR-109-blue-status.md) |
+| `PR-scorchkit-governing-retest-001` | Keep a reference to the observation that governs each part independently from the most recent submission. | [AAR-108](aar/AAR-108-blue-recheck.md) |
+| `PR-scorchkit-applicable-roster-001` | Use the formal reader for roster membership. Bind each source using the replayed input, exact role and observed citation. Exercise exclusions and multi-source records together. | [AAR-107](aar/AAR-107-blue-panel.md) |
+| `PR-scorchkit-control-projection-001` | Project only the shared evaluator’s applicable claims into current counts and bindings. Report rejection reasons separately. Verify a matching claim alongside a rejected claim and separately exercise absent release links. | [AAR-106](aar/AAR-106-blue-controls.md) |
+| `PR-scorchkit-certificate-clock-001` | Limit advertised future transitions to representable reference instants and test both endpoints through the installed client. | [AAR-105](aar/AAR-105-blue-certificates.md) |
+| `PR-scorchkit-configuration-selection-001` | Use the profile input limit for both first selection and recheck. Verify the exact limit and one byte above it through the installed client. | [AAR-104](aar/AAR-104-blue-configuration.md) |
+| `PR-scorchkit-report-attribution-001` | Publish attribution only after all runs agree. Test both producer orders and keep separate counts for unknown completion, omitted and unidentified records. | [AAR-103](aar/AAR-103-blue-reports.md) |
+| `PR-scorchkit-spdx-exception-001` | Review the pinned list boundary. Keep exception IDs, missing and unknown declarations out of the recognized license count. Report unavailable document coverage even when a signed digest matches. | [AAR-102](aar/AAR-102-blue-provenance.md) |
+| `PR-scorchkit-document-replay-001` | On an authenticated retry of an export, confirm authorization, regenerate from pinned bytes, verify the original output digest and recover the private copy exclusively. | [AAR-101](aar/AAR-101-blue-sbom.md) |
+| `PR-scorchkit-build-placeholder-001` | Check the original reader’s field-presence rules before matching names or versions. Retain separate counts for absent versions, unexplained fingerprints and signed binding. | [AAR-100](aar/AAR-100-blue-build.md) |
+| `PR-scorchkit-manager-handoff-001` | Resolve a live owner and an exact question for each suggested action. Compare the same summary before and after expiry, delegation and reconnection. | [AAR-099](aar/AAR-099-blue-manager.md) |
+| `PR-scorchkit-managed-occurrence-001` | Keep managed measurements with their protected receipt. Test all unbound history routes after successful execution. | [AAR-098](aar/AAR-098-blue-enforcement.md) |
+| `PR-scorchkit-review-stop-reason-001` | Preserve the prior terminal cause and expose expiration separately. Exercise a stopped review after the deadline and an in-flight step crossing it. | [AAR-097](aar/AAR-097-blue-ledger.md) |
+| `PR-scorchkit-worker-lifetime-001` | Verify the deadline in each fixed execution path. Inspect a running worker and require cleanup by container ID even when input stalls. | [AAR-096](aar/AAR-096-blue-worker.md) |
+| `PR-scorchkit-concurrent-discovery-001` | Run concurrent read-only discovery through a real host and a second client with reduced grants. Serialize checks against changes and revalidate all outcomes. | [AAR-095](aar/AAR-095-blue-capabilities.md) |
+| `PR-scorchkit-footprint-origin-001` | Record local collection atomically by occurrence. Compare identical legacy, restored and freshly measured rows. | [AAR-094](aar/AAR-094-blue-footprint.md) |
+| `BF-scorchkit-review-outcome-001` | The first MCP comparison error obscured whether a report changed or the checker failed. | [AAR-093](aar/AAR-093-defense-local.md) |
+| `PR-scorchkit-review-outcome-001` | Exercise actual tool calls and distinguish invalid input, unavailable checks and mismatches. | [AAR-093](aar/AAR-093-defense-local.md) |
 | `BF-scorchkit-channel-history-001` | Sorting installed releases confused the last staged version with the last version used by a project. | [AAR-092](aar/AAR-092-private-distribution.md) |
 | `PR-scorchkit-channel-history-001` | Bind rollback to the actual project predecessor. Exercise skipped versions and an unrelated damaged cache. | [AAR-092](aar/AAR-092-private-distribution.md) |
 | `BF-scorchkit-cold-start-001` | Pull progress mixed with JSON, npm 12 required explicit Git permission and the registry required separate visibility settings. | [AAR-092](aar/AAR-092-private-distribution.md) |

@@ -1,37 +1,145 @@
 # ScorchKit
 
-ScorchKit is a Rust application security engine for running authorized checks
-and reviewing the evidence they produce. It keeps the original observations,
-reviewer opinions and verified results separate, so you can trace a decision
-back to the exact revision and see what still needs proof.
+ScorchKit is a Rust application security engine. A project keeps the
+release, deployment, evidence and open questions together across reviews.
+You can follow a decision back to the check that produced it, see what
+a reviewer concluded and pick up the investigation after a restart.
 
-**[Try a review](#try-a-review)** · [Meet the agents](#review-agents) ·
-[Follow a round](#how-a-review-works) · [Build the CLI](#install) ·
-[Defensive test plan](docs/guide/defensive-review.md) · [Roadmap](docs/planning/ROADMAP.md) · [Read-only tmux view](docs/guide/tmux-status.md) · [Observed answers](docs/guide/reader-comparison.md)
+**[Start a Blue Team review](#start-a-blue-team-review)** · [Published installer](#start-a-project-in-omp) ·
+[Try a saved review](#try-a-review) · [Meet the agents](#review-agents) ·
+[Build the CLI](#install) · [Roadmap](docs/planning/ROADMAP.md)
+
+## Start a Blue Team review
+
+Choose one project installation channel per user profile. The operator
+CLI can also read saved evidence independently.
+
+| Setup | What you can do | Where to start |
+|---|---|---|
+| **Local 1.3.16 candidate** | Run a managed review in a Docker project with the headless Kali worker, Rust service, PostgreSQL and report compiler. Requires a native Linux ARM64 Docker engine. | [Verify and install the offline archive](integrations/project/README.md). This candidate is unpublished. |
+| **Published 1.2.0 release** | Start an inventory project in OMP on Linux ARM64 or AMD64 containers. | [Use the published installer](#start-a-project-in-omp). |
+| **Operator CLI** | Replay saved evidence or list the approvals required for a private pilot. | [Build the CLI](#install) and [check pilot readiness](docs/guide/pilot-readiness.md). |
+
+### Try the local candidate without a model
+
+For an existing project, read [upgrade and rollback](integrations/project/README.md#upgrade-and-rollback)
+first. Keep the original volume and private project identity. An inventory
+backup alone cannot restore assignments.
+
+For a fresh example, confirm that `scorchkit-project --version` prints
+`scorchkit-project 1.3.16`. Start in a directory where `review-demo` does
+not exist. No source checkout, host Rust compiler or model account is
+required. Stop if any command fails.
+
+```sh
+scorchkit-project create review-demo --host cli &&
+cd review-demo &&
+scorchkit-project doctor &&
+scorchkit-project managed example
+```
+
+The last command previews a fictional release. Inspect it before accepting.
+To proceed, run `read -r APPROVAL` in the same shell and paste just the
+five-minute `approval` value without quotes. Keep it and the files in
+`.local/` private.
+
+```sh
+scorchkit-project managed example --approval "$APPROVAL" &&
+unset APPROVAL &&
+scorchkit-project managed brief --authority .local/manager.json
+```
+
+The brief starts with four open questions. You have one inventory attempt
+within an hour. Choose **one** of the following paths to grant
+`inventory_scan` for the bundled example and submit its receipt.
+
+<details>
+<summary>Use the local CLI without a model</summary>
+
+Run this once from `review-demo` in Bash or Zsh with `jq` and OpenSSL.
+The command uses the current review head, runs the approved check and
+submits only the receipt ID and citation for the inventory question.
+
+```sh
+(
+  set -euC
+  set -o pipefail
+  umask 077
+  manager=.local/manager.json
+  parent=$(scorchkit-project managed brief --authority "$manager" | jq -er '.brief.head')
+  step=$(openssl rand -hex 16)
+  scorchkit-project managed step --authority "$manager" --parent "$parent" \
+    --request-id "$step" --question inventory --allow inventory_scan \
+    --format cyclone_dx --input modules/custom/example-report/fixtures/inventory.json \
+    > .local/inventory-check.json
+  jq -e --arg step "$step" '
+    select(.receipt.attempt.request == $step and .result.citation != null)
+    | {kind:"submit", question:"inventory", worker:$step, citation:.result.citation}
+  ' .local/inventory-check.json > .local/inventory-reply.json
+  scorchkit-project managed act .local/inventory-reply.json \
+    --authority "$manager" --request-id "$(openssl rand -hex 16)"
+  scorchkit-project managed brief --authority "$manager"
+)
+```
+
+</details>
+
+**Use Codex.** Continue in this project at the `managed config` step of
+the [manager walkthrough](integrations/project/README.md#open-the-manager-in-codex).
+Inspect the registration and confirm the provider may receive the project
+data before starting a session. Ask the manager to submit the receipt.
+
+> Run the approved inventory check once, submit its receipt, cite the result
+> and tell me what still needs evidence.
+
+The bundled inventory has two packages. After the receipt is submitted,
+tenant isolation, session behavior and audit coverage still need proof.
+To resume the same review within its lifetime, run these commands from
+the project directory.
+
+```sh
+scorchkit-project down &&
+scorchkit-project up &&
+scorchkit-project managed brief --authority .local/manager.json
+```
+
+### What has been verified
+
+The [acceptance matrix](docs/planning/BLUE-ACCEPTANCE.md) maps the 19 Blue
+Team tickets to 91 requirements and records the remaining limits. Local
+testing exercised Codex tool calls without a model turn, OMP tool calls
+with a scripted local responder, and Claude Code connections. Native Claude
+tool calls, live Daybreak Blue and native AMD64 for 1.3.16 remain unverified.
+A private product review requires [separate owner approval](docs/guide/pilot-readiness.md).
+
+See the [defensive test plan](docs/guide/defensive-review.md),
+[review workflow](#how-a-review-works), [read-only tmux view](docs/guide/tmux-status.md)
+and [observed answers](docs/guide/reader-comparison.md).
+
+## Run a local defense review
+
+[ScorchKit Defense](integrations/defense/README.md) is the standalone
+developer setup for checking inventories, finding missing package metadata
+and verifying saved reports. It uses a headless Kali container without
+network access or host mounts. Use the terminal or the project’s Codex MCP
+tools. The 1.3.16 project kit already includes the worker.
 
 ## Start a project in OMP
 
-Use the [distribution guide](integrations/project/distribution/START.md)
-to check the host prerequisites. With Docker Compose, native OMP, tmux,
-Git, npx and the system tools available on macOS or Linux, run this
-once from your projects directory.
+The published installer follows the signed release channel, currently
+**1.2.0**. Check the
+[distribution prerequisites](integrations/project/distribution/START.md)
+for Docker Compose, native OMP, tmux, Git, npx and the system tools.
+From your projects directory on macOS or Linux, run this once.
 
 ```sh
 npx --yes --allow-git=root github:Ignibyte/scorchkit-distribution my-project
 ```
 
-It creates the folder, starts the Linux ARM64 or AMD64 service and
-database, checks their health and opens OMP in the project. The report
-compiler downloads on first use. The [offline kit](integrations/project/README.md)
-includes all three images for both architectures. After installing that
-archive, use the following commands instead.
-
-```sh
-scorchkit-project init my-project
-cd my-project
-scorchkit-project up
-omp
-```
+It creates the folder, starts the service and database, checks their
+health and opens OMP in the project. The report compiler downloads on
+first use. Review which project data your chosen provider may receive
+before starting a conversation.
 
 Choose an OMP model with tool calling for delegation. The
 [setup skill](integrations/project/template/.agents/skills/scorchkit-model-setup/SKILL.md)
@@ -40,7 +148,7 @@ You can switch models with `/model`. No provider account ships with ScorchKit.
 
 Ask “What is this project and where did we leave off?” OMP reads this
 folder's instructions, review skills, roles and cached observation. To
-try a supplied example, follow the [first start guide](integrations/project/template/docs/getting-started.md).
+try a supplied example, follow the [published inventory walkthrough](integrations/project/distribution/START.md#return-and-extend).
 Return to the folder and type `omp` whenever the services are running.
 `scorchkit-project down` stops them while retaining observations.
 
@@ -166,9 +274,31 @@ also cover disagreement, denial, withdrawal and recovery. The separate
 
 ## Review agents
 
-A full round has **one manager, four specialists and a separate closing
-reviewer**. A skill gives a host session its instructions. The manager
-uses only the specialists applicable to the approved plan.
+### Managed projects in 1.3.16
+
+The [eight project roles](integrations/project/template/.agents/roles/README.md#managed-review-roles-in-any-supported-host)
+share a project history. The host coordinates conversations. The Rust
+service checks each assignment, including child permissions, remaining
+attempts and evidence required to close the review.
+
+| Role | Responsibility |
+|---|---|
+| MANAGER | Assign eligible work, reconcile citations and surface the next unanswered question. |
+| BUILD | Check [build identity](integrations/project/README.md#explain-build-evidence), software inventories, provenance and license declarations. |
+| EVIDENCE | Reconcile [saved summaries](integrations/project/README.md#reconcile-saved-summaries) and report unknowns alongside counts. |
+| CONFIG | Compare [saved deployment settings](integrations/project/README.md#compare-saved-configuration) with policy and review public certificate dates. |
+| TENANT, SESSION, AUDIT | Review [signed control results](integrations/project/README.md#evaluate-saved-control-results) for access boundaries, sign-out and attributable events, respectively. |
+| CLOSE | Independently review the exact snapshot, disagreements and gaps before attesting to closure. |
+
+See [specialist coordination](integrations/project/README.md#coordinate-independent-specialists)
+and [correction verification](integrations/project/README.md#verify-an-existing-correction)
+for the full sequence. A later contradiction can reopen a corrected part.
+
+### Saved control reviews
+
+A full saved control round has **one manager, four specialists and a
+separate closing reviewer**. A skill gives a host session its instructions.
+The manager uses only the specialists applicable to the approved plan.
 
 In [OMP](docs/guide/omp.md), enter `/scorch doctor` and then
 `/scorch review sample 8 refusal` to try the bundled records.
@@ -284,7 +414,7 @@ and leaves product verification open.
 
 ## Other skills and integrations
 
-The [eight repository skills](.agents/skills) include the six roles above,
+The [eight repository skills](.agents/skills) include the six saved control roles,
 [offline saved review](.agents/skills/scorchkit-saved-review/SKILL.md)
 for explicitly requested saved records, and the
 [development pipeline](.agents/skills/scorchkit-pipeline/SKILL.md) for changes

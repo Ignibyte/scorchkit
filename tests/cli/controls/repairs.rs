@@ -293,3 +293,6 @@ fn retests_cannot_be_backdated_reused_or_moved_to_a_smaller_repair() -> TestResu
     invoke(&review.doc.to_string(), &args, false)?;
     Ok(())
 }
+
+#[path = "pilot.rs"]
+mod pilot;

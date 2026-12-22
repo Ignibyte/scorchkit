@@ -29,3 +29,22 @@ A digest proves consistency with the supplied value. Verify the backup's
 origin separately. Back up input files and any private handoffs separately.
 The snapshot contains observation metadata only. It is not a database
 dump or a substitute for historical VM evidence.
+
+The [release footprint](reference/inputs.md#private-release-footprint)
+stays on the original records volume. The inventory backup excludes release
+snapshots, local measurement receipts and pending approvals. Restore only
+into an empty project. Retain the original volume and project files through
+any upgrade. Rolling back to 1.2 hides the footprint. Reapply the matching
+candidate to the same project and volume to read the previous snapshots.
+
+## Local candidate recovery
+
+Keep the previous complete kit and an independent backup of the original
+private project and stopped records volume. Inventory exports alone cannot
+restore assigned reviews. Use the target kit's `preflight` on the stopped
+project before `upgrade`. Keep its original platform. An interrupted file
+transition requires retrying the same command with the same target kit.
+Preserve a conflicting managed file and the original lock. A failed
+database migration rolls back its transaction. Resolve storage problems
+and repeat `up`. Never replace the private identity or operator key to
+work around a missing volume or a failed comparison.

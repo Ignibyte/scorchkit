@@ -5,6 +5,7 @@ All notable changes to ScorchKit will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- The [Blue Team quickstart](README.md#start-a-blue-team-review) separates the local ARM64 candidate from the published inventory installer and demonstrates one approved receipt through restart (TICKET-113).
 - Coverage now moves new default LLVM profiles to a private build folder on success or failure. The [local files guide](docs/guide/local-files.md) separates disposable files from saved reports, recovery packages and installation state (TICKET-088).
 - Kept [CLI tracing](docs/guide/development.md#test-public-behavior) on stderr across commands so query warnings cannot corrupt JSON results (TICKET-086).
 - Aligned the [release verification guide](docs/guide/releases.md), policy, schema URL and plugin links with Ignibyte/scorchkit and verified rejection of alternate source and builder identities (TICKET-085).
@@ -25,6 +26,26 @@ All notable changes to ScorchKit will be documented in this file.
 - The engine accepts specialists and an independent closer through a [vendor-neutral host contract](docs/guide/review-host.md). Replace old plugin pins and remove retired AI adapter settings. Built-in inference defaults to disabled. New saved findings use `scorchkit.saved-findings/v1`. Historical snapshots retain their original provenance (TICKET-061).
 
 ### Added
+- An [offline pilot handoff](docs/guide/pilot-readiness.md) with separate signed scope and acknowledgment, replayable control citations, independent scoped retests and explicit rollout holds (TICKET-112).
+- A [local Blue Team acceptance matrix](docs/planning/BLUE-ACCEPTANCE.md) for the pinned ARM64 candidate with a single-project lifecycle, isolated client comparisons and explicit limits on platform and live reviewer claims (TICKET-111).
+- An offline [1.3.16 ARM64 project candidate](integrations/project/README.md#3-start-a-project) with the pinned Kali worker, host-independent creation, original-volume preflight and resumable project upgrades (TICKET-110).
+- An authenticated [private status report](integrations/project/README.md#compare-reviews-and-approve-an-excerpt) with evidence-linked differences, offline JSON, terminal and HTML displays and revocable permission for one bounded excerpt (TICKET-109).
+- Project [repair verification](integrations/project/README.md#verify-an-existing-correction) retains per-part evidence, reopens contradicted decisions, tracks expiring exceptions and compares reliance across releases (TICKET-108).
+- A [managed specialist round](integrations/project/README.md#coordinate-independent-specialists) connects scoped evidence checks with the original formal assignments, gap history and independent closing decision (TICKET-107).
+- [Saved control reviews](integrations/project/README.md#evaluate-saved-control-results) share the offline evaluator, scope each role and retain gaps, exclusions, issuer changes and evidence lineage (TICKET-106).
+- The [offline certificate reader](integrations/project/README.md#review-public-certificate-dates) records deployment-specific public dates, the warning boundary and the next supported transition (TICKET-105).
+- A [CONFIG comparison](integrations/project/README.md#compare-saved-configuration) binds sanitized metadata to response class, declared deployment and policy, with separate intent and capture citations (TICKET-104).
+- The [saved report reader](integrations/project/README.md#reconcile-saved-summaries) groups private report references, preserves decision counts and distinguishes incomplete collection from missing coverage (TICKET-103).
+- The [release evidence check](integrations/project/README.md#verify-release-records-and-declarations) separates artifact bytes, public issuer, producer approval, scope and declared SPDX license metadata (TICKET-102).
+- The [offline SBOM profiles](integrations/project/README.md#generate-and-compare-private-inventories) generate deterministic Cargo inventories, validate selected CycloneDX and SPDX documents and compare two declared builds (TICKET-101).
+- The [BUILD check](integrations/project/README.md#explain-build-evidence) separates declared fingerprints, local Cargo exceptions and signed release binding (TICKET-100).
+- The [project manager brief](integrations/project/README.md#open-the-manager-in-codex) explains release changes, admitted counts, gaps and the next owner in Codex or the offline CLI (TICKET-099).
+- The [managed review service](integrations/project/README.md#enforce-assignments) binds local participants to a plan, charges shared limits, protects replies and requires independent closure (TICKET-098).
+- A [release review](integrations/project/README.md#resume-a-release-review) now records question dependencies, attempts, stop reasons and exact inventory proof across client restarts (TICKET-097).
+- The [project worker](integrations/project/README.md#retain-worker-receipts) now records scoped, replayable attempts for the CLI and MCP. A separate package check measures the pinned image (TICKET-096).
+- The [project capability report](integrations/project/README.md#check-session-readiness) separates worker installation, registration, operator grants, observed MCP discovery and successful calls on the current release (TICKET-095).
+- The local [project candidate](integrations/project/template/docs/reference/inputs.md#private-release-footprint) can preview, accept and compare release declarations. It preserves older deployments and distinguishes locally measured inventory digests from imported claims (TICKET-094).
+- [Local defense checks](integrations/defense/README.md) measure inventory metadata and verify cited reports through the CLI or an isolated Codex MCP session. The offline checker runs independently of OMP (TICKET-093).
 - The [one-command GitHub installer](integrations/project/distribution/START.md) creates a local inventory project and opens native OMP. The [signed 1.2.0 release](https://github.com/Ignibyte/scorchkit-distribution/releases/tag/v1.2.0) supports ARM64 and AMD64 Docker engines, downloads the compiler on demand and keeps each project pinned until an explicit upgrade or rollback (TICKET-092).
 - [ScorchKit Project 1.2](integrations/project/README.md) includes one installer for Linux ARM64 and AMD64 Docker engines. The service, PostgreSQL and the offline report compiler load from the verified archive. Existing projects keep their original architecture during an upgrade (TICKET-091).
 - The [Docker project kit](integrations/project/README.md) creates an independent project with OMP instructions and roles, persistent local inventory observations, snapshot recovery and a separate Rust compiler for custom text reports. The prepared Mac can retain the original VM launcher as `omp-inventory` (TICKET-089).

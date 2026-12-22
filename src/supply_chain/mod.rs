@@ -2,6 +2,7 @@
 
 mod adapters;
 mod cache;
+mod cyclonedx;
 mod orchestrator;
 mod refresh;
 mod schema;

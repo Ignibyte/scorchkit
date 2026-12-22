@@ -1,20 +1,12 @@
 //! Local-only `CycloneDX` 1.6 validation and package identity normalization.
 
-use std::collections::{BTreeSet, HashMap};
-use std::error::Error;
+use std::collections::BTreeSet;
 use std::str::FromStr;
 
-use jsonschema::{Retrieve, Uri};
 use packageurl::PackageUrl;
 use serde_json::Value;
 
 use crate::engine::error::{Result, ScorchError};
-
-const BOM_SCHEMA: &str = include_str!("schemas/bom-1.6.schema.json");
-const SPDX_SCHEMA: &str = include_str!("schemas/spdx.schema.json");
-const JSF_SCHEMA: &str = include_str!("schemas/jsf-0.82.schema.json");
-const SPDX_SCHEMA_ID: &str = "http://cyclonedx.org/schema/spdx.schema.json";
-const JSF_SCHEMA_ID: &str = "http://cyclonedx.org/schema/jsf-0.82.schema.json";
 
 /// Exact validated document retained for downstream scanner handoff.
 #[derive(Debug, Clone)]
@@ -38,34 +30,6 @@ impl ValidatedSbom {
     #[must_use]
     pub fn sha256(&self) -> &str {
         &self.sha256
-    }
-}
-
-#[derive(Debug)]
-struct EmbeddedCycloneDxRetriever {
-    schemas: HashMap<&'static str, Value>,
-}
-
-impl EmbeddedCycloneDxRetriever {
-    fn new() -> std::result::Result<Self, serde_json::Error> {
-        Ok(Self {
-            schemas: HashMap::from([
-                (SPDX_SCHEMA_ID, serde_json::from_str(SPDX_SCHEMA)?),
-                (JSF_SCHEMA_ID, serde_json::from_str(JSF_SCHEMA)?),
-            ]),
-        })
-    }
-}
-
-impl Retrieve for EmbeddedCycloneDxRetriever {
-    fn retrieve(
-        &self,
-        uri: &Uri<String>,
-    ) -> std::result::Result<Value, Box<dyn Error + Send + Sync>> {
-        self.schemas
-            .get(uri.as_str())
-            .cloned()
-            .ok_or_else(|| format!("external CycloneDX schema retrieval denied: {uri}").into())
     }
 }
 
@@ -96,15 +60,7 @@ pub fn validate_cyclonedx_1_6(bytes: &[u8], maximum_bytes: usize) -> Result<Vali
         return Err(sbom_error("specVersion must be exactly 1.6"));
     }
 
-    let schema: Value = serde_json::from_str(BOM_SCHEMA)
-        .map_err(|error| sbom_error(format!("embedded BOM schema is invalid: {error}")))?;
-    let retriever = EmbeddedCycloneDxRetriever::new()
-        .map_err(|error| sbom_error(format!("embedded reference schema is invalid: {error}")))?;
-    let validator = jsonschema::options()
-        .with_draft(jsonschema::Draft::Draft7)
-        .with_retriever(retriever)
-        .build(&schema)
-        .map_err(|error| sbom_error(format!("embedded BOM schema did not compile: {error}")))?;
+    let validator = super::cyclonedx::compiler().map_err(sbom_error)?;
     if let Some(error) = validator.iter_errors(&document).next() {
         return Err(sbom_error(format!("CycloneDX 1.6 schema violation: {error}")));
     }

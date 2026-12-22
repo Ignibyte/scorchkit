@@ -2,6 +2,8 @@ FROM rust:1.96.0-slim-bookworm@sha256:4732ca96fd086cb9be682050c3f0176288eebaac2b
 WORKDIR /src
 COPY crates/ crates/
 COPY src/ src/
+COPY .agents/skills/ .agents/skills/
+COPY integrations/defense/src/measurement.rs integrations/defense/src/measurement.rs
 COPY integrations/project/runtime/ integrations/project/runtime/
 WORKDIR /src/integrations/project/runtime
 RUN --mount=type=cache,target=/usr/local/cargo/registry \

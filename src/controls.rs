@@ -4,6 +4,7 @@ mod advisory;
 mod coordinator;
 mod evidence;
 mod inputs;
+pub mod issuer;
 mod lineage;
 mod notes;
 mod panel;
@@ -13,6 +14,7 @@ mod remediation;
 pub mod session;
 pub mod status;
 
+use super::signature;
 use scorchkit_core::canonical_json_sha256;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -23,7 +25,7 @@ pub type Checked<T> = Result<T, &'static str>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "UPPERCASE")]
-enum Control {
+pub enum Control {
     Tenant,
     Session,
     Audit,

@@ -4,12 +4,23 @@ import json
 import os
 from pathlib import Path
 import resource
+import secrets
 import shutil
 import subprocess
 import tempfile
 import time
 
 from files import CLI, LOCAL, RELEASE, ROOT, child, encode, read, require, write
+
+
+FOOTPRINT_DENIALS = {
+    b'footprint-denied input': 'Check the declaration format, project ID and inventory reference.',
+    b'footprint-denied parent': 'Stale parent. Read the current footprint and preview again.',
+    b'footprint-denied approval': 'Missing, expired or mismatched approval. Preview the exact file again.',
+    b'footprint-denied revision': 'Choose an existing revision and an earlier comparison point.',
+    b'footprint-denied pending': 'Pending preview limit reached. Wait for earlier approvals to expire.',
+    b'footprint-denied full': 'The project has reached its footprint history limit.',
+}
 
 
 def limit_output():
@@ -22,6 +33,10 @@ class Docker:
         self.name = 'sk' + uid
         self.binary = shutil.which('docker')
         require(self.binary and Path(self.binary).is_absolute(), 'Docker CLI required')
+        docker = Path(self.binary).resolve(strict=True)
+        info = docker.stat()
+        require(info.st_uid in (0, os.getuid()) and not info.st_mode & 0o022, 'Use a trusted Docker CLI')
+        self.binary = str(docker)
         self.env = {k: os.environ[k] for k in ('PATH', 'HOME', 'DOCKER_CONFIG', 'DOCKER_CONTEXT',
                                                'DOCKER_HOST', 'TMPDIR', 'XDG_RUNTIME_DIR') if k in os.environ}
         self.env.update(PROJECT_ID=uid, LANG='C', DOCKER_CLI_HINTS='false')
@@ -37,6 +52,11 @@ class Docker:
                                stdout=out, stderr=err, preexec_fn=limit_output, timeout=timeout)
             if p.returncode and optional:
                 return b''
+            if p.returncode and args[0] == 'exec':
+                err.seek(0)
+                reason = FOOTPRINT_DENIALS.get(err.readline(80).strip())
+                if reason:
+                    raise ValueError(reason)
             require(not p.returncode, 'Docker ' + args[0] + ' failed. Check local Docker, the kit and project status.')
             require(out.tell() < 3 << 20, 'Output limit reached')
             out.seek(0)
@@ -66,6 +86,22 @@ class Docker:
                 'Installed image differs from the pinned release or architecture')
         return image['image']
 
+    def preflight(self):
+        actual = self.run('version', '--format', '{{.Server.Os}}/{{.Server.Arch}}').decode().strip()
+        require(actual == RELEASE['platform'], 'Keep the native platform of the verified kit')
+        self.run('compose', 'version')
+        verified = {}
+        for name in ('worker', 'runtime', 'builder', 'database'):
+            self.image(name)
+            verified[name] = RELEASE['images'][name]['id']
+        return dict(platform=actual, images=verified, signature='local_build', publisher='unverified')
+
+    def stopped(self):
+        marker = child(ROOT, '.scorchkit/storage.json')
+        require(read(marker) == self.storage(), 'Original storage unavailable. Preserve the previous kit and volume.')
+        running = self.run('ps', '-q', '--filter', 'label=com.docker.compose.project=' + self.name)
+        require(not running.strip(), 'Stop this project with its current kit before switching versions')
+
     def storage(self):
         volume = self.run('volume', 'inspect', '--format', '{{.CreatedAt}}', self.name + '_records',
                           optional=True).decode().strip()
@@ -79,13 +115,15 @@ class Docker:
             require(read(marker) == self.storage(), 'Wrong project storage. Check the Docker context.')
         else:
             require(not os.path.lexists(LOCAL / 'context.json'), 'Missing project storage binding')
-        platform = self.run('version', '--format', '{{.Server.Os}}/{{.Server.Arch}}').strip()
-        require(platform in (b'linux/arm64', b'linux/amd64'), 'Use a Linux ARM64 or AMD64 Docker engine')
-        self.image('runtime')
-        self.image('database')
+        self.preflight()
         self.compose('up', '-d', '--wait', '--wait-timeout', '90', 'db', timeout=140)
+        operator = LOCAL / 'operator.key'
+        if not os.path.lexists(operator):
+            write(operator, secrets.token_hex(32).encode(), True)
+        key = read(operator, 64)
+        require(len(key) == 64 and not operator.stat().st_mode & 0o077, 'Invalid private operator key')
         self.compose('exec', '-T', 'db', 'psql', '-X', '-U', 'postgres', '-d', 'postgres',
-                     '-v', 'ON_ERROR_STOP=1', '-v', 'project=' + self.uid, '-f', '-',
+                     '-v', 'ON_ERROR_STOP=1', '-v', 'project=' + self.uid, '-v', 'operator=' + hashlib.sha256(key).hexdigest(), '-f', '-',
                      data=read(child(ROOT, '.scorchkit/migrate.sql')))
         if not resume:
             write(marker, self.storage(), True)

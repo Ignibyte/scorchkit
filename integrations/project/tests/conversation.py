@@ -118,7 +118,7 @@ class Review:
         return reply('Waiting for observations')
 
 
-def interact(folder, env, model, *, launch=('omp',), startup_seconds=15):
+def interact(folder, env, model, *, launch=('omp',), startup_seconds=15, managed=None):
     server = ThreadingHTTPServer(('127.0.0.1', 0), Rehearsal)
     server.model = model
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -134,6 +134,10 @@ modelRoles:
 spelling:
   autocomplete: 'off'
 """)
+    if managed:
+        with (home / 'config.yml').open('a') as config:
+            config.write('mcp: ' + json.dumps(managed['mcp']) + '\n')
+            config.write('tools:\n  commands: false\n  approvalMode: always-ask\n')
     (home / 'models.yml').write_text(f"""providers:
   {model.provider}:
     baseUrl: http://127.0.0.1:{server.server_port}/v1
@@ -167,6 +171,10 @@ spelling:
                   'What can we do here and where did we leave off?')
         expect = ('Reviewed ' + model.project + ' ' + model.citation[:12] if reviewing else
                   'Empty ' + model.project if model.project else 'Ordinary session')
+        if managed:
+            # OMP renders its first frame before its asynchronous MCP catalog is ready.
+            time.sleep(managed['mcp']['startupTimeoutMs'] / 1000 + 1)
+            prompt, expect = model.prompt, model.expect
         tmux('send-keys', '-l', prompt)
         time.sleep(0.3)
         tmux('send-keys', 'Enter')
@@ -174,6 +182,13 @@ spelling:
         for _ in range(65):
             time.sleep(0.4)
             screen = tmux('capture-pane', '-p', '-S', '-120')
+            if (managed and model.pending and 'Allow tool: ' + model.pending + ' ' in screen
+                    and '❯ Approve' in screen):
+                time.sleep(1)
+                current = tmux('capture-pane', '-p')
+                if 'Allow tool: ' + model.pending + ' ' in current and '❯ Approve' in current:
+                    model.pending = None
+                    tmux('send-keys', 'Enter')
             if (reviewing and not approved and 'Allow tool: task' in screen and model.citation in screen
                     and all(f'⟦{name}⟧' in screen for name in model.roles.values()) and '❯ Approve' in screen):
                 time.sleep(1)

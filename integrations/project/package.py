@@ -13,8 +13,8 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-VERSION = '1.2.0'
-IMAGE_VERSION = '1.0.0'
+VERSION = '1.3.16'
+IMAGE_VERSION = '1.3.16'
 ARCHES = ('arm64', 'amd64')
 RECIPES = (('runtime', 'scorchkit-project', 'Runtime'),
            ('builder', 'scorchkit-report-builder', 'Builder'),
@@ -33,13 +33,22 @@ def checksum(path):
 def image(name, recipe, archive, platform):
     subprocess.run(['docker', 'build', '--load', '--provenance=false', '--platform=' + platform,
                     '-t', name, '-f', str(HERE / recipe), str(ROOT)], check=True, timeout=1800)
+    return save_image(name, name, archive, platform)
+
+
+def save_image(source, name, archive, platform):
     identity, actual = subprocess.check_output(
-        ['docker', 'image', 'inspect', '--format', '{{.Id}} {{.Os}}/{{.Architecture}}', name],
+        ['docker', 'image', 'inspect', '--format', '{{.Id}} {{.Os}}/{{.Architecture}}', source],
         text=True, timeout=30).split()
     if actual != platform or not re.fullmatch('sha256:[0-9a-f]{64}', identity):
         raise ValueError('Unexpected Docker platform or image identity')
     ref = name + '-' + identity[7:23]
-    subprocess.run(['docker', 'tag', name, ref], check=True, timeout=30)
+    existing = subprocess.run(['docker', 'image', 'inspect', '--format', '{{.Id}}', ref],
+                              capture_output=True, text=True, timeout=30)
+    if existing.returncode:
+        subprocess.run(['docker', 'tag', identity, ref], check=True, timeout=30)
+    elif existing.stdout.strip() != identity:
+        raise ValueError('Retain the existing image and use a new release identity')
     with tempfile.TemporaryFile(dir=archive.parent) as raw:
         subprocess.run(['docker', 'save', ref], stdout=raw, check=True, timeout=300)
         raw.seek(0)
@@ -53,6 +62,22 @@ def asset(path):
     if path.resolve(strict=True) != path or not path.is_file() or not path.is_relative_to(ROOT):
         raise ValueError('Expected a regular release asset')
     return path.read_bytes()
+
+
+def seal(entries):
+    # Each local build has a disposable key. Never discover or load publisher credentials.
+    digests = {name: hashlib.sha256(data).hexdigest() for name, data in entries.items()}
+    data = json.dumps(digests, sort_keys=True, separators=(',', ':')).encode()
+    with tempfile.TemporaryDirectory() as scratch:
+        key = Path(scratch) / 'local.pem'
+
+        def run(*args, body=b''):
+            return subprocess.run(['/usr/bin/openssl', *args], env={'PATH': '/usr/bin:/bin'}, timeout=10,
+                                  check=True, capture_output=True, input=body).stdout
+
+        run('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', key)
+        entries['candidate.pub'] = run('ec', '-in', key, '-pubout')
+        entries['candidate.sig'] = run('dgst', '-sha256', '-sign', key, body=data)
 
 
 def build_cli(destination, images, version=VERSION):
@@ -72,15 +97,21 @@ def build_cli(destination, images, version=VERSION):
     # The editable guide stays outside the 1.0 managed layout for rollback.
     managed = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()
                if name.startswith(MANAGED) and not name.startswith('.agents/skills/scorchkit-model-setup/')}
-    manifest = dict(version=version, images=images, managed=managed, platform=platform)
+    worker = asset(HERE / 'runtime/src/worker.id').decode().strip()
+    if not re.fullmatch('sha256:[0-9a-f]{64}', worker):
+        raise ValueError('Invalid worker identity')
+    manifest = dict(version=version, images=images, managed=managed, platform=platform, worker=worker)
     cmd = destination / 'scorchkit-project'
     with cmd.open('xb') as f:
         f.write(b'#!/usr/bin/python3 -I\n')
         with zipfile.ZipFile(f, 'w') as z:
             entries = {name: asset(HERE / 'installer' / name)
-                       for name in ('__main__.py', 'containers.py', 'files.py')}
+                       for name in ('__main__.py', 'managed.py', 'capabilities.py', 'containers.py', 'files.py')}
+            entries['attestation.py'] = asset(HERE / 'attestation.py')
+            entries['defense.py'] = asset(HERE.parent / 'defense/defense.py')
             entries['release.json'] = json.dumps(manifest, sort_keys=True).encode()
             entries.update({'template/' + name: data for name, data in files.items()})
+            seal(entries)
             for name, data in sorted(entries.items()):
                 z.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED)
     cmd.chmod(0o755)
@@ -94,9 +125,17 @@ def checksums(folder):
 
 def payload(folder, arch):
     folder.mkdir(mode=0o700)
+    worker = asset(HERE / 'runtime/src/worker.id').decode().strip()
+    if arch != 'arm64' or not re.fullmatch('sha256:[0-9a-f]{64}', worker):
+        raise ValueError('A verified native worker is required for this architecture')
+    selected = save_image(worker, f'scorchkit-project-worker:{IMAGE_VERSION}-{arch}',
+                          folder / 'worker.tar.gz', 'linux/' + arch)
+    if selected['id'] != worker:
+        raise ValueError('Wrong installed worker')
     images = {key: image(f'{name}:{IMAGE_VERSION}-{arch}', recipe + '.Dockerfile',
                          folder / (key + '.tar.gz'), 'linux/' + arch)
               for key, name, recipe in RECIPES}
+    images['worker'] = selected
     build_cli(folder, images)
     for name in ('LICENSE', 'README.md'):
         shutil.copyfile(folder.parent / name, folder / name)
@@ -110,6 +149,8 @@ def main():
     parser.add_argument('output', type=Path, help='new directory, archive is written beside it')
     parser.add_argument('--arch', choices=ARCHES, action='append', help='limit the bundle to this architecture')
     args = parser.parse_args()
+    if args.arch and any(a != 'arm64' for a in args.arch):
+        parser.error('No qualified native AMD64 Kali worker in this candidate')
     dest = args.output.absolute()
     bundle = dest.with_name(dest.name + '.tar.gz')
     sha = dest.with_name(bundle.name + '.sha256')
@@ -121,9 +162,10 @@ def main():
         kit.mkdir(mode=0o700)
         for source in (ROOT / 'LICENSE', HERE / 'README.md'):
             (kit / source.name).write_bytes(asset(source))
-        manifest = {'linux/' + a: payload(kit / ('linux-' + a), a) for a in dict.fromkeys(args.arch or ARCHES)}
+        manifest = {'linux/' + a: payload(kit / ('linux-' + a), a) for a in dict.fromkeys(args.arch or ['arm64'])}
         script = asset(HERE / 'install.py').replace(b'KIT_DIGESTS = {}',
                                                      b'KIT_DIGESTS = ' + json.dumps(manifest, sort_keys=True).encode())
+        script = script.replace(b'# INSERT_CANDIDATE_VERIFIER', asset(HERE / 'attestation.py'))
         (kit / 'install.py').write_bytes(script)
         checksums(kit)
         # The payloads are already compressed. Keep the release archive streaming and inexpensive.

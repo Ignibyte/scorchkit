@@ -1,13 +1,15 @@
 //! ScorchKit review service. Access is local to one private Compose project.
-//! Only supplied inventory bytes enter the parser. Raw bytes never enter storage.
+//! Only selected local documents enter the readers. Raw bytes never enter storage.
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use postgres::{Client, NoTls};
+use scorchkit_core::exploration::review;
 use scorchkit_core::{
     exploration::review::{Decision, Inventory, Outcome, Review},
     sha256_hex,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use shared::controls::issuer;
 use std::{
     env, fs,
     io::{self, Read, Write},
@@ -18,9 +20,25 @@ use std::{
 
 use toml::from_str as parse_toml;
 
+mod capabilities;
+#[path = "../../../../src/supply_chain/cyclonedx.rs"]
+mod cyclonedx;
+mod footprint;
+#[path = "../../../../src/imported.rs"]
+pub mod imported;
 #[path = "../../../../src/team/service/reviews/inventory.rs"]
 mod inventory;
+#[path = "../../../../src"]
+pub mod shared {
+    use ring::signature;
+    pub mod controls;
+}
+mod ledger;
+mod managed;
+#[path = "../../../defense/src/measurement.rs"]
+mod measurement;
 mod report;
+mod worker;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -36,6 +54,11 @@ enum Request {
     Status,
     Observe { module: Inventory, input: String, source: Option<String>, build: Option<String> },
     History,
+    Managed { request: String, auth: Option<managed::Authority>, operation: Value },
+    Review { operation: ledger::Operation },
+    Worker { operation: worker::Operation },
+    Capabilities { context: capabilities::Context },
+    Footprint { operation: footprint::Operation },
     Restore { records: Vec<Record> },
     Render { wasm: String, digest: String, fixture: Option<String> },
 }
@@ -49,10 +72,28 @@ struct Record {
     citation: String,
     source: Option<String>,
     build: Option<String>,
+    // Set only at collection or from the separate occurrence record, never from a backup.
+    #[serde(skip)]
+    locally_measured: bool,
 }
 
 fn hex(s: &str, len: usize) -> bool {
     s.len() == len && s.bytes().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+}
+
+fn verified_count(
+    project: &str,
+    module: Inventory,
+    sha256: &str,
+    citation: &str,
+) -> Result<Review> {
+    let run = sha256_hex(format!("{project}:{}:{sha256}", module.id()).as_bytes());
+    let mut review = Review::open(run, project.into(), sha256, module.objective(), module)?;
+    review.apply(Decision::Select(module.id()))?;
+    review.apply(Decision::Observed(citation))?;
+    review.apply(Decision::Evaluate(Some(citation)))?;
+    review.apply(Decision::Close(Outcome::Achieved, "Counted the supplied inventory"))?;
+    Ok(review)
 }
 
 impl Record {
@@ -79,12 +120,7 @@ impl Record {
         }
         let count = inventory::observe(module, bytes).ok_or("invalid inventory")?;
         let sha256 = sha256_hex(bytes);
-        let run = sha256_hex(format!("{project}:{}:{sha256}", module.id()).as_bytes());
-        let mut review = Review::open(run, project.into(), &sha256, module.objective(), module)?;
-        review.apply(Decision::Select(module.id()))?;
-        review.apply(Decision::Observed(&count.citation))?;
-        review.apply(Decision::Evaluate(Some(&count.citation)))?;
-        review.apply(Decision::Close(Outcome::Achieved, "Counted the supplied inventory"))?;
+        let review = verified_count(project, module, &sha256, &count.citation)?;
         let record = Self {
             module,
             sha256,
@@ -92,6 +128,7 @@ impl Record {
             citation: review.citation.ok_or("missing citation")?,
             source,
             build,
+            locally_measured: true,
         };
         record.check()?;
         Ok(record)
@@ -117,14 +154,22 @@ fn database() -> Result<Client> {
 
 fn history(client: &mut Client) -> Result<Vec<Record>> {
     let mut records = vec![];
-    for row in client
-        .query("SELECT record, checksum FROM review.events ORDER BY sequence LIMIT 513", &[])?
-    {
-        let record: Record = serde_json::from_value(row.try_get(0)?)?;
+    for row in client.query(
+        "SELECT e.record, e.checksum, m.checksum FROM review.events e
+        LEFT JOIN review.inventory_measurements m USING (sequence) ORDER BY e.sequence LIMIT 513",
+        &[],
+    )? {
+        let mut record: Record = serde_json::from_value(row.try_get(0)?)?;
         record.check()?;
         let digest: String = row.try_get(1)?;
         if digest != sha256_hex(&serde_json::to_vec(&record)?) || records.len() == MAX_ROWS {
             return Err("stored history mismatch".into());
+        }
+        if let Some(measurement) = row.try_get::<_, Option<String>>(2)? {
+            if measurement != digest {
+                return Err("measurement mismatch".into());
+            }
+            record.locally_measured = true;
         }
         records.push(record);
     }
@@ -132,10 +177,23 @@ fn history(client: &mut Client) -> Result<Vec<Record>> {
 }
 
 fn append(client: &mut Client, previous: usize, records: &[Record]) -> Result<()> {
+    let mut tx = client.transaction()?;
+    if records.iter().any(|record| !record.locally_measured) {
+        footprint::require_empty(&mut tx)?;
+    }
+    insert_events(&mut tx, previous, records)?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn insert_events(
+    tx: &mut postgres::Transaction<'_>,
+    previous: usize,
+    records: &[Record],
+) -> Result<()> {
     if previous + records.len() > MAX_ROWS {
         return Err("project full".into());
     }
-    let mut tx = client.transaction()?;
     tx.batch_execute("LOCK TABLE review.events IN EXCLUSIVE MODE")?;
     let size: i64 = tx.query_one("SELECT count(*) FROM review.events", &[])?.try_get(0)?;
     if usize::try_from(size)? != previous {
@@ -144,12 +202,18 @@ fn append(client: &mut Client, previous: usize, records: &[Record]) -> Result<()
     for record in records {
         record.check()?;
         let digest = sha256_hex(&serde_json::to_vec(record)?);
-        tx.execute(
-            "INSERT INTO review.events (record, checksum) VALUES ($1, $2)",
+        let row = tx.query_one(
+            "INSERT INTO review.events (record, checksum) VALUES ($1, $2) RETURNING sequence",
             &[&serde_json::to_value(record)?, &digest],
         )?;
+        if record.locally_measured {
+            let sequence: i64 = row.try_get(0)?;
+            tx.execute(
+                "INSERT INTO review.inventory_measurements VALUES ($1, $2)",
+                &[&sequence, &digest],
+            )?;
+        }
     }
-    tx.commit()?;
     Ok(())
 }
 
@@ -174,6 +238,25 @@ fn handle(bytes: &[u8]) -> Result<Value> {
         })
     };
     match request {
+        Request::Managed { request, auth, operation } => {
+            managed::execute(&mut client, &project, &rows, &request, auth, operation)
+        }
+        Request::Review { operation } => ledger::execute(&mut client, &project, &rows, operation),
+        Request::Worker { operation } => worker::execute(&mut client, &project, &rows, operation),
+        Request::Capabilities { context } => {
+            let mut tx = client.transaction()?;
+            footprint::lock(&mut tx)?;
+            let (revision, policy) = footprint::current(&mut tx, &project, &rows)?;
+            tx.commit()?;
+            context.resolve(&project, revision.as_deref(), policy.as_deref())
+        }
+        Request::Footprint { operation } => {
+            let action = operation.name();
+            eprintln!("footprint action={action} state=requested");
+            let result = footprint::execute(&mut client, &project, &rows, operation);
+            eprintln!("footprint action={action} accepted={}", result.is_ok());
+            result
+        }
         Request::Status => Ok(status(&rows)),
         Request::History => Ok(json!({"project":project,"records":rows})),
         Request::Observe { module, input, source, build } => {
@@ -235,7 +318,16 @@ fn serve() -> Result<()> {
         stream.set_write_timeout(Some(TIMEOUT))?;
         let response = frame(&stream).and_then(|bytes| handle(&bytes));
         eprintln!("project request accepted={}", response.is_ok());
-        let value = response.unwrap_or_else(|_| json!({"error":"request rejected"}));
+        let mut value = response.unwrap_or_else(|err| {
+            if let Some(reason) = err.downcast_ref::<footprint::Denied>() {
+                json!({"error":"footprint", "reason":reason.to_string()})
+            } else {
+                json!({"error":"request rejected"})
+            }
+        });
+        if let Some(event) = value.as_object_mut().and_then(|obj| obj.remove("audit_log")) {
+            eprintln!("managed decision {event}");
+        }
         let _ = stream.write_all(&serde_json::to_vec(&value)?);
     }
     Ok(())
@@ -258,6 +350,12 @@ fn main() -> Result<()> {
             socket.shutdown(Shutdown::Write)?;
             let response: Value = serde_json::from_slice(&frame(socket)?)?;
             if response.get("error").is_some() {
+                if response["error"] == "footprint" {
+                    eprintln!(
+                        "footprint-denied {}",
+                        response["reason"].as_str().unwrap_or("unknown")
+                    );
+                }
                 return Err("project request rejected".into());
             }
             if !ready {

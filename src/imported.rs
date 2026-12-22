@@ -1,8 +1,11 @@
 //! Offline decisions over external evidence. Only the caller can authenticate a report.
 //! No project writes, implicit findings, scanner proof or execution authority.
 
+#[path = "imported/history.rs"]
 pub mod history;
+#[path = "imported/ledger.rs"]
 mod ledger;
+#[path = "imported/projection.rs"]
 pub mod projection;
 
 use std::collections::{BTreeMap, BTreeSet};

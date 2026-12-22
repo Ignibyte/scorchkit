@@ -8,6 +8,18 @@ as needed. Give a direct answer in ordinary language. Never assume that
 this folder contains the engine source. Keep secrets and raw artifacts out
 of model messages.
 
+## Managed review in Codex
+
+When the project has a scoped `scorchkit_review` server, use the
+`scorchkit-project-review` manager skill. Managers read `assignment_brief` first.
+Other roles read `assignment_status` for their assigned scope.
+Only use the tools actually discovered for this assignment. Keep file
+selection, registration, delegation and trust decisions with the operator.
+Never read private authority files or paste launcher arguments into chat.
+Prefer Daybreak Blue only in a verified and approved session. Preserve
+a refusal or unavailable reading and use the existing local facts. Never
+route a declined request to another provider.
+
 ## Model selection
 
 For model setup or switching questions, consult the `scorchkit-model-setup`

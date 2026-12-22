@@ -38,6 +38,7 @@ pub async fn execute(cli: Cli) -> Result<()> {
         Commands::ReviewHost { .. } => AppConfig::default(),
         Commands::ReviewFindings { .. }
         | Commands::ReviewControls { .. }
+        | Commands::ReviewPilot(_)
         | Commands::ReviewStatus(_)
         | Commands::ReviewHook { .. } => AppConfig::default(),
         _ => AppConfig::load(cli.config.as_deref())?,
@@ -50,6 +51,7 @@ pub async fn execute(cli: Cli) -> Result<()> {
             super::readiness::read(manifest, expect_manifest.as_deref(), cli.output.as_ref())
         }
         Commands::ReviewHook { project, .. } => super::controls::hook(project.as_deref()),
+        Commands::ReviewPilot(args) => super::pilot::read(&args, cli.output.as_ref()),
         Commands::ReviewStatus(args) => super::status::read(&args, cli.output.as_ref()),
         Commands::ReviewControls {
             fixture,

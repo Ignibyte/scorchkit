@@ -1,13 +1,12 @@
 //! Evaluate bounded, typed case records from an external issuer.
+pub(super) use super::issuer::{authentic, key_bytes};
 use super::{digest, hex, inputs::Matches, Checked, Control, Kind, Plan};
-use base64::{engine::general_purpose::STANDARD, Engine as _};
-use ring::signature::{UnparsedPublicKey, ED25519};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Ord, PartialOrd, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum Case {
+pub enum Case {
     Allow,
     Deny,
     SignOut,
@@ -18,7 +17,7 @@ enum Case {
 }
 
 impl Control {
-    const fn required(self) -> &'static [Case] {
+    pub(crate) const fn required(self) -> &'static [Case] {
         match self {
             Self::Tenant => &[Case::Allow, Case::Deny],
             Self::Audit => &[Case::Completeness, Case::Attribution, Case::Redaction],
@@ -91,25 +90,6 @@ impl Assessment {
         (self.claim.evidence == input || self.claim.inventory.as_deref() == Some(input))
             .then_some(self.claim.control)
     }
-}
-
-pub(super) fn key_bytes(key: &str) -> Checked<[u8; 32]> {
-    STANDARD
-        .decode(key)
-        .ok()
-        .and_then(|v| v.try_into().ok())
-        .filter(|k| *k != [0; 32])
-        .ok_or("invalid issuer public key")
-}
-
-pub(super) fn authentic(key: Option<&[u8; 32]>, signature: Option<&str>, message: &str) -> bool {
-    let (Some(key), Some(sig)) = (key, signature) else {
-        return false;
-    };
-    sig.len() == 88
-        && STANDARD.decode(sig).is_ok_and(|bytes| {
-            UnparsedPublicKey::new(&ED25519, key).verify(message.as_bytes(), &bytes).is_ok()
-        })
 }
 
 impl Claim {

@@ -15,6 +15,8 @@ import tempfile
 import time
 import zipfile
 
+# INSERT_CANDIDATE_VERIFIER
+
 # Filled by package.py. Trust the installer only after verifying the outer archive.
 KIT_DIGESTS = {}
 HERE = Path(__file__).resolve().parent
@@ -65,7 +67,18 @@ def engine():
     native = query('version', '--format', '{{.Server.Os}}/{{.Server.Arch}}')
     require(native in PLATFORMS, 'Use Docker with a Linux ARM64 or AMD64 engine')
     query('compose', 'version')
-    return native
+    return native, query
+
+
+def verify_installed_images(target, query):
+    # Missing local tags have verified offline archives. Never overwrite an existing conflict.
+    release = verify_candidate(target)
+    for image in release['images'].values():
+        ref = image['image']
+        if query('image', 'ls', '--quiet', '--filter', 'reference=' + ref):
+            observed = query('image', 'inspect', '--format', '{{.Id}} {{.Os}}/{{.Architecture}}', ref)
+            require(observed == image['id'] + ' ' + image['platform'],
+                    'Existing image differs from the pinned release. Keep the previous installation.')
 
 
 def current(link, releases):
@@ -88,8 +101,7 @@ def prepare(platform, releases):
     source = HERE / platform.replace('/', '-')
     require(source.is_dir() and source.resolve() == source, 'Missing platform payload')
     checked(source / COMMAND, files[COMMAND])
-    with zipfile.ZipFile(source / COMMAND) as archive:
-        release = json.loads(archive.read('release.json'))
+    release = verify_candidate(source / COMMAND)
     version = release['version']
     require(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version) and release['platform'] == platform,
             'Wrong release platform or version')
@@ -119,22 +131,24 @@ def install(args, root, link, log):
 
     record('requested')
     try:
-        native = engine()
+        native, query = engine()
         platform = args.platform or native
-        require(platform in KIT_DIGESTS, 'No matching payload. Use the full release archive.')
+        require(platform in KIT_DIGESTS, 'No matching payload. The candidate requires native Linux ARM64.')
+        require(platform == native, 'A qualified native Docker platform is required')
         releases = directory(root / 'releases', True)
         previous = current(link, releases)
-        if previous and args.activate and not args.platform:
+        if previous and args.activate:
             with zipfile.ZipFile(previous) as archive:
                 prior = json.loads(archive.read('release.json'))
             require(prior.get('platform', 'linux/arm64') == platform,
-                    'Keep the existing architecture or explicitly select --platform for a different project')
+                    'Keep the previous architecture and installation')
         target = prepare(platform, releases)
         if previous == target:
             result = 'already active'
         elif previous and not args.activate:
             result = 'staged'
         else:
+            verify_installed_images(target, query)
             with tempfile.TemporaryDirectory(dir=link.parent) as tmp:
                 pending = Path(tmp) / COMMAND
                 pending.symlink_to(target)
@@ -149,21 +163,21 @@ def install(args, root, link, log):
         raise
     record(result, platform)
     print(f'{platform} {result} at {target}')
-    if native != platform:
-        print('The selected platform requires working Docker emulation.')
+    print('Local candidate. Service authorization is required for all hosts. No trusted hooks or live reviewer claim.')
+    print('Use scorchkit-project create NAME for a local project. Run doctor in the project for host evidence.')
     if previous and previous != target:
         print(f'Previous executable at {previous}')
     if result == 'staged':
         print(f'The current command is unchanged. Follow the upgrade guide before using --platform {platform} --activate.')
     else:
-        print('Add $HOME/.local/bin to PATH, then run scorchkit-project init my-project')
+        print('Add $HOME/.local/bin to PATH, then run scorchkit-project create my-project')
 
 
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--activate', action='store_true', help='switch an existing managed command')
-    parser.add_argument('--platform', choices=PLATFORMS, help='override automatic selection for emulation')
+    parser.add_argument('--platform', choices=PLATFORMS, help='require a specific native platform')
     args = parser.parse_args()
     require(KIT_DIGESTS, 'Use the installer inside a verified release archive')
     home = directory(Path.home())

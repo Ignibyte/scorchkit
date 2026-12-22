@@ -11,8 +11,12 @@ import subprocess
 import sys
 import tarfile
 
+import capabilities
+import attestation
+import managed
+from defense import Arguments
 from containers import Docker
-from files import (LOCAL, RELEASE, ROOT, TEMPLATE, child, digest, encode, new_project, project,
+from files import (CLI, LOCAL, RELEASE, ROOT, TEMPLATE, child, digest, encode, new_project, project,
                    read, require, update, write)
 
 
@@ -62,20 +66,95 @@ def report(engine, name, testing):
     return result
 
 
+def footprint(engine, args):
+    operation = dict(kind=args.kind)
+    if args.kind == 'show':
+        operation.update(at=args.at, since=args.since)
+    else:
+        raw = read(args.input.absolute(), 16384)
+        operation.update(parent=None if args.parent == 'initial' else args.parent, input=b64(raw))
+        if args.kind == 'apply':
+            operation['approval'] = args.approval
+    result = engine.request('footprint', operation=operation)
+    if args.kind != 'show':
+        require(result['snapshot']['input_sha256'] == digest(raw) and
+                result['snapshot']['parent'] == operation['parent'], 'Release input mismatch')
+    if not args.text:
+        return result
+    lines = ['Project ' + result['project'], 'Footprint ' + result['state']]
+    if result['snapshot']:
+        snapshot = result['snapshot']
+        lines.append('Revision ' + result['identity'])
+        lines.append('Parent ' + (snapshot['parent'] or 'initial'))
+        if result.get('since'):
+            lines.append('Compared with ' + result['since'])
+        for key, value in snapshot['declaration'].items():
+            if key not in ('schema', 'project'):
+                lines.append(key + ' ' + (json.dumps(value, sort_keys=True) if value is not None else 'unknown'))
+        for key, value in snapshot['links'].items():
+            lines.append('Link ' + key + ' ' + json.dumps(value, sort_keys=True))
+        if 'changes' in result:
+            lines.append('Changes ' + json.dumps(result['changes'], sort_keys=True))
+        if 'approval' in result:
+            lines.append('Approval ' + result['approval'] + ' (valid for 5 minutes)')
+    return chr(10).join(lines)
+
+
+HOSTS = ('cli', 'codex', 'claude', 'omp')
+
+
+def enforcement():
+    # Prior local qualification is separate from detection on this host.
+    checked = {'cli': 'public_commands_and_no_hook_stdio', 'codex': 'app_server_status_check_submit',
+               'claude': 'initialized_connection', 'omp': 'tool_discovery'}
+    return {name: dict(installed=name == 'cli' or bool(shutil.which(name)), prior_local_test=checked[name],
+                       authority='rust_service', trusted_hook=False, live_review='unverified',
+                       current_session='unverified') for name in HOSTS}
+
+
+def create(destination, host):
+    # Use the same public startup path. Only the selected local Docker context crosses the boundary.
+    require(not os.path.lexists(destination), 'Destination already exists. No files changed.')
+    engine = Docker('0' * 32)
+    ready = engine.preflight()
+    new_project(destination)
+    out = subprocess.run([sys.executable, '-I', CLI, 'up'], cwd=destination, env=engine.env,
+                         capture_output=True, timeout=360)
+    require(out.returncode == 0, 'Project created. Check Docker and retry up in the new directory.')
+    status = json.loads(out.stdout)
+    return dict(project=status['project'], version=RELEASE['version'], status=status, host=host,
+                enforcement=enforcement(), kit=ready, next='Open the project and run scorchkit-project managed example')
+
+
 def action(args, old, uid):
     op = args.action
-    if op in ('upgrade', 'rollback'):
-        return update(old, rollback=op == 'rollback')
     engine = Docker(uid)
+    if op in ('upgrade', 'rollback', 'preflight'):
+        require(old.get('platform', 'linux/arm64') == RELEASE['platform'], 'Keep the original platform')
+        if old != RELEASE:
+            engine.stopped()
+        else:
+            require(read(child(ROOT, '.scorchkit/storage.json')) == engine.storage(), 'Wrong project storage')
+        ready = engine.preflight()
+        if op == 'preflight':
+            return dict(version=old['version'], target=RELEASE['version'], project=uid,
+                        storage='original', kit=ready, enforcement=enforcement())
+        if old != RELEASE:
+            engine.stopped()
+        return dict(update(old, rollback=op == 'rollback'), enforcement=enforcement(), kit=ready)
+    if op == 'footprint':
+        return footprint(engine, args)
     if op == 'up':
         return engine.up()
     if op == 'down':
         return engine.down()
     if op == 'doctor':
         omp = shutil.which('omp')
-        require(omp and not {'scorchkit-inventory', 'scorchkit-reader'}.intersection(Path(omp).resolve().parts),
+        require(not omp or not {'scorchkit-inventory', 'scorchkit-reader'}.intersection(Path(omp).resolve().parts),
                 'Install native OMP on PATH and keep legacy launchers under separate names')
-        return dict(status=engine.request('status'), omp=omp, tmux=bool(shutil.which('tmux')))
+        ready = engine.preflight()
+        return dict(status=engine.request('status'), omp=omp, tmux=bool(shutil.which('tmux')),
+                    kit=ready, enforcement=enforcement())
     if op == 'observe':
         raw = read(args.input.absolute())
         result = engine.request('observe', module=args.format, input=b64(raw),
@@ -108,9 +187,13 @@ def action(args, old, uid):
 
 def main():
     os.umask(0o077)
-    parser = argparse.ArgumentParser(prog='scorchkit-project', description=__doc__)
+    parser = Arguments(prog='scorchkit-project', allow_abbrev=False, description=__doc__)
     parser.add_argument('--version', action='version', version='%(prog)s ' + RELEASE['version'])
     commands = parser.add_subparsers(required=True, dest='action')
+    create_project = commands.add_parser('create', help='verify the kit, create and start one private project')
+    create_project.add_argument('destination', type=Path)
+    create_project.add_argument('--host', choices=HOSTS, default='cli', help='select a handoff without launching a host')
+    commands.add_parser('preflight', help='verify a project before changing versions')
     commands.add_parser('init', help='create a new project').add_argument('destination', type=Path)
     for op, description in [('up', 'start or resume project services'), ('down', 'stop and retain storage'),
                             ('status', 'refresh the project context'), ('history', 'show retained facts'),
@@ -124,19 +207,53 @@ def main():
     count.add_argument('--build', metavar='COMMIT')
     for key in ('test-report', 'report'):
         commands.add_parser(key, help='compile and render a local report').add_argument('name', type=module_name)
-    commands.add_parser('backup', help='export stored review facts').add_argument('output', type=Path)
+    commands.add_parser('backup', help='export inventory observations only').add_argument('output', type=Path)
     restore = commands.add_parser('restore', help='import verified facts into a fresh project')
     restore.add_argument('input', type=Path)
     restore.add_argument('--sha256', required=True)
+    releases = commands.add_parser('footprint', help='inspect or declare a private release snapshot')
+    operations = releases.add_subparsers(required=True, dest='kind')
+    for kind in ('show', 'preview', 'apply'):
+        operation = operations.add_parser(kind)
+        operation.add_argument('--text', action='store_true', help='display a private terminal summary')
+        if kind == 'show':
+            operation.add_argument('--at', metavar='REVISION')
+            operation.add_argument('--since', metavar='EARLIER_REVISION')
+        else:
+            operation.add_argument('input', type=Path)
+            operation.add_argument('--parent', required=True, help='accepted revision or initial')
+            if kind == 'apply':
+                operation.add_argument('--approval', required=True, help='matching preview receipt')
+    managed.commands(commands)
+    capabilities.review_commands(commands)
+    capabilities.commands(commands)
     args = parser.parse_args()
+    require(attestation.verify_candidate(CLI) == RELEASE, 'Candidate changed during startup')
+    if args.action == 'create':
+        return create(args.destination, args.host)
+    if args.action == 'managed':
+        return managed.run(args)
+    if args.action == 'review':
+        return capabilities.review(args)
+    if args.action in capabilities.COMMANDS:
+        return capabilities.run(args)
     if args.action == 'init':
         return new_project(args.destination)
-    with project(args.action) as (manifest, uid):
+    event = 'footprint-' + args.kind if args.action == 'footprint' else args.action
+    with project(event) as (manifest, uid):
         return action(args, manifest, uid)
 
 
 try:
-    print(json.dumps(main(), sort_keys=True, indent=2))
+    output = main()
+    if output is not None:
+        print(output if isinstance(output, str) else json.dumps(output, sort_keys=True, indent=2))
+        if isinstance(output, dict) and (output.get('decision') == 'denied' or
+                                         'receipt' in output and not output.get('result')):
+            sys.exit(1)
+except KeyboardInterrupt:
+    print('scorchkit-project: interrupted', file=sys.stderr)
+    sys.exit(130)
 except (ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError) as exc:
     message = str(exc) if type(exc) is ValueError else 'Check files, local services and permissions'
     print('scorchkit-project: ' + message, file=sys.stderr)

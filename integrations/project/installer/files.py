@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import sys
 import tempfile
@@ -119,12 +120,14 @@ def new_project(destination):
     return {'project': dest.name, 'version': RELEASE['version'], 'next': 'scorchkit-project up'}
 
 
-def verify(manifest):
+def verify(manifest, resuming=False):
     # The installed kit defines every path that can be replaced during an upgrade.
     require(set(manifest['managed']) == set(RELEASE['managed']),
             'Incompatible template layout. Keep this kit and migrate explicitly.')
     for name, expected in manifest['managed'].items():
-        require(digest(read(child(ROOT, name))) == expected, 'Managed file changed: ' + name)
+        actual = digest(read(child(ROOT, name)))
+        require(actual == expected or resuming and actual == RELEASE['managed'][name],
+                'Managed file changed: ' + name)
 
 
 def add_model_guide(dest):
@@ -136,6 +139,33 @@ def add_model_guide(dest):
                 write(child(draft, name.removeprefix(MODEL_GUIDE + '/'), True), data, True)
         require(not os.path.lexists(dest), 'A local model skill appeared during upgrade')
         draft.rename(dest)
+
+
+PENDING = LOCAL / 'kit-transition.json'
+
+
+def transition(old, action):
+    if not os.path.lexists(PENDING):
+        verify(old)
+        return old
+    require(action in ('upgrade', 'rollback'), 'Interrupted update. Retry the original command with the target kit.')
+    info = PENDING.lstat()
+    require(info.st_uid == os.getuid() and not info.st_mode & 0o077 and info.st_nlink == 1,
+            'Keep the original private update journal')
+    saved = json.loads(read(PENDING))
+    require(saved['identity'] == digest(read(LOCAL / 'identity.json')) and saved['action'] == action
+            and saved['target'] == digest(lock_bytes())
+            and old in (saved['previous'], RELEASE), 'Retry with the recorded target kit and operation')
+    verify(saved['previous'], resuming=True)
+    return saved['previous']
+
+
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def update(old, rollback):
@@ -152,17 +182,34 @@ def update(old, rollback):
     if guide and os.path.lexists(guide):
         folder(guide)
         guide = None
+    # Loading images may take minutes. Refuse intervening edits before journaling.
+    lock = ROOT / 'scorchkit.lock'
+    initial_lock = read(lock)
+    resuming = os.path.lexists(PENDING)
+    require(transition(json.loads(initial_lock), 'rollback' if rollback else 'upgrade') == old,
+            'Release changed during preflight')
     previous = []
+    # Keep the predecessor and target outside the managed layout. The database stays in place.
+    size = sum(len(TEMPLATE[name]) for name in RELEASE['managed']) + len(lock_bytes())
+    require(shutil.disk_usage(ROOT).free > 2 * size + LIMIT, 'Insufficient space. Preserve the prior kit and project.')
+    if not resuming:
+        write(PENDING, encode(dict(previous=old, target=digest(lock_bytes()),
+                                   identity=digest(read(LOCAL / 'identity.json')),
+                                   action='rollback' if rollback else 'upgrade')))
+        sync_directory(LOCAL)
 
     def replace(path, original, updated):
         if original != updated:
             write(path, updated)
-            previous.append((path, original))
+            previous.append((path, original, updated))
 
     try:
         for name in RELEASE['managed']:
             path = child(ROOT, name)
-            replace(path, read(path), TEMPLATE[name])
+            current_bytes = read(path)
+            require(digest(current_bytes) == old['managed'][name] or resuming and current_bytes == TEMPLATE[name],
+                    'Managed file changed: ' + name)
+            replace(path, current_bytes, TEMPLATE[name])
         if not rollback and old['version'] == '1.0.0' and os.path.lexists(ROOT / 'config'):
             preferences = child(ROOT, 'config/models.toml')
             if (not preferences.is_symlink() and preferences.is_file()
@@ -170,20 +217,27 @@ def update(old, rollback):
                 data = read(preferences)
                 if digest(data) == ORIGINAL_PREFERENCES:
                     replace(preferences, data, TEMPLATE['config/models.toml'])
-        lock = ROOT / 'scorchkit.lock'
-        replace(lock, read(lock), lock_bytes())
+        require(read(lock) == initial_lock, 'Release changed during upgrade')
+        replace(lock, initial_lock, lock_bytes())
         if guide:
             add_model_guide(guide)
+        verify(RELEASE)
+        require(read(lock) == lock_bytes(), 'Release changed during upgrade')
+        for parent in {path.parent for path, _, _ in previous}:
+            sync_directory(parent)
+        PENDING.unlink()
     except BaseException:
         failed = []
-        for path, original in reversed(previous):
+        for path, original, updated in reversed(previous):
             try:
+                require(read(path) == updated, 'Preserve intervening managed changes')
                 write(path, original)
             except (OSError, ValueError):
                 failed.append(str(path.relative_to(ROOT)))
         require(not failed, 'Incomplete recovery. Restore from backup: ' + ', '.join(failed))
         raise
-    return {'version': RELEASE['version'], 'changed': True, 'next': 'scorchkit-project up'}
+    sync_directory(LOCAL)
+    return {'version': RELEASE['version'], 'previous': old['version'], 'changed': True, 'next': 'scorchkit-project up'}
 
 
 @contextmanager
@@ -195,13 +249,25 @@ def project(action):
     with os.fdopen(os.open(LOCAL / 'lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW |
                            os.O_NONBLOCK, 0o600), 'rb+') as lock:
         require(stat.S_ISREG(os.fstat(lock.fileno()).st_mode), 'Invalid lock')
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # Some clients start several read-only discovery sessions at once.
+        read_only = action in ('capabilities', 'defense-mcp', 'managed-request')
+        mode = fcntl.LOCK_SH if read_only else fcntl.LOCK_EX
+        deadline = time.monotonic() + (5 if read_only or action.startswith('defense-') else 0)
+        while True:
+            try:
+                fcntl.flock(lock, mode | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    audit(action, 'failed')
+                    raise ValueError('Project busy. Check current status before retrying.') from None
+                time.sleep(0.05)
         audit(action, 'requested')
         try:
             manifest = json.loads(read(ROOT / 'scorchkit.lock'))
-            if action not in ('upgrade', 'rollback'):
+            manifest = transition(manifest, action)
+            if action not in ('upgrade', 'rollback', 'preflight'):
                 require(manifest == RELEASE, 'Use the matching project kit or explicitly upgrade')
-            verify(manifest)
             ident = LOCAL / 'identity.json'
             if not ident.exists() and action == 'up':
                 require(not os.path.lexists(child(ROOT, '.scorchkit/storage.json')) and

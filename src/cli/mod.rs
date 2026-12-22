@@ -13,6 +13,7 @@ mod imported;
 pub mod init;
 #[cfg(feature = "storage")]
 pub mod job;
+mod pilot;
 #[cfg(feature = "storage")]
 pub mod project;
 #[cfg(feature = "mcp")]

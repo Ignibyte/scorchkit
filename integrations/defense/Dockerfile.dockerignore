@@ -1,0 +1,12 @@
+*
+!crates/scorchkit-core/Cargo.toml
+!crates/scorchkit-core/src/
+!crates/scorchkit-time/Cargo.toml
+!crates/scorchkit-time/src/
+!crates/scorchkit-policy/Cargo.toml
+!crates/scorchkit-policy/src/
+!src/team/service/reviews/inventory.rs
+!src/team/service/reviews/inventory/formats.rs
+!integrations/defense/Cargo.toml
+!integrations/defense/Cargo.lock
+!integrations/defense/src/

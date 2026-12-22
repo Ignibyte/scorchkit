@@ -1,8 +1,70 @@
 # ScorchKit roadmap
 
-**Local review beta · 21 December 2026**
+**Local review beta · 22 December 2026**
 
-**The defensive review workflow is complete on fictional data.**
+## Blue Team delivery plan
+
+The [19-step roadmap](intake/INTAKE-blue-team-review.md#delivery-order)
+now has 19 closed implementation and readiness tickets, including B04A.
+The [qualification matrix](BLUE-ACCEPTANCE.md) covers 91 requirements
+and nine cross-ticket scenarios. Native ARM64 passed the local rehearsal.
+Native AMD64, live Blue, a private product review and publication remain
+separate decisions.
+
+[B01, TICKET-094](tickets/closed/TICKET-094-blue-footprint.md) introduced
+the project footprint.
+The [1.3 candidate](../../integrations/project/template/docs/reference/inputs.md#private-release-footprint)
+preserves release snapshots across rollback and restart on ARM64.
+The published distribution remains 1.2.0. See the [acceptance record](pipeline/completed/blue-footprint.notes.md).
+The [B02 capability report](tickets/closed/TICKET-095-blue-capabilities.md)
+matched observed discovery and all three local Codex calls.
+[B03 worker receipts](tickets/closed/TICKET-096-blue-worker.md) now survive restart.
+The [B04 exploration ledger](tickets/closed/TICKET-097-blue-ledger.md)
+tracks per-question proof, limits and interrupted work. [B04A assignment enforcement](tickets/closed/TICKET-098-blue-enforcement.md)
+now protects the managed review in the Rust service. The [B05 project manager](tickets/closed/TICKET-099-blue-manager.md)
+provides a reproducible, cited brief in Codex and the CLI. Live Blue acceptance
+is held for separate authorization. [B06 build evidence](tickets/closed/TICKET-100-blue-build.md)
+separates local checksum exceptions from an independent build statement.
+[B07 offline inventory support](tickets/closed/TICKET-101-blue-sbom.md)
+adds private Cargo generation and scoped validation and comparison.
+[B08 release evidence](tickets/closed/TICKET-102-blue-provenance.md)
+verifies supplied issuer and producer evidence independently of declaration coverage.
+[B09 saved report review](tickets/closed/TICKET-103-blue-reports.md)
+groups approved retained summaries without attributing new assessment coverage.
+[B10 configuration evidence](tickets/closed/TICKET-104-blue-configuration.md)
+compares one approved response class with current saved metadata and separate intent.
+[B11 certificate review](tickets/closed/TICKET-105-blue-certificates.md)
+compares one supplied public certificate with a declared deployment and a fixed renewal window.
+[B12 saved control review](tickets/closed/TICKET-106-blue-controls.md)
+replays the original signed control reader against the approved subject, build and issuer policy.
+[B13 specialist coordination](tickets/closed/TICKET-107-blue-panel.md)
+binds formal replies and a separate CLOSE to the managed review while retaining supplementary requirements.
+[B14 remediation verification](tickets/closed/TICKET-108-blue-recheck.md)
+records scoped repair decisions, distinguishes changed dependencies and retains proof of earlier failures.
+[B15 private status](tickets/closed/TICKET-109-blue-status.md)
+compares private manager reviews and binds one permitted excerpt to the exact audience, evidence, display bytes and expiry.
+[B16 unified kit](tickets/closed/TICKET-110-blue-kit.md)
+packages the verified Kali worker with the service, report builder and database. The offline candidate checks native ARM64, existing images and original storage before upgrade.
+[B17 acceptance](tickets/closed/TICKET-111-blue-acceptance.md)
+rehearsed the same fictional application through deployment, independent verification and targeted reopening. The [acceptance matrix](BLUE-ACCEPTANCE.md) records native ARM64 results and outstanding claims.
+[B18 pilot readiness](tickets/closed/TICKET-112-blue-pilot.md)
+provides the [offline owner handoff](../guide/pilot-readiness.md). The actual UCSOS review is pending and each rollout decision is on hold.
+The next step is a separately authorized, private product review if the owner supplies the approved evidence.
+The [B04A enforcement foundation](intake/INTAKE-blue-enforcement.md)
+requires ScorchKit to check every managed agent and subagent assignment
+across Codex, Claude Code, OMP and clients without hooks. It precedes
+manager integration and specialist dispatch.
+The fictional project remembers the release, runs an
+approved Kali check through the local client, explains what is still open and
+resumes after a restart. The [verified inventory](intake/INTAKE-blue-capabilities.md#verified-inventory)
+distinguishes working tools, packaged utilities and proposed additions.
+The [project loop](intake/INTAKE-blue-team-review.md#how-a-review-runs)
+and [acceptance rules](intake/INTAKE-blue-team-review.md#acceptance-for-every-ticket)
+cover delivery through a separately authorized product pilot.
+
+## Earlier local review beta
+
+**The earlier two-reader rehearsal completed on fictional data.**
 DeepSeek in OMP and a separate Codex session read both examples. All
 12 structured claims matched the original reports. The
 [acceptance record](REVIEW-ACCEPTANCE.md#acceptance-cases) covers
@@ -100,6 +162,15 @@ earlier releases.
 | 089 | Section 8 project setup | [ARM64 acceptance](knowledge/aar/AAR-089-project-bootstrap.md) covered init, up, ordinary OMP, reviewer dispatch, inventory parity, offline report modules, rollback and recovery. |
 | 090 | Native OMP provider setup | [Live trial](knowledge/aar/AAR-090-portable-omp.md) covered reviewer delegation, report edits and recovery of a conversation. |
 | 091 | Portable installation | [Distribution checks](knowledge/aar/AAR-091-portable-install.md) covered a clean Linux VM, two image architectures and rollback using the original kits. |
+
+## Separate local defense workflow
+
+[Ticket 093](../../integrations/defense/README.md) adds an independent developer
+build for local inventory measurements, metadata review and report comparison.
+Its project-scoped MCP tools accept no paths or commands. A local Codex client
+can use them without OMP or the previous inventory VM. The published Docker kit
+keeps its existing interface. Provider access and independent readings require
+separate confirmation. A successful local comparison proves reproducibility only.
 
 ## Milestones in order
 

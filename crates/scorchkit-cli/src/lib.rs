@@ -3,6 +3,29 @@ use std::path::PathBuf;
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use clap_complete::{generate, Shell};
 
+/// Verify an owner-approved set of retained records. Missing approval leaves stdin untouched.
+#[derive(clap::Args, Debug)]
+pub struct ReviewPilotArgs {
+    /// Require labeled fictional inputs and a fixture-specific authorization.
+    #[arg(long)]
+    pub fixture: bool,
+    /// Independently pinned Ed25519 public key of the product owner in standard base64.
+    #[arg(long)]
+    pub owner_key: Option<String>,
+    /// Lowercase SHA-256 of the exact private input packet, including any trailing newline.
+    #[arg(long)]
+    pub expect_set: Option<String>,
+    /// Exclusive end of the signed read authorization, in Unix seconds.
+    #[arg(long)]
+    pub until: Option<i64>,
+    /// Owner signature for this digest, mode and expiry, in standard base64.
+    #[arg(long)]
+    pub approve_scope: Option<String>,
+    /// Separate owner signature acknowledging this report and its outstanding questions.
+    #[arg(long)]
+    pub confirm_report: Option<String>,
+}
+
 /// Operator pins for rendering a saved status without access to either reader.
 #[derive(clap::Args, Debug)]
 pub struct ReviewStatusArgs {
@@ -80,6 +103,8 @@ pub enum Commands {
         #[arg(long, required_unless_present = "manifest")]
         expect_manifest: Option<String>,
     },
+    /// List the pending pilot requirements or replay a signed evidence set offline.
+    ReviewPilot(ReviewPilotArgs),
     /// Preview or share a bounded, read-only status summary on stdin.
     ReviewStatus(ReviewStatusArgs),
     /// Preview the required controls for a saved project policy on stdin.

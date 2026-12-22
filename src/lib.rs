@@ -67,6 +67,7 @@ pub mod cloud;
 pub mod config;
 pub mod control;
 mod controls;
+use ring::signature;
 pub mod engine;
 pub mod extension;
 pub mod facade;
@@ -76,6 +77,7 @@ pub mod infra;
 #[cfg(feature = "mcp")]
 pub mod mcp;
 pub mod model_analysis;
+mod pilot;
 pub mod prelude;
 pub mod recon;
 pub mod report;
