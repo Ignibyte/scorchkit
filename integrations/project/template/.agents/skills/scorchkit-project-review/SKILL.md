@@ -7,6 +7,13 @@ description: Resume a local ScorchKit inventory, compare its build metadata and 
 
 ## Managed assignments
 
+The operator's `scorchkit-project doctor` describes installation state.
+A healthy `scorchkit-runtime` can enforce assignments. The Kali
+`scorchkit-worker` and custom report compiler are disposable jobs.
+`image_verified` records availability only. Never infer a grant, provider
+session or evidence from it. Keep launcher arguments and authority files
+private. Do not run a container or an unbound command for assigned work.
+
 For a specialist assignment read `assignment_status` and follow only the
 assigned role. Use the [project role contracts](../../roles/README.md)
 for formal controls, CONFIG, EVIDENCE and CLOSE. A formal opinion is

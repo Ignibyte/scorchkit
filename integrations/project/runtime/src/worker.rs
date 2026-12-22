@@ -1,6 +1,6 @@
 //! Per-request local worker history. Raw inputs and worker output never enter the journal.
 use super::{
-    capabilities::{Context, Operation as Check},
+    capabilities::{Context, Operation as Check, WORKER},
     footprint, hex, insert_events, ledger, measurement, sha256_hex, Client, Record, Result,
     MAX_INPUT, MAX_ROWS, STANDARD,
 };
@@ -13,6 +13,9 @@ use serde_json::{json, Value};
 const MAX_ATTEMPTS: i64 = 1024;
 const PAGE: i64 = 64;
 const DEADLINE: i64 = 45;
+// Read-only compatibility with the 1.3.16 inventory contract, never a dispatch pin.
+const PREVIOUS_WORKER: &str =
+    "sha256:afa28640dbf97f4e3a1933555b26b5011b51ed1c10ad0b14ec85f4e6b515ce74";
 // Exact installed binary packages, versions, architectures and status on the qualified image.
 const PACKAGE_LIST: &str = "45cf086d1dcd923209b479be324d95bdc1d0c18bb69c89c7b18ba6cc2691d9ad";
 
@@ -135,7 +138,7 @@ fn validate_receipt(attempt: &Attempt, terminal: &Value, rows: &[Record]) -> Res
     if terminal["state"] != "completed"
         || scope.revision.is_none()
         || scope.policy.is_none()
-        || scope.image != include_str!("worker.id").trim()
+        || (scope.image != WORKER.trim() && scope.image != PREVIOUS_WORKER)
     {
         return Err("invalid worker completion".into());
     }
@@ -527,7 +530,11 @@ pub(super) fn process(
                     Some(work) => ledger::live(tx, rows, project, work, &request, now)?,
                     None => true,
                 };
-                let outcome = if !live || revision != scope.revision || policy != scope.policy {
+                let outcome = if !live
+                    || scope.image != WORKER.trim()
+                    || revision != scope.revision
+                    || policy != scope.policy
+                {
                     failed(Failure::ContextChanged)
                 } else {
                     commit_result(tx, scope, rows.len(), result)?

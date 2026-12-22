@@ -21,6 +21,11 @@ All notable changes to ScorchKit will be documented in this file.
 - The [offline OMP panel](docs/guide/omp.md) shows local help for ordinary text and mistyped commands. Quitting the panel also allows its background helper to exit before cleanup (TICKET-064).
 
 ### Changed
+- The [local ARM64 qualification](docs/planning/COMPONENT-ACCEPTANCE.md) records all 23 passing scenarios, both prior-kit transitions and single-project staging (TICKET-119).
+- The installed [role guide](integrations/project/template/docs/agent-guide.md) separates managed assignments, saved opinions and custom report jobs (TICKET-118).
+- The project [doctor report](integrations/project/README.md#read-the-component-report) distinguishes the host, healthy services, bound storage and verified job images (TICKET-117).
+- The local project kit uses `scorchkit-runtime` and `scorchkit-worker`, retains the earlier image commands as links and preserves prior evidence with its original producer (TICKET-116).
+- The [project component guide](docs/architecture/project-runtime.md) traces inventory through the launcher, runtime, worker and records volume (TICKET-115).
 - The [project kit](integrations/project/README.md) ships editable provider setup guidance, keeps six OMP roles independent of model choice and preserves custom instructions on upgrade. The [optional console](apps/scorchkit-console/README.md#prepare-the-console-dependency) builds from a pinned physical checkout inside the repository (TICKET-090).
 - [OMP is the documented review host](README.md#why-we-use-omp) for the synthetic panel on Apple silicon. The maintainer explains the change and credits Codex for development (TICKET-063).
 - The engine accepts specialists and an independent closer through a [vendor-neutral host contract](docs/guide/review-host.md). Replace old plugin pins and remove retired AI adapter settings. Built-in inference defaults to disabled. New saved findings use `scorchkit.saved-findings/v1`. Historical snapshots retain their original provenance (TICKET-061).

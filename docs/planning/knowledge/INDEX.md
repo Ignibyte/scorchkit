@@ -13,6 +13,11 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `BF-scorchkit-component-acceptance-001` | The general installation path can activate globally when an installer-managed link is absent. | [AAR-119](aar/AAR-119-component-acceptance.md) |
+| `BF-scorchkit-component-agent-guide-001` | A local inventory example could stop after measurement and leave the required receipt reply pending. | [AAR-118](aar/AAR-118-component-agent-guide.md) |
+| `BF-scorchkit-component-doctor-001` | Checking only a parent mount could overstate the health of the original project database. | [AAR-117](aar/AAR-117-component-doctor.md) |
+| `BF-scorchkit-component-binaries-001` | A new image pin blocked replay and risked attributing an earlier result to the current image. | [AAR-116](aar/AAR-116-component-binaries.md) |
+| `BF-scorchkit-component-architecture-001` | A single example suggested the manager was the only possible submitter. | [AAR-115](aar/AAR-115-component-architecture.md) |
 | `BF-scorchkit-source-export-001` | A required Rust module under a reports directory was absent from the default Git file list. | [AAR-113](aar/AAR-113-blue-handoff.md) |
 | `BF-scorchkit-pilot-scope-receipts-001` | A complete subset and a global history head could obscure missing evidence and the selected case’s receipts. | [AAR-112](aar/AAR-112-blue-pilot.md) |
 | `BF-scorchkit-fresh-host-catalog-001` | A cached tool list made a new connection appear ready for an undiscovered call. | [AAR-111](aar/AAR-111-blue-acceptance.md) |
@@ -33,6 +38,11 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 | `BF-scorchkit-worker-lifetime-001` | A fixed auxiliary command inherited client limits without inheriting the checker’s internal deadline. | [AAR-096](aar/AAR-096-blue-worker.md) |
 | `BF-scorchkit-concurrent-discovery-001` | Exclusive discovery blocked concurrent client startup even though a sequential stdio test passed. | [AAR-095](aar/AAR-095-blue-capabilities.md) |
 | `BF-scorchkit-footprint-origin-001` | A restored citation could be mistaken for a project-local measurement. | [AAR-094](aar/AAR-094-blue-footprint.md) |
+| `PR-scorchkit-component-acceptance-001` | For a single-project transition verify the existing shared link before installing. Check staging, launcher identity, retained history and other projects after restart. | [AAR-119](aar/AAR-119-component-acceptance.md) |
+| `PR-scorchkit-component-agent-guide-001` | Test the installed instructions from discovery through submission and restart. Verify role and client boundaries against the observed service response. | [AAR-118](aar/AAR-118-component-agent-guide.md) |
+| `PR-scorchkit-component-doctor-001` | Check the service image, Docker health, complete expected mount set, original binding and live service reply before describing a ready project. | [AAR-117](aar/AAR-117-component-doctor.md) |
+| `PR-scorchkit-component-binaries-001` | Enforce the current image at begin and finish. Check previously qualified producers only while reading stored receipts, and use the recorded image in the brief. | [AAR-116](aar/AAR-116-component-binaries.md) |
+| `PR-scorchkit-component-architecture-001` | Trace one complete action and check the delegated path before naming the responsible role. | [AAR-115](aar/AAR-115-component-architecture.md) |
 | `PR-scorchkit-source-export-001` | Check the proposed Git tree for omitted source modules and build the packaged runtime from a clean export before handoff. | [AAR-113](aar/AAR-113-blue-handoff.md) |
 | `PR-scorchkit-pilot-scope-receipts-001` | Keep the scope of a workflow decision explicit. Preserve unknown case counts and cite signed receipts for each selected repair part. Recheck permission across input waits. | [AAR-112](aar/AAR-112-blue-pilot.md) |
 | `PR-scorchkit-fresh-host-catalog-001` | Use independent cold profiles for native discovery probes and conversations. Confirm live tool results against protected service receipts and authorization events. | [AAR-111](aar/AAR-111-blue-acceptance.md) |

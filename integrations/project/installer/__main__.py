@@ -112,6 +112,30 @@ def enforcement():
                        current_session='unverified') for name in HOSTS}
 
 
+def components(kit, status):
+    """Describe only observations available after preflight, health checks and a live reply."""
+    host = os.uname()
+
+    def image(name, executable, role, state, basis, **facts):
+        return dict(executable=executable, role=role, platform=kit['platform'], image=kit['images'][name],
+                    state=state, basis=basis, **facts)
+
+    return dict(
+        launcher=dict(executable='scorchkit-project', role='host_launcher', version=RELEASE['version'],
+                      platform=host.sysname.lower() + '/' + host.machine, state='running',
+                      basis=['local_build_seal', 'matching_project_lock']),
+        runtime=image('runtime', 'scorchkit-runtime', 'project_authority', 'healthy',
+                      ['pinned_service', 'docker_health', 'database_socket_mount', 'project_socket_reply'], version=status['version']),
+        database=image('database', 'postgres', 'persistent_records', 'healthy',
+                       ['pinned_service', 'docker_health', 'database_socket_mount', 'original_volume', 'writable_records_mount'],
+                       storage='original'),
+        worker=image('worker', 'scorchkit-worker', 'inventory_measurement', 'image_verified',
+                     ['image_id', 'native_platform']),
+        builder=image('builder', 'sh', 'custom_report_compiler', 'image_verified',
+                      ['image_id', 'native_platform'], script='/usr/local/bin/build-module'),
+    )
+
+
 def create(destination, host):
     # Use the same public startup path. Only the selected local Docker context crosses the boundary.
     require(not os.path.lexists(destination), 'Destination already exists. No files changed.')
@@ -153,8 +177,9 @@ def action(args, old, uid):
         require(not omp or not {'scorchkit-inventory', 'scorchkit-reader'}.intersection(Path(omp).resolve().parts),
                 'Install native OMP on PATH and keep legacy launchers under separate names')
         ready = engine.preflight()
-        return dict(status=engine.request('status'), omp=omp, tmux=bool(shutil.which('tmux')),
-                    kit=ready, enforcement=enforcement())
+        status = engine.request('status', verify_services=True)
+        return dict(status=status, omp=omp, tmux=bool(shutil.which('tmux')), kit=ready,
+                    enforcement=enforcement(), components=components(ready, status))
     if op == 'observe':
         raw = read(args.input.absolute())
         result = engine.request('observe', module=args.format, input=b64(raw),

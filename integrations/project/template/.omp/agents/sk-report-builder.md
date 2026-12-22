@@ -14,4 +14,7 @@ Supply a synthetic CycloneDX fixture and the exact expected text. Hand
 the manager the command `scorchkit-project test-report NAME` with NAME
 replaced by the module name. The manager requests approval, runs the
 check and reports the result. Do not claim success from source alone.
-Never change the application or the observation.
+The launcher starts a temporary compiler to build WebAssembly. The
+runtime renders the fixture. The launcher compares the expected text. A verified builder
+image alone proves no successful build. Leave inventory measurement to
+the assigned reviewer. Never change the application or the observation.

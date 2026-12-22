@@ -20,7 +20,7 @@ const OPERATIONS: [Operation; 4] = [
     Operation::ReportVerify,
     Operation::WorkerInventory,
 ];
-const WORKER: &str = include_str!("worker.id");
+pub(super) const WORKER: &str = include_str!("worker.id");
 
 /// Private launcher facts. No values here are accepted as parameters on an MCP tool.
 #[derive(Deserialize, Serialize)]
@@ -86,7 +86,7 @@ impl Context {
         Ok(json!({
             "schema":"scorchkit.capabilities/v1", "project":project, "session":self.session,
             "binding":binding, "revision":revision, "policy":policy, "image":self.image,
-            "worker":"scorchkit-defense", "worker_available":installed,
+            "worker":"scorchkit-worker", "worker_available":installed,
             "format":self.format, "operations":operations, "callable":callable,
             "utilities":[
                 {"name":"sqv", "packaged":installed, "registered":false},

@@ -30,7 +30,7 @@ class Footprints(Installation):
         request = dict(action='footprint', operation=dict(
             kind='apply', input=base64.b64encode(data).decode(),
             parent=preview['snapshot']['parent'], approval=preview['approval']))
-        return subprocess.run(**self.compose('exec', '-T', 'engine', 'scorchkit', 'request'),
+        return subprocess.run(**self.compose('exec', '-T', 'engine', 'scorchkit-runtime', 'request'),
                               input=json.dumps(request), text=True, capture_output=True, timeout=20)
 
     def cli(self, *args, **options):

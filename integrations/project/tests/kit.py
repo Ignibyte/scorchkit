@@ -22,6 +22,24 @@ home = Path.home()
 real = home / 'bin/docker'
 mode = (home / 'scenario').read_text()
 args = sys.argv[1:]
+if mode == 'diagnose' and args[0] == 'run':
+    (home / 'job-started').touch()
+    sys.exit(1)
+if args[0] == 'inspect' and mode in ('runtime', 'database', 'unhealthy', 'wrong-mount', 'nested', 'socket'):
+    lines = subprocess.check_output([real, *args], text=True).splitlines()
+    database = any('_records ' in line for line in lines)
+    if mode == ('database' if database else 'runtime'):
+        lines[0] = 'sha256:' + '0'*64 + ' running healthy'
+    elif mode == 'unhealthy' and not database:
+        lines[0] = lines[0].replace('healthy', 'unhealthy')
+    elif mode == 'wrong-mount' and database:
+        lines = [line.replace('_records ', '_other ') for line in lines]
+    elif mode == 'nested' and database:
+        lines.append('/var/lib/postgresql/data/project volume unrelated true')
+    elif mode == 'socket' and not database:
+        lines = [line.replace('_sockets ', '_other ') for line in lines]
+    print(chr(10).join(lines))
+    sys.exit(0)
 if mode == 'platform' and args[0] == 'version':
     print('linux/amd64')
     sys.exit(0)
@@ -107,6 +125,93 @@ class Kit(Installation):
         check(result.returncode == 1 and not result.stdout and expected in result.stderr,
               'Unexpected refusal ' + result.stderr[:220])
 
+    def binaries(self, project):
+        # Use the installed release's immutable IDs. Both names must reach one executable.
+        fixture = (project / EXAMPLE / 'fixtures/inventory.json').read_bytes()
+        for role, entry, previous, arg, data in (
+            ('runtime', 'scorchkit-runtime', 'scorchkit', 'version', b''),
+            ('worker', '/usr/local/bin/scorchkit-worker', 'scorchkit-defense', 'cyclone_dx', fixture),
+        ):
+            image = self.release['images'][role]['id']
+            config = json.loads(subprocess.check_output(
+                ['docker', 'image', 'inspect', '--format', '{{json .Config}}', image], env=self.env, timeout=20))
+            check(config['User'] == '65534:65534' and config['Entrypoint'] == [entry], 'Unexpected entry point')
+            cmd = ['docker', 'run', '--pull=never', '--rm', '-i', '--network=none', '--read-only',
+                   '--cap-drop=ALL', '--security-opt=no-new-privileges', '--log-driver=none',
+                   '--pids-limit=12', '--memory=160m', '--cpus=1']
+
+            def run(*args):
+                return subprocess.check_output([*cmd, *args], input=data, env=self.env, timeout=20)
+
+            link = '/usr/local/bin/' + previous
+            check(run('--entrypoint', 'readlink', image, link).decode().strip() == Path(entry).name,
+                  'Missing executable link')
+            output = run(image, arg)
+            check(output and output == run('--entrypoint', link, image, arg), 'Compatibility command changed')
+            if role == 'worker':
+                result = json.loads(output)
+                check(result['packages'] == 2 and result['sha256'] == digest(data), 'Unexpected fixture input')
+            else:
+                check(config['Cmd'] == ['serve'] and output.startswith(b'ScorchKit project '), 'Wrong service')
+        check(self.run(project, 'capabilities')['worker'] == 'scorchkit-worker', 'Wrong capability identity')
+        print('PASS runtime and worker entry points, compatibility links and fixture')
+
+    def components(self, folder, state):
+        items = state['components']
+        check(set(items) == {'launcher', 'database', 'runtime', 'worker', 'builder'}, 'Wrong components')
+        host = items['launcher']
+        check(host['executable'] == CLI and host['version'] == self.release['version']
+              and host['platform'] == os.uname().sysname.lower() + '/' + os.uname().machine
+              and host['state'] == 'running' and host['basis'], 'Incorrect host identity')
+        for name, executable in [('runtime', 'scorchkit-runtime'), ('database', 'postgres'),
+                                 ('worker', 'scorchkit-worker'), ('builder', 'sh')]:
+            item = items[name]
+            expected = 'healthy' if name in ('runtime', 'database') else 'image_verified'
+            check(item['executable'] == executable and item['role'] and item['basis']
+                  and item['state'] == expected and item['platform'] == self.release['platform']
+                  and item['image'] == self.release['images'][name]['id'], 'Unsupported component state')
+        builder = items['builder']
+        entry = subprocess.check_output(['docker', 'image', 'inspect', '--format',
+                                         '{{json .Config.Entrypoint}}', builder['image']],
+                                        env=self.env, timeout=20)
+        check(json.loads(entry) == [builder['executable'], builder['script']], 'Builder identity mismatch')
+        check(items['runtime']['version'] == state['status']['version']
+              and items['database']['storage'] == 'original'
+              and state['status']['project'] not in json.dumps(items)
+              and str(self.home) not in json.dumps(items), 'Incorrect or private component facts')
+        client = self.home / 'bin/codex'
+        client.write_text('#!/bin/sh\ntouch "$HOME/client-started"\n')
+        client.chmod(0o700)
+        try:
+            with self.simulate('diagnose'):
+                detected = self.run(folder, 'doctor')
+            facts = detected['enforcement']['codex']
+            check(facts['installed'] and not facts['trusted_hook'] and facts['authority'] == 'rust_service'
+                  and facts['live_review'] == facts['current_session'] == 'unverified'
+                  and detected['components'] == items and not (self.home / 'job-started').exists()
+                  and not (self.home / 'client-started').exists(), 'Doctor started work or inferred access')
+        finally:
+            client.unlink()
+        print('PASS host, connected services, original storage, idle images and client detection')
+
+    def guidance(self, folder):
+        files = self.release['managed']
+        check(all(digest((folder / path).read_bytes()) == sha for path, sha in files.items()),
+              'Installed guidance differs from the sealed kit')
+        guide = (folder / 'docs/architecture.md').read_text()
+        roles = (folder / '.agents/roles/README.md').read_text()
+        instructions = (folder / 'AGENTS.md').read_text()
+        for item in self.run(folder, 'doctor')['components'].values():
+            check(item['executable'].lower() in guide.lower() and item['state'] in guide,
+                  'Missing installed component guidance')
+        for call in ('assignment_brief', 'assignment_status'):
+            check(call in instructions and call in roles, 'Missing managed starting point')
+        check(all('| ' + name + ' |' in roles for name in (
+            'MANAGER', 'BUILD', 'TENANT', 'SESSION', 'AUDIT', 'CONFIG', 'EVIDENCE', 'CLOSE')),
+            'Missing assigned role')
+        check(not (folder / '.codex/config.toml').exists() and not (folder / '.mcp.json').exists(),
+              'Unexpected host registration')
+
     def clean(self):
         empty = self.root / 'New'
         with self.simulate('platform'):
@@ -116,12 +221,20 @@ class Kit(Installation):
         with self.simulate('load'):
             result = self.run(self.root, 'create', empty.name)
         state = self.run(empty, 'doctor')
+        self.components(empty, state)
+        self.binaries(empty)
+        self.guidance(empty)
         check((self.home / 'loaded').exists() and result['kit'] == state['kit'] and result['host'] == 'cli'
               and not state['omp'] and not state['tmux'] and not (empty / 'src').exists(), 'Hidden requirement')
         context = empty / '.local/context.json'
         before = context.stat().st_ino
-        with self.simulate('stale'):
-            self.refuse(empty, 'doctor', expected='pinned release')
+        for mode, expected in [('stale', 'pinned release'), ('missing', 'Docker load failed'),
+                               ('runtime', 'running runtime'), ('database', 'running database'),
+                               ('unhealthy', 'running runtime'), ('wrong-mount', 'running database'),
+                               ('nested', 'running database'), ('socket', 'running runtime'),
+                               ('volume', 'storage missing')]:
+            with self.simulate(mode):
+                self.refuse(empty, 'doctor', expected=expected)
         check(context.stat().st_ino == before, 'Rewrote context before preflight')
         hosts = state['enforcement']
         check(set(hosts) == {'cli', 'omp', 'codex', 'claude'} and hosts['cli']['installed']
@@ -132,6 +245,7 @@ class Kit(Installation):
         proof = self.run(empty, 'defense-run', 'worker_inventory', '--allow', 'worker_inventory')['result']
         check(proof['packages'] == 80 and proof['image'] == self.release['worker'], 'Worker did not run')
         self.run(empty, 'down')
+        self.refuse(empty, 'doctor', expected='Project stopped')
         check(self.run(empty, 'up')['project'] == result['project'], 'Project changed')
         after = self.run(empty, 'managed', 'show', '--authority', '.local/manager.json')['view']
         check(after['head'] == manager['head'] and after['requirements'] == manager['requirements'],
@@ -178,6 +292,10 @@ class Kit(Installation):
         legacy('down')
         lock = folder / 'scorchkit.lock'
         saved = lock.read_bytes()
+        prior = json.loads(saved)['managed']
+        for name in ('build', 'audit', 'session', 'tenancy', 'close'):
+            skill = f'.agents/skills/scorchkit-review-{name}/SKILL.md'
+            check(prior[skill] == self.release['managed'][skill], 'Saved-opinion identity changed')
         managed = folder / 'AGENTS.md'
         old = managed.read_bytes()
         self.unsigned(folder)
@@ -216,6 +334,8 @@ class Kit(Installation):
         check(result.strip() == b't', 'Partial SQL migration')
         check(self.run(folder, 'up')['project'] == uid and self.run(folder, 'history') == history,
               'Upgrade lost observations')
+        self.guidance(folder)
+        check(all(p.read_bytes() == data for p, data in original.items()), 'Upgrade changed operator files')
         preview = self.run(folder, 'managed', 'example')
         review = self.run(folder, 'managed', 'example', '--approval', preview['approval'])['view']
         self.run(folder, 'down')

@@ -136,13 +136,36 @@ class Docker:
         write(LOCAL / 'context.json', encode(dict(project=self.uid, state='stopped')))
         return {'project': self.uid, 'state': 'stopped', 'records': 'retained'}
 
-    def request(self, action, **params):
-        require(read(child(ROOT, '.scorchkit/storage.json')) == self.storage(), 'Wrong project storage')
-        container = self.compose('ps', '-q', 'engine').decode().strip()
+    def service(self, name):
+        container = self.compose('ps', '-q', name).decode().strip()
         require(container and container.isalnum(), 'Project stopped. Run scorchkit-project up')
-        actual = self.run('inspect', '--format', '{{.Image}}', container).decode().strip()
-        require(actual == RELEASE['images']['runtime']['id'], 'Recreate the service with scorchkit-project up')
-        answer = self.run('exec', '-i', container, 'scorchkit', 'request',
+        return container
+
+    def healthy(self, container, component):
+        # Keep inspection to the service identity and readiness fields. Never request its environment.
+        fields = ('{{.Image}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}'
+                  '{{range .Mounts}}{{println}}{{.Destination}} {{.Type}} {{.Name}} {{.RW}}{{end}}')
+        identity, *mounts = self.run('inspect', '--format', fields, container).decode().splitlines()
+        expected = RELEASE['images'][component]['id'] + ' running healthy'
+        database = component == 'database'
+        access = 'true' if database else 'false'
+        volumes = [f'/var/run/postgresql volume {self.name}_sockets {access}']
+        if database:
+            volumes.append(f'/var/lib/postgresql/data volume {self.name}_records true')
+        # Match the complete mount set, including socket access. A nested mount can hide PGDATA.
+        require(identity == expected and sorted(mounts) == sorted(volumes),
+                'Check running ' + component + ' image, health and project storage')
+
+    def request(self, action, *, verify_services=False, **params):
+        require(read(child(ROOT, '.scorchkit/storage.json')) == self.storage(), 'Wrong project storage')
+        container = self.service('engine')
+        if verify_services:
+            self.healthy(container, 'runtime')
+            self.healthy(self.service('db'), 'database')
+        else:
+            actual = self.run('inspect', '--format', '{{.Image}}', container).decode().strip()
+            require(actual == RELEASE['images']['runtime']['id'], 'Recreate the service with scorchkit-project up')
+        answer = self.run('exec', '-i', container, 'scorchkit-runtime', 'request',
                           data=encode(dict(action=action, **params)))
         response = json.loads(answer)
         require(response.get('project') == self.uid, 'Wrong project response')

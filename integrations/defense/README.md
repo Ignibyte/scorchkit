@@ -6,6 +6,10 @@ measurement. You can ask Codex to do the work in a dedicated example project, or
 same checks from a terminal without a model. It works independently of OMP, tmux, the
 project database and the retired inventory VM.
 
+The host command is `scorchkit-defense`. The current Kali image starts
+`scorchkit-worker` for an application inventory. Its old image command
+`scorchkit-defense` remains a link to the same worker.
+
 ## Try the example
 
 After local installation, open the example folder and run Codex there. Review its

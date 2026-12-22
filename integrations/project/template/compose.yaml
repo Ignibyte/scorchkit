@@ -49,7 +49,7 @@ services:
     tmpfs:
       - /tmp:mode=1777,size=8m
     healthcheck:
-      test: ["CMD", "scorchkit", "ready"]
+      test: ["CMD", "scorchkit-runtime", "ready"]
       interval: 10s
       timeout: 5s
       retries: 6

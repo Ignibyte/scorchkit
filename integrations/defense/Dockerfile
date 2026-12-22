@@ -8,6 +8,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --locked --release -j 3
 
 FROM kalilinux/kali-last-release@sha256:0021481892fb74bf218266704ad71a395444845f22d86a67cc4cb0c96d0e25eb
-COPY --from=compile /src/integrations/defense/target/release/scorchkit-defense /usr/local/bin/scorchkit-defense
+COPY --from=compile /src/integrations/defense/target/release/scorchkit-worker /usr/local/bin/scorchkit-worker
+RUN ln -s scorchkit-worker /usr/local/bin/scorchkit-defense
 USER 65534:65534
-ENTRYPOINT ["/usr/local/bin/scorchkit-defense"]
+ENTRYPOINT ["/usr/local/bin/scorchkit-worker"]

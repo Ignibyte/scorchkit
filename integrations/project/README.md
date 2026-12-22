@@ -1,6 +1,6 @@
 # Install the ScorchKit Project 1.3 candidate
 
-The 1.3.16 build is local and unpublished. The signed 1.2.0 kit remains
+The 1.3.19 build is local and unpublished. The signed 1.2.0 kit remains
 the distribution baseline. The candidate adds a [private release footprint](template/docs/reference/inputs.md#private-release-footprint).
 It preserves the existing inventory format. Keep the original project,
 volume and release kit for rollback. Inventory backups omit footprints.
@@ -15,7 +15,14 @@ Use **one archive** on a Mac or Linux computer with a local Docker engine.
 This candidate requires a native Linux ARM64 Docker server. The payload
 includes the pinned headless Kali worker, Rust service, PostgreSQL 16 and
 a separate Rust compiler for reports. They load from local archives as needed.
-The same installation serves all your projects.
+The same installation can serve projects on the matching kit.
+
+The host command is `scorchkit-project`. Since 1.3.17 the Debian service
+starts `scorchkit-runtime serve` and the disposable Kali image starts
+`scorchkit-worker`. The earlier image names `scorchkit` and
+`scorchkit-defense` remain compatibility links inside their respective
+images. The full operator CLI and standalone defense launcher are separate
+host installations.
 
 ## 1. Prepare the host
 
@@ -55,7 +62,7 @@ Stop on a mismatch. The accompanying checksum file is convenient for a
 repeat check. It cannot establish who provided the package.
 
 ```sh
-shasum -a 256 scorchkit-project-1.3.16.tar.gz
+shasum -a 256 scorchkit-project-1.3.19.tar.gz
 ```
 
 Linux users can substitute `sha256sum` for `shasum -a 256`. Use a fresh
@@ -64,8 +71,8 @@ extraction directory and run as your own user.
 ```sh
 umask 077
 mkdir scorchkit-install
-tar -xzf scorchkit-project-1.3.16.tar.gz -C scorchkit-install
-cd scorchkit-install/scorchkit-project-1.3.16
+tar -xzf scorchkit-project-1.3.19.tar.gz -C scorchkit-install
+cd scorchkit-install/scorchkit-project-1.3.19
 shasum -a 256 -c SHA256SUMS
 /usr/bin/python3 -I install.py
 export PATH="$HOME/.local/bin:$PATH"
@@ -100,6 +107,32 @@ private registration with `managed config` before a managed session.
 Doctor separates executable presence and prior local tests from proof of
 a current session. All clients require service authorization, even without
 hooks. No live reviewer or trusted lifecycle hook has been qualified.
+
+### Read the component report
+
+Run `scorchkit-project doctor` inside a running project. The JSON keeps
+`status`, `kit`, `omp`, `tmux` and `enforcement`. Since 1.3.18 it also
+includes `components`. Each entry gives the executable, role, platform,
+state and the checks behind that state.
+
+| Entry | What a successful check establishes |
+|---|---|
+| `launcher` | The running host command checked the local seal and project lock. Its version is the kit version. |
+| `runtime` | The pinned, healthy service answered a status request for this project over its private socket. The service version can differ from the kit version. |
+| `database` | The healthy pinned PostgreSQL service mounts the original records volume read-write. Both services mount the same project socket volume. |
+| `worker`, `builder` | The image ID and native platform match the kit. Neither job starts during this check. The builder runs the read-only `build-module` script through `sh`. |
+
+Doctor may load a missing image from the verified offline archive.
+A stopped service or mismatch causes an error without a readiness report.
+Use `enforcement` to distinguish client detection, past tests and current
+verification. Check your assignment and `capabilities` separately for the
+selected input and explicit grants. Doctor neither grants work nor tests a
+provider. Keep full output private because status can contain project data.
+
+Use the installed `docs/agent-guide.md` for the first call and reply
+expected of each role. Keep the five saved-opinion prompts separate from
+managed assignments. An OMP opinion or cached summary cannot stand in for
+a service receipt.
 
 ### Optional OMP conversation
 
@@ -188,6 +221,14 @@ managed files have edits. Keep older releases for other projects that
 still need the previous command. You can always invoke a retained
 executable by its full path.
 
+The 1.3.17 worker rename changed the image identity. The new service
+reads completed 1.3.16 receipts with their original image IDs. It requires
+the current image for new measurements. A 1.3.16 service cannot read
+receipts from the new worker. Rehearse rollback **before** accepting new
+measurements. After new work, keep the current kit and volume to read it.
+For recovery to the earlier state use the matched pre-upgrade files and
+cold backup, keeping a separate copy of any newer state.
+
 To roll a project back, use the current kit's `down`, then the **previous**
 executable's `rollback` and `up` from that project folder. Use its
 `history` to verify the records. Use the earlier installer with
@@ -250,7 +291,7 @@ and `docs/configuration.md` for compatible upgrades and rollback.
 From a trusted checkout with Docker BuildKit, build the local candidate with
 
 ```sh
-python3 -IB integrations/project/package.py /absolute/private/path/scorchkit-project-1.3.16
+python3 -IB integrations/project/package.py /absolute/private/path/scorchkit-project-1.3.19
 ```
 
 The native ARM64 builder needs the exact installed image recorded in
@@ -1205,5 +1246,5 @@ is part of the rehearsal.
 The [operator handoff](../../docs/guide/pilot-readiness.md) explains
 `scorchkit review-pilot`. Run it without approval to list the private
 prerequisites without reading stdin. This separate operator CLI is outside
-the local 1.3.16 project archive. The UCSOS review remains pending. No
+the local 1.3.19 project archive. The UCSOS review remains pending. No
 pilot response can approve a deployment, provider session or publication.

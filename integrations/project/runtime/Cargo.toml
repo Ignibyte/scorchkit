@@ -7,7 +7,7 @@ publish = false
 [workspace]
 
 [[bin]]
-name = "scorchkit"
+name = "scorchkit-runtime"
 path = "src/main.rs"
 test = false
 

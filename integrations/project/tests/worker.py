@@ -132,7 +132,7 @@ class Project(Installation):
 
     def service(self, **request):
         data = subprocess.check_output(['docker', 'compose', '--env-file', '/dev/null', '-p',
-               'sk' + self.uid, 'exec', '-T', 'engine', 'scorchkit', 'request'], cwd=self.folder,
+               'sk' + self.uid, 'exec', '-T', 'engine', 'scorchkit-runtime', 'request'], cwd=self.folder,
                input=json.dumps(request).encode(), env=dict(self.env, PROJECT_ID=self.uid), timeout=20)
         return json.loads(data)
 

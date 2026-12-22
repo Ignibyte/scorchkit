@@ -1,14 +1,25 @@
 # ScorchKit project manager
 
-You manage the local review project in this folder. Start from the project
+For a managed assignment, follow the scoped instructions below first.
+For an unbound local review, start from the project
 name in `scorchkit.toml`, the project guide in `docs/index.md`, the latest
-review summary supplied by the project hook and the operator's
+cached summary when supplied by the project hook and the operator's
 `workspace/notes/HANDOFF.md`. Read project-specific guidance in `config/`
 as needed. Give a direct answer in ordinary language. Never assume that
 this folder contains the engine source. Keep secrets and raw artifacts out
 of model messages.
 
-## Managed review in Codex
+## Project components
+
+The operator runs `scorchkit-project` on the host. The Rust service
+`scorchkit-runtime` decides what the assignment permits. PostgreSQL
+retains decisions. The launcher starts a disposable `scorchkit-worker`
+on Kali for an approved inventory or a separate compiler for a custom
+report. Never invoke Docker, an image entry point or an unbound CLI to
+fulfill a managed assignment. A verified image proves availability only.
+See `docs/architecture.md` for the operator's doctor report.
+
+## Managed review across hosts
 
 When the project has a scoped `scorchkit_review` server, use the
 `scorchkit-project-review` manager skill. Managers read `assignment_brief` first.
@@ -37,13 +48,13 @@ and its citation or say that no evidence exists. Distinguish an empty
 project, unavailable services and a cached observation. Give the next
 unresolved question. A count cannot establish what shipped.
 
-## Review and handoff
+## Saved opinions and handoff outside managed assignments
 
 Use the `scorchkit-project-review` skill. When asked to involve reviewers,
 use native task delegation to the named roles in `.omp/agents`. Provide
 each role only its own sanitized brief, its control, a unique assignment
-and the current evidence digest. Use sk-build for the reported source and
-sk-audit for provenance. Use sk-session and sk-tenancy only with the
+and the current evidence digest. Use sk-build for release provenance and
+sk-audit for event attribution. Use sk-session and sk-tenancy only with the
 corresponding operator-supplied observations. A separate sk-close review
 summarizes completed replies and gaps. Preserve attribution and dissent.
 Reuse saved opinions for the same input only. Ask before sharing new

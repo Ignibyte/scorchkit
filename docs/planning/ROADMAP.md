@@ -2,6 +2,18 @@
 
 **Local review beta · 22 December 2026**
 
+## Project component identity
+
+- [A01, TICKET-115](tickets/closed/TICKET-115-component-architecture.md) documents [the runtime and its boundaries](../architecture/project-runtime.md).
+
+- [A02, TICKET-116](tickets/closed/TICKET-116-component-binaries.md) separates the service and worker binaries and preserves earlier receipt identities.
+
+- [A03, TICKET-117](tickets/closed/TICKET-117-component-doctor.md) adds [observed component readiness](../../integrations/project/README.md#read-the-component-report) to doctor.
+
+- [A04, TICKET-118](tickets/closed/TICKET-118-component-agent-guide.md) aligns the installed guides, roles and project skills with the observed components.
+
+- [A05, TICKET-119](tickets/closed/TICKET-119-component-acceptance.md) qualifies [the 1.3.19 ARM64 candidate](COMPONENT-ACCEPTANCE.md) and confirms a single-project installation after restart.
+
 ## Blue Team delivery plan
 
 The [19-step roadmap](intake/INTAKE-blue-team-review.md#delivery-order)

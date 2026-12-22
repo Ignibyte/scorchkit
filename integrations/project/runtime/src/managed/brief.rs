@@ -202,9 +202,12 @@ pub(super) fn build(
             observed.push(json!({"operation":q["assessment"]["operation"],"question":q["id"],"receipt":q["assessment"]["request"],
                 "citation":q["assessment"]["citation"],"assessment":q["assessment"]}));
         } else if let Some(proof) = q["proof"].as_object() {
+            let request = proof["request"].as_str().ok_or("invalid_history")?;
+            let receipt = crate::worker::receipt(tx, request, ctx.project, ctx.rows)
+                .map_err(|_| "invalid_history")?;
             observed.push(json!({"operation":"inventory_scan","question":q["id"],"receipt":proof["request"],
                 "assignment":proof["assignment"],"citation":proof["citation"],"packages":proof["packages"],
-                "scope":proof["scope"],"image":include_str!("../worker.id").trim()}));
+                "scope":proof["scope"],"image":receipt["attempt"]["scope"]["image"]}));
         }
         if q["proof"].is_null() {
             open.push(json!({"id":q["id"],"kind":q["criterion"]["kind"],"reason":q["reason"]}));

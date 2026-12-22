@@ -11,14 +11,31 @@ a reviewer concluded and pick up the investigation after a restart.
 
 ## Start a Blue Team review
 
-Choose one project installation channel per user profile. The operator
+Keep one default project installation per user profile. The operator
 CLI can also read saved evidence independently.
 
 | Setup | What you can do | Where to start |
 |---|---|---|
-| **Local 1.3.16 candidate** | Run a managed review in a Docker project with the headless Kali worker, Rust service, PostgreSQL and report compiler. Requires a native Linux ARM64 Docker engine. | [Verify and install the offline archive](integrations/project/README.md). This candidate is unpublished. |
+| **Local 1.3.19 candidate** | Run a managed review in a Docker project with the headless Kali worker, Rust service, PostgreSQL and report compiler. Requires a native Linux ARM64 Docker engine. | [Verify and install the offline archive](integrations/project/README.md). This candidate is unpublished. |
 | **Published 1.2.0 release** | Start an inventory project in OMP on Linux ARM64 or AMD64 containers. | [Use the published installer](#start-a-project-in-omp). |
 | **Operator CLI** | Replay saved evidence or list the approvals required for a private pilot. | [Build the CLI](#install) and [check pilot readiness](docs/guide/pilot-readiness.md). |
+
+### What runs where in the local 1.3.19 candidate
+
+```text
+Operator or client
+       │
+       ▼
+scorchkit-project ── request and result ──► Project runtime ◄──► PostgreSQL
+       │                                     decides and records
+       ├── approved inventory ──► Kali worker ──► result to launcher
+       └── custom report build ─► Rust builder ─► WebAssembly to launcher
+```
+
+Only `scorchkit-runtime` and PostgreSQL stay up. For inventory work,
+the host launcher starts a disposable `scorchkit-worker` on Kali.
+The runtime decides whether the measurement counts as evidence. The full `scorchkit` operator CLI
+is a separate installation. See [components, data flow and recovery](docs/architecture/project-runtime.md).
 
 ### Try the local candidate without a model
 
@@ -27,7 +44,7 @@ first. Keep the original volume and private project identity. An inventory
 backup alone cannot restore assignments.
 
 For a fresh example, confirm that `scorchkit-project --version` prints
-`scorchkit-project 1.3.16`. Start in a directory where `review-demo` does
+`scorchkit-project 1.3.19`. Start in a directory where `review-demo` does
 not exist. No source checkout, host Rust compiler or model account is
 required. Stop if any command fails.
 
@@ -37,6 +54,10 @@ cd review-demo &&
 scorchkit-project doctor &&
 scorchkit-project managed example
 ```
+
+In [the doctor report](integrations/project/README.md#read-the-component-report),
+look for two healthy services and two verified job images. The launcher
+version identifies your kit. No operation has been granted by these checks.
 
 The last command previews a fictional release. Inspect it before accepting.
 To proceed, run `read -r APPROVAL` in the same shell and paste just the
@@ -105,7 +126,12 @@ scorchkit-project managed brief --authority .local/manager.json
 
 ### What has been verified
 
-The [acceptance matrix](docs/planning/BLUE-ACCEPTANCE.md) maps the 19 Blue
+The [1.3.19 component checks](docs/planning/COMPONENT-ACCEPTANCE.md)
+cover image identities, service readiness, original storage, retained
+receipts and [upgrading one project](docs/planning/COMPONENT-ACCEPTANCE.md#upgrade-one-existing-project)
+with a staged launcher. All 23 programs passed on native ARM64. The current candidate is unpublished.
+
+The [1.3.16 acceptance matrix](docs/planning/BLUE-ACCEPTANCE.md) maps the 19 Blue
 Team tickets to 91 requirements and records the remaining limits. Local
 testing exercised Codex tool calls without a model turn, OMP tool calls
 with a scripted local responder, and Claude Code connections. Native Claude
@@ -122,7 +148,7 @@ and [observed answers](docs/guide/reader-comparison.md).
 developer setup for checking inventories, finding missing package metadata
 and verifying saved reports. It uses a headless Kali container without
 network access or host mounts. Use the terminal or the project’s Codex MCP
-tools. The 1.3.16 project kit already includes the worker.
+tools. The 1.3.19 project kit already includes the worker.
 
 ## Start a project in OMP
 
@@ -274,7 +300,7 @@ also cover disagreement, denial, withdrawal and recovery. The separate
 
 ## Review agents
 
-### Managed projects in 1.3.16
+### Managed projects in 1.3.19
 
 The [eight project roles](integrations/project/template/.agents/roles/README.md#managed-review-roles-in-any-supported-host)
 share a project history. The host coordinates conversations. The Rust

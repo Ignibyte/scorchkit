@@ -7,7 +7,7 @@ publish = false
 [workspace]
 
 [[bin]]
-name = "scorchkit-defense"
+name = "scorchkit-worker"
 path = "src/main.rs"
 test = false
 

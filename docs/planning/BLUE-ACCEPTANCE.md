@@ -109,6 +109,10 @@ to compare a replay within one installation.
 
 ## Reproduction
 
+For this historical 1.3.16 rehearsal use the test sources and worker pin
+from revision `9a01da544a1a0377812d29406388454dd69f9339`. Later suites
+expect the renamed 1.3.17 image commands.
+
 Use an extracted archive with its separately verified SHA-256, a local
 Unix Docker socket and the test prerequisites in the
 [project guide](../../integrations/project/README.md#maintainers).
