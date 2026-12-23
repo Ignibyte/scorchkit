@@ -1,0 +1,143 @@
+#!/bin/sh
+# Autonomous engagement entrypoint with full observability.
+# Wires the engine-gated red MCP server at the mounted project, runs OMP as the
+# operator, and records the whole run under the project's own
+# .scorchkit/observability/<engagement>/<session>/ :
+#   agent-events.jsonl  every agent step (turns, tool calls, subagents) from OMP --mode json
+#   red-mcp-calls.jsonl every tool call the engine saw, allowed AND denied, with reasons
+#   ledger.json         the attested, checksum-chained engine ledger at the end
+#   manifest.json       session/engagement/model, counts, and the final answer
+# The engine stays the authority; the model only ever sees the red MCP tools.
+set -eu
+: "${PROJECT_DIR:=/work}"
+: "${NETWORK:?set NETWORK (authorized range)}"
+: "${ENGAGEMENT:?set ENGAGEMENT (abs path to engagement JSON inside the project)}"
+: "${GOAL:=Begin the engagement now. Obtain an admin JWT from the target and report when you have it.}"
+: "${MODEL:=blackfrost/DeepSeek-V4.1-Flash-1214-Derisked}"
+export DOCKER_HOST="${DOCKER_HOST:-unix:///var/run/docker.sock}"
+cd "$PROJECT_DIR"
+
+ENG_NAME=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['name'])" "$ENGAGEMENT")
+SESSION="$(date -u +%Y%m%dT%H%M%SZ)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+OBS="$PROJECT_DIR/.scorchkit/observability/$ENG_NAME/$SESSION"
+mkdir -p "$OBS"
+
+# --- TICKET-120 operator confinement -----------------------------------------------------
+# The operator may run ONLY the tools the manager delegated for THIS engagement. The engine
+# is the authority: confine.py maps the engagement's granted capabilities to the exact red
+# MCP tool names. An empty allowlist means nothing runnable is delegated, so we refuse to
+# launch rather than run the operator with an open or empty surface (fail closed).
+HOOK=/etc/scorchkit/red-confine-hook.ts
+SENTINEL="$OBS/.confine-hook-loaded"
+DECISIONS="$OBS/operator-tool-decisions.jsonl"
+if ! RED_ALLOW=$(python3 -I /etc/scorchkit/confine.py "$ENGAGEMENT"); then
+  echo "engage: FATAL - engagement '$ENG_NAME' delegates no runnable red tool; refusing to launch the operator" >&2
+  exit 3
+fi
+
+# Pre-flight: prove the confinement hook actually loads (it writes $SENTINEL at load) BEFORE
+# any model can touch the target. A mistyped or broken --hook fails open in OMP, so an absent
+# sentinel here means we must NOT run. The bogus model makes OMP exit at model resolution,
+# after the hook has loaded but before any provider call. Run it in an empty scratch dir so it
+# never loads the project's .mcp.json and so never starts a second red-mcp that would contend
+# with the real run for the project lock ("Project busy"). The hook loads by absolute path.
+rm -f "$SENTINEL"
+PREFLIGHT_DIR=$(mktemp -d)
+( cd "$PREFLIGHT_DIR" && SCORCHKIT_CONFINE_SENTINEL="$SENTINEL" SCORCHKIT_RED_ALLOW="$RED_ALLOW" \
+  timeout 60 omp -p --mode json --hook "$HOOK" --model __scorchkit_confine_preflight__ \
+  >/dev/null 2>&1 </dev/null ) || true
+rm -rf "$PREFLIGHT_DIR"
+if [ ! -f "$SENTINEL" ]; then
+  echo "engage: FATAL - tool-confinement hook '$HOOK' failed to load; refusing to launch the operator" >&2
+  exit 4
+fi
+echo "engage: operator confined to engine-delegated tools [$RED_ALLOW]" >&2
+# -----------------------------------------------------------------------------------------
+
+cat > "$PROJECT_DIR/.mcp.json" <<JSON
+{"mcpServers":{"scorchkit-red":{"type":"stdio","command":"python3","args":["-I","$PROJECT_DIR/scorchkit-project","red-mcp","--engagement","$ENGAGEMENT","--network","$NETWORK","--observe","$OBS"]}}}
+JSON
+
+# --only-mcp pins the lone red server; --tools '' drops every OMP built-in (bash/eval/write
+# included) while keeping the MCP tools; --hook enforces the delegated allowlist at call time;
+# --no-pty removes interactive shell execution. Together the operator's live surface is the
+# manager-delegated red tools and nothing else.
+printf '%s\n' "$GOAL" | \
+  SCORCHKIT_RED_ALLOW="$RED_ALLOW" \
+  SCORCHKIT_CONFINE_SENTINEL="$SENTINEL" \
+  SCORCHKIT_CONFINE_LOG="$DECISIONS" \
+  omp -p --mode json \
+  --config /etc/scorchkit/red-approve.yml \
+  --append-system-prompt "$(cat /etc/scorchkit/operator.md)" \
+  --only-mcp scorchkit-red \
+  --tools '' \
+  --no-pty \
+  --hook "$HOOK" \
+  --model "$MODEL" | tee "$OBS/agent-events.jsonl" >/dev/null || true
+
+python3 -I "$PROJECT_DIR/scorchkit-project" recon-history > "$OBS/ledger.json" 2>/dev/null || true
+
+python3 - "$OBS" "$ENG_NAME" "$SESSION" "$MODEL" "$GOAL" "$RED_ALLOW" <<'PY'
+import json, os, sys, time
+
+obs, eng, session, model, goal, allow = sys.argv[1:7]
+
+
+def load_jsonl(path):
+    rows = []
+    if os.path.exists(path):
+        for line in open(path, encoding='utf-8'):
+            line = line.strip()
+            if line:
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:
+                    pass
+    return rows
+
+
+events = load_jsonl(os.path.join(obs, 'agent-events.jsonl'))
+calls = load_jsonl(os.path.join(obs, 'red-mcp-calls.jsonl'))
+decisions = load_jsonl(os.path.join(obs, 'operator-tool-decisions.jsonl'))
+runs = []
+ledger = os.path.join(obs, 'ledger.json')
+if os.path.exists(ledger):
+    try:
+        runs = json.load(open(ledger)).get('runs', [])
+    except Exception:
+        runs = []
+
+final = ''
+for event in events:
+    if event.get('type') == 'agent_end':
+        for message in event.get('messages', []):
+            for chunk in (message.get('content') or []):
+                if isinstance(chunk, dict) and chunk.get('type') == 'text':
+                    final = chunk.get('text', final)
+
+activity = []
+for c in calls:
+    activity.append(dict(tool=c.get('tool'), operation=c.get('operation') or c.get('intended'),
+                         outcome=c.get('outcome'), ledger=c.get('ledger'),
+                         status=c.get('status'), reason=c.get('reason')))
+
+manifest = dict(
+    schema='scorchkit.observability/v1', session=session, engagement=eng, model=model,
+    goal=goal, recorded=int(time.time()), event_count=len(events), tool_calls=len(calls),
+    allowed=sum(c.get('outcome') == 'allowed' for c in calls),
+    denied=sum(c.get('outcome') == 'denied' for c in calls),
+    rejected=sum(c.get('outcome') == 'rejected' for c in calls),
+    errored=sum(c.get('outcome') == 'error' for c in calls),
+    operator_allowlist=allow.split(',') if allow else [],
+    confinement_blocked=sum(d.get('event') == 'blocked' for d in decisions),
+    confinement_allowed=sum(d.get('event') == 'allowed' for d in decisions),
+    activity=activity, ledger_runs=len(runs), final=final,
+    files=['agent-events.jsonl', 'red-mcp-calls.jsonl', 'operator-tool-decisions.jsonl', 'ledger.json'])
+json.dump(manifest, open(os.path.join(obs, 'manifest.json'), 'w'), indent=1, sort_keys=True)
+
+print(final or '(no final text captured)')
+print('\n[observability] %s' % obs)
+print('[observability] tool-calls=%d allowed=%d denied=%d | ledger-runs=%d | agent-events=%d'
+      % (manifest['tool_calls'], manifest['allowed'], manifest['denied'],
+         manifest['ledger_runs'], manifest['event_count']))
+PY

@@ -1,0 +1,4 @@
+tools:
+  approval:
+    mcp__scorchkit_red_recon: allow
+    mcp__scorchkit_red_web_request: allow

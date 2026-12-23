@@ -321,6 +321,7 @@ offline_review_gate() {
         fi
         cargo build --locked --all-features --bin scorchkit || return 1
         node integrations/omp/test.ts "$OMP_BIN" "${CARGO_TARGET_DIR:-target}/debug/scorchkit" || return 1
+        node integrations/omp/operator_confinement.ts "$OMP_BIN" || return 1
         python3 -I integrations/status/test.py "${CARGO_TARGET_DIR:-target}/debug/scorchkit" || return 1
         cargo build --locked --all-features --example scorchkit-reader || return 1
         python3 -I integrations/reader/test.py "$OMP_BIN" \
@@ -360,6 +361,10 @@ gate_selftest() {
         echo "gate selftest failed: delivery UI evidence is not wired" >&2
         return 1
     fi
+    grep -q 'node integrations/omp/operator_confinement.ts' bin/gate.sh || {
+        echo "gate selftest failed: operator tool-confinement test is not wired" >&2
+        return 1
+    }
     echo "gate selftest OK (active gate IDs and receipt writer)"
 }
 

@@ -1,0 +1,12 @@
+{
+  "providers": {
+    "blackfrost": {
+      "baseUrl": "https://blackfrostai.com/api/v1",
+      "api": "openai-completions",
+      "apiKey": "!/usr/local/bin/bf-key",
+      "models": [
+        { "id": "DeepSeek-V4.1-Flash-1214-Derisked", "name": "DeepSeek V4.1 Flash", "reasoning": false, "contextWindow": 128000, "maxTokens": 4096 }
+      ]
+    }
+  }
+}
