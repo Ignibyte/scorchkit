@@ -16,6 +16,13 @@ pub(super) enum Role {
     Session,
     Audit,
     Close,
+    Recon,
+    Mapping,
+    Validation,
+    Access,
+    Credential,
+    Exploit,
+    Lateral,
 }
 
 impl Role {
@@ -36,8 +43,35 @@ impl Role {
             Self::Build => matches!(kind, "build" | "sbom" | "provenance"),
             Self::Evidence => matches!(kind, "reports" | "recheck"),
             Self::Config => matches!(kind, "configuration" | "certificates"),
+            // Red Team roles examine only their own criterion kinds and never a
+            // blue control or criterion.
+            Self::Recon => kind == "recon",
+            Self::Mapping => matches!(kind, "mapping" | "surface"),
+            Self::Validation => kind == "validation",
+            Self::Access => kind == "access",
+            Self::Credential => kind == "credential",
+            Self::Exploit => kind == "exploit",
+            Self::Lateral => kind == "lateral",
             _ => false,
         }
+    }
+
+    /// The strongest effect class this role may propose, as a label. The runtime
+    /// does not bind to the policy effect kernel yet; that is the R2 bridge.
+    pub fn ceiling(self) -> &'static str {
+        match self {
+            Self::Recon | Self::Mapping => "active_safe",
+            Self::Validation => "intrusive",
+            Self::Credential => "credential_test",
+            Self::Access | Self::Exploit | Self::Lateral => "exploit",
+            // Blue roles perform passive reads only.
+            _ => "passive",
+        }
+    }
+
+    /// Gated roles stay denied until the separate authorization milestone (R7).
+    pub fn gated(self) -> bool {
+        matches!(self, Self::Access | Self::Credential | Self::Exploit | Self::Lateral)
     }
 }
 
@@ -433,7 +467,8 @@ impl Guard {
             .map(|(id, s)| {
                 (
                     id,
-                    json!({"role":s.role,"parent":s.parent,"question":s.question,
+                    json!({"role":s.role,"ceiling":s.role.ceiling(),"gated":s.role.gated(),
+                "parent":s.parent,"question":s.question,
                 "revoked":s.revoked,"submitted":s.reply.is_some(),"expires":s.expires}),
                 )
             })
@@ -456,6 +491,7 @@ impl Guard {
                 .chain(actor)
                 .is_ok_and(|ids| ids.iter().all(|id| self.seats[id].used < self.seats[id].limit));
         json!({"project":self.project,"review":self.review,"assignment":actor,"role":slot.role,
+            "ceiling":slot.role.ceiling(),"gated":slot.role.gated(),
             "parent":slot.parent,"plan":self.plan,"revision":self.revision,"policy":self.policy,
             "head":view["identity"],"status":self.status,"stop":view["stop"],"deadline":slot.expires,
             "remaining":slot.limit-slot.used,"shared_remaining":view["remaining"],"questions":questions,

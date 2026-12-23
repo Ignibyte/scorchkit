@@ -1,9 +1,12 @@
 """Bind the existing offline checker to an operator-selected project session."""
 import base64
+import json
 from pathlib import Path
 import re
 import signal
 import subprocess
+import sys
+import time
 import uuid
 
 import defense
@@ -12,10 +15,19 @@ from files import RELEASE, digest, encode, project, require
 
 
 TOOLS = dict(defense.TOOL_NAMES, worker_inventory='Count installed packages in the pinned worker image.')
+# Red Team catalog (TICKET-114). These are grantable but never packaged and never
+# callable: the runtime always reports a gap for them, so they stay out of TOOLS
+# and the `callable <= TOOLS` invariant below holds.
+OFFENSIVE = ('recon_surface', 'service_fingerprint', 'validate_candidate',
+             'credential_probe', 'exploit_attempt')
 COMMANDS = {'capabilities': 'show project prerequisites and eligible checks',
             'defense-mcp': 'serve authorized local checks over stdio',
             'defense-run': 'run one granted operation and retain its receipt',
-            'defense-history': 'read the most recent project worker attempts'}
+            'defense-history': 'read the most recent project worker attempts',
+            'recon': 'run engine-authorized reconnaissance against an engagement target',
+            'web': 'send one engine-authorized HTTP request to an engagement target',
+            'red-mcp': 'serve engine-gated offensive tools over MCP stdio for an agent',
+            'recon-history': 'read the attested reconnaissance ledger'}
 
 
 def b64(data):
@@ -28,14 +40,58 @@ def commands(subcommands):
         if name == 'defense-history':
             parser.add_argument('--before', type=int, help='read the preceding page before this ordinal')
             continue
+        if name == 'recon-history':
+            continue
+        if name == 'red-mcp':
+            parser.add_argument('--engagement', type=Path, required=True,
+                                help='engagement scope JSON bounding the whole session')
+            parser.add_argument('--network', required=True, help='authorized range network')
+            parser.add_argument('--observe', type=Path, default=None,
+                                help='observability session directory; append a JSONL audit of every tool call')
+            continue
+        if name == 'web':
+            parser.add_argument('--engagement', type=Path, required=True,
+                                help='engagement scope JSON; its target is forced as the request host')
+            parser.add_argument('--network', required=True, help='authorized range network')
+            parser.add_argument('--request', type=Path, required=True,
+                                help='JSON request spec: method, port, path, headers?, body?')
+            parser.add_argument('--effect', choices=['validate', 'exploit'], default='validate',
+                                help='validate (intrusive) or exploit')
+            continue
+        if name == 'recon':
+            parser.add_argument('--engagement', type=Path, required=True,
+                                help='engagement scope JSON; its target is the authorized subject')
+            parser.add_argument('--network', required=True,
+                                help='authorized range network the disposable worker joins')
+            parser.add_argument('--ports', required=True,
+                                help='bounded TCP port spec, e.g. 80,443,8000-8100')
+            parser.add_argument('--fingerprint', action='store_true',
+                                help='read a bounded banner (service_fingerprint) instead of connect-only')
+            continue
         if name == 'defense-run':
             parser.add_argument('name', choices=list(TOOLS))
             parser.add_argument('--request-id', help='32 lowercase hex digits for an intentional retry')
         parser.add_argument('--input', type=Path, help='inventory selected for this session')
         parser.add_argument('--format', choices=defense.FORMATS)
         parser.add_argument('--report', type=Path, help='reference report to compare')
-        parser.add_argument('--allow', choices=list(TOOLS), action='append', default=[],
+        parser.add_argument('--allow', choices=[*TOOLS, *OFFENSIVE], action='append', default=[],
                             help='grant one operation for this session, repeat as needed')
+        parser.add_argument('--engagement', type=Path,
+                            help='engagement scope JSON authorizing offensive operations')
+
+
+def engagement(path):
+    """Read the operator's inert engagement-scope JSON. The runtime's fail-closed
+    policy kernel validates and authorizes it; this only bounds and parses it."""
+    if path is None:
+        return None
+    absolute = path.absolute()
+    require(absolute.parent.resolve(strict=True) == absolute.parent, 'Use a physical engagement path')
+    raw = absolute.read_bytes()
+    require(0 < len(raw) <= (1 << 16), 'Engagement scope is empty or too large')
+    spec = json.loads(raw)
+    require(isinstance(spec, dict), 'Engagement scope must be a JSON object')
+    return spec
 
 
 def select(path, limit, *, non_executable=False):
@@ -64,7 +120,8 @@ class Session:
         self.saved = select(args.report, defense.MAX_REPORT)
         self.context = dict(session=uuid.uuid4().hex, image=defense.IMAGE, grants=sorted(set(args.allow)),
                             format=args.format, inventory=digest(self.data) if self.data else None,
-                            report=digest(self.saved) if self.saved else None)
+                            report=digest(self.saved) if self.saved else None,
+                            engagement=engagement(getattr(args, 'engagement', None)))
         self.binding = None
         self.invalid = []
         self.verified = {}
@@ -205,11 +262,210 @@ class Incomplete(Exception):
     """Leave the exclusive project scope as a failed call but preserve its receipt."""
 
 
+class RedSession:
+    """Engine-authority offensive session. Every operation asks the engine to
+    authorize the engagement's own concrete target before any worker is launched,
+    and the target the worker acts on is taken only from the engagement — the
+    caller (CLI or agent) can never widen or redirect it. Each run is recorded in
+    the attested ledger, where the engine re-derives authorization once more."""
+
+    def __init__(self, uid, spec, network):
+        self.engine = Docker(uid)
+        defense.DOCKER = self.engine.binary
+        defense.IMAGE = RELEASE['worker']
+        self.env = defense.local_engine()
+        require(self.env['DOCKER_HOST'] == self.engine.env['DOCKER_HOST'], 'Docker context changed')
+        require(isinstance(spec, dict), 'An engagement scope is required')
+        self.target = spec.get('target')
+        require(isinstance(self.target, str) and self.target, 'The engagement must name a concrete target')
+        self.uid, self.spec, self.network = uid, spec, network
+
+    def _present(self):
+        actual = self.engine.run('image', 'inspect', '--format', '{{.Id}} {{.Os}}/{{.Architecture}}',
+                                 defense.IMAGE, optional=True).decode().strip()
+        return RELEASE['platform'] == 'linux/arm64' and actual == defense.IMAGE + ' linux/arm64'
+
+    def _authorize(self, op):
+        context = dict(session=uuid.uuid4().hex, image=defense.IMAGE, present=self._present(), grants=[op],
+                       format=None, inventory=None, report=None, engagement=self.spec)
+        result = self.engine.request('capabilities', context=context)
+        row = next((o for o in result['operations'] if o['name'] == op), None)
+        require(row is not None, 'Unknown operation ' + op)
+        require(row['allowed'], 'The engine did not authorize ' + op + ': ' +
+                (', '.join(row['gaps']) or 'denied'))
+        return result['binding']
+
+    def _record(self, op, binding, facts):
+        record = self.engine.request('recon', request=uuid.uuid4().hex, engagement=self.spec,
+                                     operation=op, binding=binding, facts=facts)
+        return dict(ordinal=record['ordinal'], checksum=record['checksum'])
+
+    def recon(self, ports, fingerprint=False):
+        op = 'service_fingerprint' if fingerprint else 'recon_surface'
+        binding = self._authorize(op)
+        facts = defense.sweep(self.network, self.target, ports, fingerprint, self.env)
+        return dict(schema='scorchkit.recon/v1', project=self.uid, operation=op, target=self.target,
+                    authorized=True, facts=facts, ledger=self._record(op, binding, facts))
+
+    def web(self, req, effect='validate'):
+        require(isinstance(req, dict), 'A request spec is required')
+        op = 'exploit_attempt' if effect == 'exploit' else 'validate_candidate'
+        binding = self._authorize(op)
+        response = defense.fetch(self.network, dict(req, host=self.target), self.env)
+        facts = dict(request=dict(method=req.get('method'), port=req.get('port'), path=req.get('path')),
+                     status=response['status'], body_bytes=response['body_bytes'],
+                     body_sha256=response['body_sha256'])
+        return dict(schema='scorchkit.web/v1', project=self.uid, operation=op, target=self.target,
+                    authorized=True, response=response, ledger=self._record(op, binding, facts))
+
+
+def recon_run(args, uid):
+    return RedSession(uid, engagement(args.engagement), args.network).recon(args.ports, args.fingerprint)
+
+
+def web_run(args, uid):
+    return RedSession(uid, engagement(args.engagement), args.network).web(engagement(args.request), args.effect)
+
+
+RED_TOOLS = [
+    dict(name='recon', description='TCP connect reconnaissance of the engagement target. '
+         "ports is a bounded spec like '1-1024' or '80,443,3000'; fingerprint reads banners.",
+         inputSchema=dict(type='object', additionalProperties=False, required=['ports'],
+                          properties=dict(ports=dict(type='string'), fingerprint=dict(type='boolean'))),
+         annotations=dict(readOnlyHint=False, openWorldHint=False)),
+    dict(name='web_request', description='Send ONE HTTP request to the engagement target (the host is '
+         'fixed to the authorized target). effect is "validate" (intrusive) or "exploit".',
+         inputSchema=dict(type='object', additionalProperties=False, required=['method', 'port', 'path'],
+                          properties=dict(method=dict(type='string'), port=dict(type='integer'),
+                                          path=dict(type='string'), headers=dict(type='object'),
+                                          body=dict(type='string'),
+                                          effect=dict(type='string', enum=['validate', 'exploit']))),
+         annotations=dict(readOnlyHint=False, openWorldHint=False)),
+]
+
+
+def red_call(session, name, arguments):
+    if name == 'recon':
+        return session.recon(arguments['ports'], bool(arguments.get('fingerprint', False)))
+    if name == 'web_request':
+        args = dict(arguments)
+        effect = args.pop('effect', 'validate')
+        return session.web(args, effect)
+    raise defense.Refused('Unknown tool')
+
+
+def audit_request(name, arguments):
+    # A sanitized view of the attempted call for the observability log: no raw
+    # request bodies or response secrets, only shapes and digests (like the ledger).
+    if name == 'recon':
+        fingerprint = bool(arguments.get('fingerprint', False))
+        return dict(tool=name, ports=str(arguments.get('ports')), fingerprint=fingerprint,
+                    intended='service_fingerprint' if fingerprint else 'recon_surface')
+    if name == 'web_request':
+        body = arguments.get('body') or ''
+        body = body.encode() if isinstance(body, str) else bytes(body)
+        effect = arguments.get('effect', 'validate')
+        return dict(tool=name, method=arguments.get('method'), port=arguments.get('port'),
+                    path=arguments.get('path'), effect=effect, body_bytes=len(body),
+                    body_sha256=digest(body),
+                    intended='exploit_attempt' if effect == 'exploit' else 'validate_candidate')
+    return dict(tool=name)
+
+
+def red_serve(session, observe=None):
+    # Minimal MCP stdio server exposing the red tools to an agent (OMP). Each
+    # call still passes through the engine authorization and the attested ledger.
+    observe = observe or (lambda entry: None)
+    phase = 'new'
+    for _ in range(4096):
+        line = sys.stdin.buffer.readline(65537)
+        if not line:
+            return
+        try:
+            req = json.loads(line.decode('utf-8'))
+        except ValueError:
+            defense.send(None, error=(-32700, 'Invalid JSON'))
+            continue
+        if not isinstance(req, dict) or req.get('jsonrpc') != '2.0' or not isinstance(req.get('method'), str):
+            defense.send(None, error=(-32600, 'Invalid request'))
+            continue
+        method, rid, params = req['method'], req.get('id'), req.get('params', {})
+        if 'id' not in req:
+            if method == 'notifications/initialized':
+                phase = 'ready'
+            continue
+        if method == 'ping':
+            defense.send(rid, {})
+        elif method == 'initialize':
+            defense.send(rid, dict(protocolVersion='2025-06-18', capabilities=dict(tools={}),
+                                   serverInfo=dict(name='scorchkit-red', version='0.1.0')))
+            phase = 'starting'
+        elif phase == 'new':
+            defense.send(rid, error=(-32600, 'Initialize first'))
+        elif method == 'tools/list':
+            defense.send(rid, dict(tools=RED_TOOLS))
+        elif method == 'tools/call':
+            name = params.get('name')
+            arguments = params.get('arguments', {})
+            if name not in (t['name'] for t in RED_TOOLS) or not isinstance(arguments, dict):
+                defense.send(rid, error=(-32602, 'Unknown tool or arguments'))
+                continue
+            entry = audit_request(name, arguments)
+            started = time.monotonic()
+            try:
+                answer = red_call(session, name, arguments)
+                entry.update(outcome='allowed', operation=answer.get('operation'),
+                             ledger=answer.get('ledger', {}).get('ordinal'),
+                             status=answer.get('response', {}).get('status'))
+                defense.send(rid, dict(content=[dict(type='text', text=defense.encoded(answer))],
+                                       structuredContent=answer, isError=False))
+            except (defense.Refused, ValueError, OSError, KeyError, TypeError,
+                    subprocess.SubprocessError) as error:
+                if isinstance(error, (defense.Refused, ValueError)):
+                    reason = str(error)
+                    # Engine authorization refusals (default-deny) are 'denied';
+                    # other validation failures are 'rejected'; the rest are 'error'.
+                    outcome = 'denied' if 'did not authorize' in reason else 'rejected'
+                else:
+                    reason, outcome = 'tool failed', 'error'
+                entry.update(outcome=outcome, reason=reason)
+                defense.send(rid, dict(content=[dict(type='text', text=reason)], isError=True))
+            entry.update(ts=int(time.time()), duration_ms=int((time.monotonic() - started) * 1000),
+                         engagement=session.spec.get('name'), target=session.target)
+            observe(entry)
+        else:
+            defense.send(rid, error=(-32601, 'Unknown method'))
+
+
+def red_mcp_run(args, uid):
+    session = RedSession(uid, engagement(args.engagement), args.network)
+    observe = None
+    if getattr(args, 'observe', None) is not None:
+        directory = Path(args.observe)
+        directory.mkdir(parents=True, exist_ok=True)
+        log = directory / 'red-mcp-calls.jsonl'
+
+        def observe(entry, _path=log):
+            with _path.open('a', encoding='utf-8') as handle:
+                handle.write(json.dumps(entry, sort_keys=True) + '\n')
+
+    signal.alarm(3600)
+    red_serve(session, observe)
+
+
 def run(args):
     try:
         with project(args.action) as (_, uid):
             if args.action == 'defense-history':
                 return Docker(uid).request('worker', operation=dict(kind='history', before=args.before))
+            if args.action == 'recon-history':
+                return Docker(uid).request('recon_history')
+            if args.action == 'recon':
+                return recon_run(args, uid)
+            if args.action == 'web':
+                return web_run(args, uid)
+            if args.action == 'red-mcp':
+                return red_mcp_run(args, uid)
             session = Session(args, uid)
             if args.action == 'defense-run':
                 request = uuid.uuid4().hex if args.request_id is None else args.request_id

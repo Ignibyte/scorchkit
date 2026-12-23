@@ -4,6 +4,7 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use postgres::{Client, NoTls};
 use scorchkit_core::exploration::review;
 use scorchkit_core::{
+    canonical_json_sha256,
     exploration::review::{Decision, Inventory, Outcome, Review},
     sha256_hex,
 };
@@ -58,6 +59,14 @@ enum Request {
     Review { operation: ledger::Operation },
     Worker { operation: worker::Operation },
     Capabilities { context: capabilities::Context },
+    Recon {
+        request: String,
+        engagement: Box<capabilities::EngagementSpec>,
+        operation: String,
+        binding: String,
+        facts: Value,
+    },
+    ReconHistory,
     Footprint { operation: footprint::Operation },
     Restore { records: Vec<Record> },
     Render { wasm: String, digest: String, fixture: Option<String> },
@@ -249,6 +258,60 @@ fn handle(bytes: &[u8]) -> Result<Value> {
             let (revision, policy) = footprint::current(&mut tx, &project, &rows)?;
             tx.commit()?;
             context.resolve(&project, revision.as_deref(), policy.as_deref())
+        }
+        Request::Recon { request, engagement, operation, binding, facts } => {
+            if !hex(&request, 32) {
+                return Err("invalid recon request id".into());
+            }
+            if serde_json::to_vec(&facts)?.len() > 8192 {
+                return Err("recon facts too large".into());
+            }
+            let mut tx = client.transaction()?;
+            footprint::lock(&mut tx)?;
+            let (revision, policy) = footprint::current(&mut tx, &project, &rows)?;
+            let authorization =
+                capabilities::authorize_offensive(&engagement, &operation, revision.as_deref(), policy.as_deref())
+                    .map_err(|gap| format!("offensive run not authorized: {gap}"))?;
+            let recorded = worker::clock(&mut tx)?;
+            // Chain over the prior tip so any later edit to the ledger is detectable.
+            let tip: Option<String> = tx
+                .query_opt("SELECT checksum FROM review.recon_runs ORDER BY ordinal DESC LIMIT 1", &[])?
+                .map(|row| row.get(0));
+            let record = json!({
+                "request": request, "recorded": recorded, "project": project,
+                "binding": binding, "authorization": authorization, "facts": facts,
+            });
+            let checksum = canonical_json_sha256(&json!([tip, record]));
+            let ordinal: i64 = tx
+                .query_one(
+                    "INSERT INTO review.recon_runs (request_id, data, checksum)
+                     VALUES ($1, $2, $3) RETURNING ordinal",
+                    &[&request, &record, &checksum],
+                )?
+                .try_get(0)?;
+            tx.commit()?;
+            Ok(json!({"schema":"scorchkit.recon-record/v1","project":project,
+                      "ordinal":ordinal,"checksum":checksum,"record":record}))
+        }
+        Request::ReconHistory => {
+            let mut verified = true;
+            let mut tip: Option<String> = None;
+            let mut runs = Vec::new();
+            for row in client.query(
+                "SELECT ordinal, data, checksum FROM review.recon_runs ORDER BY ordinal",
+                &[],
+            )? {
+                let ordinal: i64 = row.try_get(0)?;
+                let data: Value = row.try_get(1)?;
+                let checksum: String = row.try_get(2)?;
+                if canonical_json_sha256(&json!([tip, data])) != checksum {
+                    verified = false;
+                }
+                tip = Some(checksum.clone());
+                runs.push(json!({"ordinal":ordinal,"checksum":checksum,"record":data}));
+            }
+            Ok(json!({"schema":"scorchkit.recon-history/v1","project":project,
+                      "verified":verified,"runs":runs}))
         }
         Request::Footprint { operation } => {
             let action = operation.name();

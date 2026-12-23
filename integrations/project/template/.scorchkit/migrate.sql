@@ -109,4 +109,14 @@ CREATE TABLE IF NOT EXISTS review.disclosures (
     PRIMARY KEY (review_id,approval,withdrawn)
 );
 GRANT SELECT, INSERT ON review.disclosures TO nobody;
+-- Append-only, checksum-chained record of engine-authorized reconnaissance runs.
+-- Each row re-derives authorization from the engagement; the chain detects tampering.
+CREATE TABLE IF NOT EXISTS review.recon_runs (
+    ordinal bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    request_id text UNIQUE NOT NULL,
+    data jsonb NOT NULL CHECK (octet_length(data::text) <= 8192),
+    checksum text NOT NULL
+);
+GRANT SELECT, INSERT ON review.recon_runs TO nobody;
+GRANT USAGE ON SEQUENCE review.recon_runs_ordinal_seq TO nobody;
 COMMIT;

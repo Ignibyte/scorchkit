@@ -13,6 +13,9 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `PR-scorchkit-record-matches-code-001` | A pipeline record (plan/design/inspect/validate) must describe the code that actually ships; reconcile every phase doc against the full worktree diff before `pass inspect`/`pass validate`, or an inspect against a stale design can assert false invariants and launder un-reviewed capability. | [AAR-114](aar/AAR-114-red-roles.md) |
+| `BF-scorchkit-macos-delivery-env-001` | A delivery-gate receipt on a macOS dev host needs a canonical `TMPDIR` (the `/tmp` and `/var` symlinks fail canonicalization checks), `SCORCHKIT_BROWSER` at the `Google Chrome.app` binary, `OMP_BIN` at the real binary (not the `~/.local/bin` symlink), and `pg_dump`/`pg_restore` on PATH. | [AAR-114](aar/AAR-114-red-roles.md) |
+| `BF-scorchkit-red-grant-choices-001` | A host CLI `--allow choices` list that enumerates only packaged inventory ops rejects newly-added grant names. | [AAR-114](aar/AAR-114-red-roles.md) |
 | `BF-scorchkit-component-acceptance-001` | The general installation path can activate globally when an installer-managed link is absent. | [AAR-119](aar/AAR-119-component-acceptance.md) |
 | `BF-scorchkit-component-agent-guide-001` | A local inventory example could stop after measurement and leave the required receipt reply pending. | [AAR-118](aar/AAR-118-component-agent-guide.md) |
 | `BF-scorchkit-component-doctor-001` | Checking only a parent mount could overstate the health of the original project database. | [AAR-117](aar/AAR-117-component-doctor.md) |

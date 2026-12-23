@@ -80,21 +80,21 @@ def save(path, data):
         os.link(tmp.name, path)
 
 
-def limit_output():
-    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_REPORT, MAX_REPORT))
+def limit_output(size=MAX_REPORT):
+    resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
 
 
-def docker(args, env, data=b''):
+def docker(args, env, data=b'', limit=MAX_REPORT):
     with tempfile.TemporaryFile() as out:
         try:
             child = subprocess.run([DOCKER, *args], input=data, stdout=out,
                                    stderr=subprocess.DEVNULL, env=env, cwd='/',
-                                   preexec_fn=limit_output, timeout=20)
+                                   preexec_fn=lambda: limit_output(limit), timeout=20)
         except subprocess.TimeoutExpired:
             raise Refused('Docker did not respond before the deadline.') from None
         if child.returncode == 65 and args[0] == 'run':
             raise InvalidInventory('Inventory rejected. Check the selected file and format.')
-        require(child.returncode == 0 and out.tell() < MAX_REPORT,
+        require(child.returncode == 0 and out.tell() < limit,
                 'Check unavailable. Verify the local Docker service and installed image.')
         out.seek(0)
         return out.read()
@@ -123,6 +123,52 @@ def worker_packages(env):
     fields = '--showformat=${binary:Package}\t${Version}\t${Architecture}\t${db:Status-Abbrev}\n'
     return docker([*PROFILE, '--entrypoint', '/usr/bin/timeout', IMAGE, '--kill-after=1s', '11s',
                    '/usr/bin/dpkg-query', '--show', fields], env)
+
+
+# Reconnaissance keeps every hardening the inventory profile has but joins one
+# authorized range network instead of none. The connect sweep is unprivileged:
+# no raw-socket capability is granted, so only TCP connect scanning is possible.
+RANGE_NAME = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}')
+RECON_TARGET = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9.:-]{0,252}')
+RECON_PORTS = re.compile(r'[0-9]{1,5}(-[0-9]{1,5})?(,[0-9]{1,5}(-[0-9]{1,5})?)*')
+
+
+def recon_profile(network):
+    return ['run', '--pull=never', '--rm', '-i', '--network=' + network, '--read-only',
+            '--cap-drop=ALL', '--security-opt=no-new-privileges', '--user=65534:65534',
+            '--pids-limit=16', '--memory=192m', '--cpus=1', '--log-driver=none']
+
+
+def fetch(network, request, env):
+    # One bounded HTTP request through a disposable worker joined only to the
+    # authorized range. The request spec is validated by the worker; the host
+    # bounds its size and the network name here.
+    require(RANGE_NAME.fullmatch(network), 'Invalid range network.')
+    payload = encoded(request).encode()
+    require(0 < len(payload) <= MAX_INPUT, 'Invalid web request.')
+    # The worker self-bounds the response (<=32 KiB body); allow headroom here.
+    value = json.loads(docker([*recon_profile(network), IMAGE, 'web'], env, payload, limit=96 * 1024),
+                       object_pairs_hook=unique)
+    require(isinstance(value, dict) and value.get('schema') == 'scorchkit.web.v1' and
+            type(value.get('status')) is int and isinstance(value.get('body'), str),
+            'Invalid web response.')
+    return value
+
+
+def sweep(network, target, ports, fingerprint, env):
+    # Host-side bounds as defense in depth; the engine has already authorized the
+    # target and the worker validates target and ports again before any connect.
+    require(RANGE_NAME.fullmatch(network) and RECON_TARGET.fullmatch(target) and
+            RECON_PORTS.fullmatch(ports), 'Invalid reconnaissance request.')
+    args = [*recon_profile(network), IMAGE, 'recon', target, ports]
+    if fingerprint:
+        args.append('--fingerprint')
+    value = json.loads(docker(args, env), object_pairs_hook=unique)
+    require(isinstance(value, dict) and value.get('schema') == 'scorchkit.recon.v1' and
+            value.get('target') == target and isinstance(value.get('open'), list) and
+            type(value.get('open_count')) is int and value['open_count'] == len(value['open']),
+            'Invalid reconnaissance response.')
+    return value
 
 
 def observe(fmt, data, env):

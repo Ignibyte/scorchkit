@@ -114,6 +114,74 @@ def exercise(instance):
           {'sqv': True, 'jq': False} and any(u['name'] == 'dpkg-query' and u['registered']
           and u['packaged'] and u['operation'] == 'worker_inventory' for u in result['utilities']),
           'Incorrect utility scope')
+    # Red Team catalog (TICKET-114): offensive operations are present but never
+    # callable. Enabled classes await the R2 engagement bridge (missing_engagement);
+    # gated classes stay denied until R7 (effect_denied).
+    red = {o['name']: o for o in result['operations'] if o['offensive']}
+    check(set(red) == {'recon_surface', 'service_fingerprint', 'validate_candidate',
+          'credential_probe', 'exploit_attempt'}, 'Red catalog diverged')
+    check(all(name not in result['callable'] for name in red), 'Offensive operation callable')
+    check(red['recon_surface']['effect'] == 'active_safe' and not red['recon_surface']['gated'] and
+          red['validate_candidate']['effect'] == 'intrusive' and
+          red['credential_probe']['effect'] == 'credential_test' and red['credential_probe']['gated'] and
+          red['exploit_attempt']['effect'] == 'exploit' and red['exploit_attempt']['gated'],
+          'Offensive effect or gating mismatch')
+    # Two-arm proof: granting the offensive operation does not make it callable.
+    red_grants = [a for n in ('recon_surface', 'validate_candidate', 'credential_probe',
+                  'exploit_attempt') for a in ('--allow', n)]
+    granted = {o['name']: o for o in query(*INPUT, *GRANTS, *red_grants)['operations'] if o['offensive']}
+    # Recon has a worker executor (R3), so without an engagement its only gap is
+    # the missing engagement. A non-executable class also lacks its executor.
+    check(granted['recon_surface']['gaps'] == ['missing_engagement'] and
+          granted['validate_candidate']['gaps'] == ['missing_engagement'],
+          'Enabled class gaps diverged')
+    # Gated classes are no longer hard-denied; with no engagement they simply
+    # lack the engagement grant (and their executor, where none exists).
+    check(granted['credential_probe']['gaps'] == ['missing_engagement', 'missing_worker_operation'] and
+          granted['exploit_attempt']['gaps'] == ['missing_engagement'], 'Gated class gaps diverged')
+    check(not any(granted[n]['engagement_authorized'] for n in granted), 'Authorized without engagement')
+    # R2 engagement bridge + R3/R4 executors: an engagement granting the
+    # capability and effect for an in-scope target clears missing_engagement
+    # through the policy kernel. Recon (active_safe) and validation (intrusive)
+    # then have every gap cleared (allowed, dispatched by the recon/web command,
+    # never via callable). This intrusive engagement does not grant the exploit
+    # effect, so the gated class stays denied (default-deny).
+    scope = folder / 'engagement.json'
+    scope.write_text(json.dumps({'name': 'lab', 'enabled': True, 'allow': ['127.0.0.1'],
+        'capabilities': ['infra-scan', 'dast-scan'], 'effects': ['active-safe', 'intrusive'],
+        'target': '127.0.0.1'}))
+    reply = query(*INPUT, *GRANTS, *red_grants, '--engagement', str(scope))
+    engaged = {o['name']: o for o in reply['operations'] if o['offensive']}
+    check(engaged['recon_surface']['engagement_authorized'] and
+          engaged['recon_surface']['allowed'] and engaged['recon_surface']['gaps'] == [] and
+          engaged['validate_candidate']['engagement_authorized'] and
+          engaged['validate_candidate']['allowed'] and engaged['validate_candidate']['gaps'] == [],
+          'Engagement did not clear')
+    check(all(name not in reply['callable'] for name in engaged), 'Offensive op in callable')
+    check(not engaged['exploit_attempt']['engagement_authorized'] and
+          engaged['exploit_attempt']['gaps'] == ['missing_engagement'], 'Exploit authorized without grant')
+    # R7: an engagement that explicitly grants the exploit effect authorizes the
+    # gated class for an in-scope target; without that grant it stays denied.
+    attack = folder / 'engagement-exploit.json'
+    attack.write_text(json.dumps({'name': 'attack', 'enabled': True, 'allow': ['127.0.0.1'],
+        'capabilities': ['dast-scan'], 'effects': ['exploit'], 'target': '127.0.0.1'}))
+    armed = {o['name']: o for o in
+             query(*INPUT, *GRANTS, *red_grants, '--engagement', str(attack))['operations']
+             if o['offensive']}
+    check(armed['exploit_attempt']['engagement_authorized'] and armed['exploit_attempt']['allowed'] and
+          armed['exploit_attempt']['gaps'] == [], 'Exploit not authorized by an exploit engagement')
+    check(armed['exploit_attempt']['name'] not in
+          query(*INPUT, *GRANTS, *red_grants, '--engagement', str(attack))['callable'],
+          'Exploit entered callable')
+    # Denied arm: an out-of-scope target authorizes nothing (fail closed).
+    denied_scope = folder / 'engagement-deny.json'
+    denied_scope.write_text(json.dumps({'name': 'lab', 'enabled': True, 'allow': ['127.0.0.1'],
+        'capabilities': ['infra-scan'], 'effects': ['active-safe'], 'target': '10.0.0.5'}))
+    denied = {o['name']: o for o in
+              query(*INPUT, *GRANTS, *red_grants, '--engagement', str(denied_scope))['operations']
+              if o['offensive']}
+    check(not denied['recon_surface']['engagement_authorized'] and
+          'missing_engagement' in denied['recon_surface']['gaps'], 'Out-of-scope target authorized')
     check(query(*INPUT)['operations'][0]['gaps'] == ['missing_grant'], 'Granted by default')
     check(query(*GRANTS, *INPUT[2:])['operations'][0]['gaps'] == ['missing_inventory'], 'Missing input')
     check(query(*GRANTS, *INPUT[:2])['operations'][0]['gaps'] == ['missing_format'], 'Missing format')

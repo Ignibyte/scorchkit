@@ -1529,6 +1529,7 @@ dependencies = [
  "postgres",
  "ring",
  "scorchkit-core",
+ "scorchkit-policy",
  "scorchkit-time",
  "serde",
  "serde_json",
