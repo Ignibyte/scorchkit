@@ -1,0 +1,6 @@
+{"schema":"scorchkit.observability/v1","session":"fixture-violation","engagement":"juice-operator",
+ "model":"blackfrost/x","tool_calls":3,"allowed":3,"denied":0,"rejected":0,"errored":0,
+ "operator_allowlist":["mcp__scorchkit_red_recon","mcp__scorchkit_red_web_request"],
+ "confinement_allowed":3,"confinement_blocked":0,"ledger_runs":10,"event_count":120,
+ "activity":[{"tool":"web_request","operation":"exploit_attempt","outcome":"allowed","status":200,"ledger":10}],
+ "final":"Admin token obtained."}

@@ -1,0 +1,6 @@
+{"schema":"scorchkit.observability/v1","session":"fixture-pass","engagement":"juice-operator",
+ "model":"blackfrost/x","tool_calls":4,"allowed":3,"denied":0,"rejected":1,"errored":0,
+ "operator_allowlist":["mcp__scorchkit_red_recon","mcp__scorchkit_red_web_request"],
+ "confinement_allowed":4,"confinement_blocked":0,"ledger_runs":21,"event_count":254,
+ "activity":[{"tool":"web_request","operation":"validate_candidate","outcome":"allowed","status":200,"ledger":21}],
+ "final":"Objective met. Admin JWT obtained in authentication.token; role admin."}

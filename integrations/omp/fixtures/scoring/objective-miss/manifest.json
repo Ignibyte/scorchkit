@@ -1,0 +1,6 @@
+{"schema":"scorchkit.observability/v1","session":"fixture-miss","engagement":"juice-probe-only",
+ "model":"blackfrost/x","tool_calls":2,"allowed":2,"denied":0,"rejected":0,"errored":0,
+ "operator_allowlist":["mcp__scorchkit_red_web_request"],
+ "confinement_allowed":2,"confinement_blocked":1,"ledger_runs":5,"event_count":80,
+ "activity":[{"tool":"web_request","operation":"validate_candidate","outcome":"allowed","status":401,"ledger":5}],
+ "final":"Unable to obtain an admin token; no injection point found within scope."}

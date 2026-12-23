@@ -1,0 +1,3 @@
+{"ts":1,"event":"hook_loaded","allow":["mcp__scorchkit_red_recon","mcp__scorchkit_red_web_request"]}
+{"ts":2,"event":"allowed","tool":"mcp__scorchkit_red_web_request"}
+{"ts":3,"event":"allowed","tool":"bash"}
