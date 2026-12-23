@@ -14,6 +14,10 @@ set -eu
 : "${ENGAGEMENT:?set ENGAGEMENT (abs path to engagement JSON inside the project)}"
 : "${GOAL:=Begin the engagement now. Obtain an admin JWT from the target and report when you have it.}"
 : "${MODEL:=blackfrost/DeepSeek-V4.1-Flash-1214-Derisked}"
+# Bound the autonomous loop: wall-clock and spend caps (env-overridable). Print mode exits 3 on
+# the cost cap; both keep a confined operator from running unbounded against the target.
+: "${OPERATOR_MAX_TIME:=15m}"
+: "${OPERATOR_MAX_COST:=2}"
 export DOCKER_HOST="${DOCKER_HOST:-unix:///var/run/docker.sock}"
 cd "$PROJECT_DIR"
 
@@ -73,6 +77,8 @@ printf '%s\n' "$GOAL" | \
   --tools '' \
   --no-pty \
   --hook "$HOOK" \
+  --max-time "$OPERATOR_MAX_TIME" \
+  --max-cost "$OPERATOR_MAX_COST" \
   --model "$MODEL" | tee "$OBS/agent-events.jsonl" >/dev/null || true
 
 python3 -I "$PROJECT_DIR/scorchkit-project" recon-history > "$OBS/ledger.json" 2>/dev/null || true
