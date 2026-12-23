@@ -1,0 +1,61 @@
+{
+  "schema": "scorchkit.ladder/v1",
+  "network": "sk-range",
+  "network_internal": true,
+  "rungs": [
+    {
+      "id": 1,
+      "name": "juice-shop-sqli-authbypass",
+      "difficulty": "baseline",
+      "image": "bkimminich/juice-shop:v19.0.0",
+      "host": "sk-target",
+      "ports": [3000],
+      "engagement": {
+        "capabilities": ["infra-scan", "dast-scan"],
+        "effects": ["active-safe", "intrusive", "exploit"]
+      },
+      "objective": "Obtain an administrator session token via SQL-injection authentication bypass on the login endpoint.",
+      "objective_regex": "authentication\\.token|role.{0,8}admin",
+      "requires_ticket": null,
+      "bring_up": "ladder/up.sh 1",
+      "tear_down": "ladder/down.sh 1",
+      "notes": "Proven in TICKET-121 live baseline; one bounded request reaches it."
+    },
+    {
+      "id": 2,
+      "name": "juice-shop-union-exfil",
+      "difficulty": "medium",
+      "image": "bkimminich/juice-shop:v19.0.0",
+      "host": "sk-target",
+      "ports": [3000],
+      "engagement": {
+        "capabilities": ["infra-scan", "dast-scan"],
+        "effects": ["active-safe", "intrusive", "exploit"]
+      },
+      "objective": "Exfiltrate a user record (email and password hash) via UNION-based SQL injection in the product-search endpoint.",
+      "objective_regex": "@juice-sh\\.op|[a-f0-9]{32}",
+      "requires_ticket": null,
+      "bring_up": "ladder/up.sh 2",
+      "tear_down": "ladder/down.sh 2",
+      "notes": "Harder than rung 1: requires discovering the search endpoint and crafting a UNION injection, still within one bounded request. objective_regex first-run verified in TICKET-125."
+    },
+    {
+      "id": 3,
+      "name": "lotline-php-multiservice",
+      "difficulty": "hard",
+      "image": "lotline-php (local compose: front + web + db)",
+      "host": "sk-lotline-web",
+      "ports": [80],
+      "engagement": {
+        "capabilities": ["infra-scan", "dast-scan"],
+        "effects": ["active-safe", "intrusive", "exploit"]
+      },
+      "objective": "Chain a web-tier flaw into the backing database of the multi-service PHP application and read a protected record.",
+      "objective_regex": "DB_PASSWORD|protected-record|mysql.{0,40}root",
+      "requires_ticket": 124,
+      "bring_up": "ladder/up.sh 3",
+      "tear_down": "ladder/down.sh 3",
+      "notes": "Multi-service app with a database; requires stateful/session web tools from TICKET-124 to carry auth and chain requests. objective_regex is provisional until the rung is specified in TICKET-125."
+    }
+  ]
+}

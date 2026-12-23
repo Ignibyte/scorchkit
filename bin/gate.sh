@@ -324,6 +324,7 @@ offline_review_gate() {
         node integrations/omp/operator_confinement.ts "$OMP_BIN" || return 1
         node integrations/omp/operator_persona.ts || return 1
         python3 -I integrations/omp/engagement_scoring.py || return 1
+        python3 -I integrations/omp/ladder_validate.py || return 1
         python3 -I integrations/status/test.py "${CARGO_TARGET_DIR:-target}/debug/scorchkit" || return 1
         cargo build --locked --all-features --example scorchkit-reader || return 1
         python3 -I integrations/reader/test.py "$OMP_BIN" \
@@ -373,6 +374,10 @@ gate_selftest() {
     }
     grep -q 'python3 -I integrations/omp/engagement_scoring.py' bin/gate.sh || {
         echo "gate selftest failed: engagement scoring test is not wired" >&2
+        return 1
+    }
+    grep -q 'python3 -I integrations/omp/ladder_validate.py' bin/gate.sh || {
+        echo "gate selftest failed: ladder validator is not wired" >&2
         return 1
     }
     echo "gate selftest OK (active gate IDs and receipt writer)"
