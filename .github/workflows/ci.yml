@@ -173,6 +173,7 @@ jobs:
           python3 -I integrations/omp/engagement_scoring.py
           python3 -I integrations/omp/ladder_validate.py
           python3 -I integrations/omp/web_session_capability.py
+          python3 -I integrations/omp/acceptance_harness.py
           python3 -I integrations/status/test.py target/debug/scorchkit
           cargo build --locked --all-features --example scorchkit-reader
           python3 -I integrations/reader/test.py "$RUNNER_TEMP/omp" target/debug/examples/scorchkit-reader target/debug/scorchkit
