@@ -67,6 +67,37 @@ The single-operator path works end to end and is evidenced:
 What's left is to turn that single, hand-steered operator into a **disciplined, multi-model,
 self-correcting loop** — which is the rest of this document.
 
+### Progress — tickets 120–125 (2026-12-23)
+
+Since the single-operator proof, the following shipped and are evidenced (all gate-green; live runs
+recorded under the lab's observability):
+
+- **Tool confinement (120).** The operator runs with `--tools ''` + `--only-mcp scorchkit-red` and an
+  absolute-path, deny-by-default `tool_call` hook whose allowlist is engine-derived; launch is
+  refused unless a load-sentinel proves the hook loaded. Built-ins are gone; only the two delegated
+  workers remain. (`PR-scorchkit-operator-tool-confinement-001`.)
+- **Discover-not-follow operator (121).** The persona is target-agnostic — no host/port/route/payload
+  baked in. Proven live: the operator chose its own SQLi, used the least-intrusive effect, and adapted
+  after an engine refusal with no retry loop.
+- **Objective scoring harness (122) [advances E2].** `analysis/score.py` turns a session's
+  observability into a `scorchkit.scorecard/v1` verdict (objective-met, confinement integrity, engine
+  authority, efficiency), with confinement as a hard gate and a `--compare` ranking.
+- **Practice-target ladder (123).** A `scorchkit.ladder/v1` index of ranked contained rungs with
+  per-rung objectives + a scorer regex, contained bring-up/tear-down, and an offline validator.
+- **Session capability proven, not grown (124) [E7 decision].** Reading the worker showed the
+  single-shot `web_request` already supports session/multi-step flows (operator carries the token in a
+  header; one request = one ledger entry). A cookie-jar tool would bundle actions behind one ledger
+  entry — capability without accountability — so per **ground rule 4** we proved and ungated rather
+  than added a tool. (`PR-scorchkit-session-single-shot-accountability-001`.)
+- **Climb-and-score acceptance harness (125) [advances E10].** `ladder/acceptance.sh` climbs each
+  runnable rung, scores it, and ranks. First climb: juice-shop rungs 1 and 2 both PASS with
+  confinement intact (the operator discovered a UNION SQLi unaided and exfiltrated 22 rows).
+
+**Honest gap.** Every live run to date has been against **one target** (the Juice Shop image) — rungs
+1 and 2 are two objectives on the same app. Rung 3 (a multi-service PHP+DB app) is defined but its
+multi-service bring-up isn't wired, so **cross-VM operation is not yet proven**. That is the next
+step, followed by the multi-model loop (E3–E6, E8) this document describes.
+
 ---
 
 ## The target architecture (what we're building toward)
@@ -115,7 +146,7 @@ runtime hooks, via a wrapping controller, or both.
 documented fallback where a hook can't block.
 **Notes.** This gates E6 and E8. Cheap; do it first.
 
-### E2 — Engagement case file + feedback loop
+### E2 — Engagement case file + feedback loop  _(partial: scoring harness shipped in TICKET-122; full case-file read-back still open)_
 **Why.** A loop that can't remember what it already tried will spin. The operator must see "what
 we know, what we tried, what worked, what was refused" at the top of every turn.
 **Do.** Define a per-engagement **case-file** schema (single source of truth): the target +
@@ -171,7 +202,7 @@ or tool options exhausted) rather than spinning. Drive it with the planner/opera
 stated reason — with the whole arc visible in observability.
 **Notes.** Depends on E2, E3, E5.
 
-### E7 — Vetted tool-catalogue growth
+### E7 — Vetted tool-catalogue growth  _(decision in TICKET-124: prove + ungate over adding a tool, per ground rule 4; catalogue unchanged)_
 **Why.** "Use anything at its disposal" must mean "any sanctioned tool," and the catalogue is
 small. This is ongoing, not one-shot.
 **Do.** Add new engine-gated capability tools to the worker as the loop needs them (e.g. richer
@@ -202,7 +233,7 @@ file currently trips the integrity/layout check — needs explicit migration sup
 kit, and `just validate` passes.
 **Notes.** (c) is why the operator persona currently ships only inside the container image.
 
-### E10 — End-to-end acceptance
+### E10 — End-to-end acceptance  _(partial: climb-and-score harness shipped in TICKET-125; single-app proven, cross-VM + multi-model loop still open)_
 **Why.** Prove the whole concert, on the record.
 **Do.** A full multi-model loop run against a practice target: operator plans, calls the advisor
 for posture, dispatches constrained sub-tasks, retries on failure, and halts on the exhaustion
