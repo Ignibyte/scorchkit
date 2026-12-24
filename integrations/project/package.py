@@ -13,8 +13,8 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-VERSION = '1.3.30'
-IMAGE_VERSION = '1.3.30'
+VERSION = '1.3.31'
+IMAGE_VERSION = '1.3.31'
 ARCHES = ('arm64', 'amd64')
 RECIPES = (('runtime', 'scorchkit-project', 'Runtime'),
            ('builder', 'scorchkit-report-builder', 'Builder'),

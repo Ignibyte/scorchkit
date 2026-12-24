@@ -15,7 +15,7 @@ const PAGE: i64 = 64;
 const DEADLINE: i64 = 45;
 // Read-only compatibility with the 1.3.16 inventory contract, never a dispatch pin.
 const PREVIOUS_WORKER: &str =
-    "sha256:afa28640dbf97f4e3a1933555b26b5011b51ed1c10ad0b14ec85f4e6b515ce74";
+    "sha256:046a91478b8c13f7eecb0e6886eebde46dbb5e074dd850a452ac22183a7f4e53";
 // Exact installed binary packages, versions, architectures and status on the qualified image.
 const PACKAGE_LIST: &str = "45cf086d1dcd923209b479be324d95bdc1d0c18bb69c89c7b18ba6cc2691d9ad";
 

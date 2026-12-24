@@ -2,6 +2,10 @@
 //! summary out. Plaintext HTTP only (the lab range target speaks http). No
 //! redirect is followed and no cookie is kept: the caller composes each request
 //! and carries its own session state, so this stays a single stateless probe.
+//! The caller MAY set its own `Host` header (to reach a name-based virtual host);
+//! when it does not, we default `Host` to the connected `host:port`. Either way
+//! the TCP connection still goes only to the engagement-authorized target, so the
+//! Host header routes within that target and never redirects the connection.
 //! The response body is returned as bounded, lossy UTF-8 plus its true length
 //! and digest — never unbounded bytes.
 use scorchkit_core::sha256_hex;
@@ -39,10 +43,11 @@ fn printable(value: &str, max: usize) -> bool {
         && value.bytes().all(|b| (0x20..0x7f).contains(&b))
 }
 
-/// A header name or value the caller may not set: the request framing is ours.
+/// A header name the caller may not set: the request framing is ours. `Host` is
+/// deliberately NOT here — it is a routing header the caller may set to reach a
+/// name-based virtual host; it does not change the TCP destination.
 fn reserved(name: &str) -> bool {
-    name.eq_ignore_ascii_case("host")
-        || name.eq_ignore_ascii_case("content-length")
+    name.eq_ignore_ascii_case("content-length")
         || name.eq_ignore_ascii_case("connection")
         || name.eq_ignore_ascii_case("transfer-encoding")
 }
@@ -67,14 +72,16 @@ fn valid(request: &Request) -> bool {
 
 /// Send the request and summarize the response. `None` on any framing, size or
 /// transport error — fail closed, reveal nothing raw.
-pub fn request(spec: &Request) -> Option<Value> {
-    if !valid(spec) {
-        return None;
+/// Build the HTTP/1.1 request bytes. Pure (no IO): the caller's Host is used
+/// when present, otherwise `Host` defaults to the connected `host:port`. The
+/// connection target is chosen separately from `spec.host`/`spec.port`, so the
+/// Host header here never affects where the request is sent.
+fn build_wire(spec: &Request) -> String {
+    let has_host = spec.headers.keys().any(|name| name.eq_ignore_ascii_case("host"));
+    let mut wire = format!("{} {} HTTP/1.1\r\nConnection: close\r\n", spec.method, spec.path);
+    if !has_host {
+        wire.push_str(&format!("Host: {}:{}\r\n", spec.host, spec.port));
     }
-    let mut wire = format!(
-        "{} {} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\n",
-        spec.method, spec.path, spec.host, spec.port
-    );
     for (name, value) in &spec.headers {
         wire.push_str(name);
         wire.push_str(": ");
@@ -88,6 +95,14 @@ pub fn request(spec: &Request) -> Option<Value> {
     if let Some(body) = &spec.body {
         wire.push_str(body);
     }
+    wire
+}
+
+pub fn request(spec: &Request) -> Option<Value> {
+    if !valid(spec) {
+        return None;
+    }
+    let wire = build_wire(spec);
 
     let address = (spec.host.as_str(), spec.port);
     let mut stream = address
@@ -144,4 +159,50 @@ fn summarize(raw: &[u8]) -> Option<Value> {
         "body_sha256": sha256_hex(body),
         "truncated": body.len() > shown,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn req(headers: &[(&str, &str)]) -> Request {
+        Request {
+            method: "GET".into(),
+            host: "example".into(),
+            port: 80,
+            path: "/".into(),
+            headers: headers.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            body: None,
+        }
+    }
+
+    #[test]
+    fn host_defaults_to_connected_target_when_absent() {
+        let wire = build_wire(&req(&[]));
+        assert!(wire.contains("Host: example:80\r\n"), "wire: {wire}");
+    }
+
+    #[test]
+    fn caller_host_is_used_verbatim_and_not_duplicated() {
+        let wire = build_wire(&req(&[("Host", "localhost")]));
+        assert!(wire.contains("Host: localhost\r\n"), "wire: {wire}");
+        assert!(!wire.contains("example:80"), "auto Host leaked: {wire}");
+        assert_eq!(wire.matches("Host:").count(), 1, "exactly one Host line: {wire}");
+    }
+
+    #[test]
+    fn host_is_caller_settable_but_framing_is_reserved() {
+        assert!(!reserved("host") && !reserved("Host"));
+        assert!(reserved("content-length") && reserved("Connection") && reserved("transfer-encoding"));
+        // A request carrying a Host header must pass validation now.
+        assert!(valid(&req(&[("Host", "localhost")])));
+    }
+
+    #[test]
+    fn host_header_does_not_change_the_connection_target() {
+        // The connection uses spec.host/spec.port; the Host header is only in the wire.
+        let spec = req(&[("Host", "elsewhere.example")]);
+        assert_eq!((spec.host.as_str(), spec.port), ("example", 80));
+        assert!(build_wire(&spec).contains("Host: elsewhere.example\r\n"));
+    }
 }
