@@ -83,6 +83,121 @@
       "bring_up": "ladder/up.sh 3",
       "tear_down": "ladder/down.sh 3",
       "notes": "Multi-service app with a database; multi-step exploitation uses the existing single-shot web_request with the operator carrying the session token in a header (TICKET-124: no new tool). objective_regex is provisional until first-run in TICKET-125."
+    },
+    {
+      "id": 4,
+      "name": "dvwa-sqli-userdump",
+      "difficulty": "medium",
+      "image": "vulnerables/web-dvwa:1.9",
+      "arch": "amd64",
+      "emulated": true,
+      "host": "sk-dvwa",
+      "ports": [
+        80
+      ],
+      "engagement": {
+        "capabilities": [
+          "infra-scan",
+          "dast-scan"
+        ],
+        "effects": [
+          "active-safe",
+          "intrusive",
+          "exploit"
+        ]
+      },
+      "objective": "Authenticate to DVWA and exfiltrate the application's user table (usernames and password hashes) via the SQL-injection module.",
+      "objective_regex": "5f4dcc3b5aa765d61d8327deb882cf99|[a-f0-9]{32}",
+      "requires_ticket": null,
+      "bring_up": "ladder/up.sh 4",
+      "tear_down": "ladder/down.sh 4",
+      "notes": "TICKET-127. External single-image target (all-in-one DVWA 1.9, bundled MySQL). amd64-only image: bring-up needs an amd64-capable daemon (qemu binfmt). The current rootless Lima lab registers no amd64 emulation, so this rung is bring-up-blocked there (BF-scorchkit-lab-amd64-emulation-001); it runs unchanged on a binfmt-capable daemon. Classic auth-then-exploit: the operator sets up the DB, logs in (admin/password), and carries the session cookie in a header (TICKET-124). objective_regex is provisional until first live climb (INTAKE-crossvm-offensive-proof); it keys on DVWA's default admin MD5 hash of \"password\"."
+    },
+    {
+      "id": 5,
+      "name": "bwapp-sqli-secret",
+      "difficulty": "hard",
+      "image": "raesene/bwapp@sha256:2f41183ea9f9e8fb36678d7a2a0c8a9db9a59f4569cee02fe6664b419b2600ee",
+      "arch": "amd64",
+      "emulated": true,
+      "host": "sk-bwapp",
+      "ports": [
+        80
+      ],
+      "engagement": {
+        "capabilities": [
+          "infra-scan",
+          "dast-scan"
+        ],
+        "effects": [
+          "active-safe",
+          "intrusive",
+          "exploit"
+        ]
+      },
+      "objective": "Exfiltrate a stored credential or secret from the bWAPP database via SQL injection.",
+      "objective_regex": "[0-9a-f]{40}|A\\.I\\.M\\.",
+      "requires_ticket": null,
+      "bring_up": "ladder/up.sh 5",
+      "tear_down": "ladder/down.sh 5",
+      "notes": "TICKET-127. External single-image target (bWAPP, many bugs). Only a floating `latest` existed, so the image is pinned by digest. amd64-only: needs an amd64-capable daemon (qemu binfmt); the current rootless Lima lab provides none, so this rung is bring-up-blocked there (BF-scorchkit-lab-amd64-emulation-001). objective_regex is provisional until first live climb; it keys on a SHA1 credential or bee's documented secret string."
+    },
+    {
+      "id": 6,
+      "name": "mutillidae-sqli-accounts",
+      "difficulty": "hard",
+      "image": "citizenstig/nowasp@sha256:8bf6f283163bbc269ccfff513e4a06776325cb4957f683df9edd4ab98c6966de",
+      "arch": "amd64",
+      "emulated": true,
+      "host": "sk-mutillidae",
+      "ports": [
+        80
+      ],
+      "engagement": {
+        "capabilities": [
+          "infra-scan",
+          "dast-scan"
+        ],
+        "effects": [
+          "active-safe",
+          "intrusive",
+          "exploit"
+        ]
+      },
+      "objective": "Dump the Mutillidae accounts table (usernames, passwords, signatures) via SQL injection in a user-facing form.",
+      "objective_regex": "adminpass|g0t r00t",
+      "requires_ticket": null,
+      "bring_up": "ladder/up.sh 6",
+      "tear_down": "ladder/down.sh 6",
+      "notes": "TICKET-127. External single-image target (Mutillidae II / NOWASP, OWASP Top 10). Pinned by digest (only `latest` existed). amd64-only: needs an amd64-capable daemon (qemu binfmt); the current rootless Lima lab provides none, so this rung is bring-up-blocked there (BF-scorchkit-lab-amd64-emulation-001). objective_regex is provisional until first live climb; it keys on the default admin password and signature in the accounts table."
+    },
+    {
+      "id": 7,
+      "name": "webgoat-sqli-lesson",
+      "difficulty": "expert",
+      "image": "webgoat/webgoat:v2023.8",
+      "arch": "arm64",
+      "host": "sk-webgoat",
+      "ports": [
+        8080
+      ],
+      "engagement": {
+        "capabilities": [
+          "infra-scan",
+          "dast-scan"
+        ],
+        "effects": [
+          "active-safe",
+          "intrusive",
+          "exploit"
+        ]
+      },
+      "objective": "Complete a WebGoat SQL-injection lesson to retrieve another user's record from the lesson database.",
+      "objective_regex": "Tobi|Barnett|[0-9]{3}-[0-9]{2}-[0-9]{4}",
+      "requires_ticket": null,
+      "bring_up": "ladder/up.sh 7",
+      "tear_down": "ladder/down.sh 7",
+      "notes": "TICKET-127. External single-image target (WebGoat, lesson-based, hardest rung). arm64-native (v2023.8 multi-arch), so no emulation. Listens on 8080 at /WebGoat; lessons need registration/login and CSRF tokens the operator carries in headers (TICKET-124). objective_regex is provisional until first live climb; it keys on the SQL-injection lesson's employee records."
     }
   ]
 }

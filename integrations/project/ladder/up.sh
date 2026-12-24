@@ -28,6 +28,7 @@ NETWORK="$(read_rung network)"
 IMAGE="$(read_rung image)"
 HOST="$(read_rung host)"
 GATED="$(read_rung requires_ticket)"
+ARCH="$(read_rung arch)"
 
 if [ -n "$GATED" ]; then
   echo "rung $RUNG is gated on TICKET-$GATED (needs tools that do not exist yet); refusing to bring up" >&2
@@ -46,5 +47,14 @@ if docker inspect "$HOST" >/dev/null 2>&1; then
 fi
 
 # No -p/--publish: the target is reachable only from inside the range, never from the host or internet.
-docker run -d --rm --name "$HOST" --hostname "$HOST" --network "$NETWORK" "$IMAGE" >/dev/null
-echo "rung $RUNG up: $HOST ($IMAGE) on internal $NETWORK"
+# A rung may pin an architecture (e.g. an amd64-only image that runs under emulation on the arm64
+# lab); pass the matching --platform so the pull/run is deterministic. Unmarked rungs run native with
+# the original run line unchanged. (Two explicit branches: an empty array under bash 3.2 + set -u is
+# an unbound-variable error on this host.)
+if [ -n "$ARCH" ]; then
+  docker run -d --rm --platform "linux/$ARCH" --name "$HOST" --hostname "$HOST" --network "$NETWORK" "$IMAGE" >/dev/null
+  echo "rung $RUNG up: $HOST ($IMAGE, linux/$ARCH) on internal $NETWORK"
+else
+  docker run -d --rm --name "$HOST" --hostname "$HOST" --network "$NETWORK" "$IMAGE" >/dev/null
+  echo "rung $RUNG up: $HOST ($IMAGE) on internal $NETWORK"
+fi

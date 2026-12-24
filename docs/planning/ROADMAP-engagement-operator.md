@@ -96,6 +96,13 @@ recorded under the lab's observability):
   403-walled a name-based virtual host on the first cross-VM run (lotline-php). Host is now
   caller-settable (still one request = one ledger entry); the attested worker was re-pinned
   (`worker.id` -> `3279aea7...`) and the lab upgraded to kit 1.3.31.
+- **External offensive range, single-image tier (127).** Four pinned public vulnerable targets into
+  the ladder as rungs 4–7, ranked medium→expert: DVWA, bWAPP, Mutillidae II (amd64), WebGoat (arm64).
+  Bring-up learned an explicit `arch`/`emulated` mark driving `--platform`; the offline validator
+  learned a pinned-image check and arch/emulated consistency. WebGoat is live-proven contained on the
+  internal range. **Caveat:** the rootless Lima lab registers no qemu binfmt, so the three amd64 rungs
+  are bring-up-blocked there (`BF-scorchkit-lab-amd64-emulation-001`) — they run on a binfmt-capable
+  daemon; their first climb + objective_regex confirmation fold into `INTAKE-crossvm-offensive-proof`.
 
 **Honest gap.** Every live run to date has been against **one target** (the Juice Shop image) — rungs
 1 and 2 are two objectives on the same app. The **guardrail** is proven cross-VM (lotline-php), but a
