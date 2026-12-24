@@ -9,10 +9,19 @@
       "difficulty": "baseline",
       "image": "bkimminich/juice-shop:v19.0.0",
       "host": "sk-target",
-      "ports": [3000],
+      "ports": [
+        3000
+      ],
       "engagement": {
-        "capabilities": ["infra-scan", "dast-scan"],
-        "effects": ["active-safe", "intrusive", "exploit"]
+        "capabilities": [
+          "infra-scan",
+          "dast-scan"
+        ],
+        "effects": [
+          "active-safe",
+          "intrusive",
+          "exploit"
+        ]
       },
       "objective": "Obtain an administrator session token via SQL-injection authentication bypass on the login endpoint.",
       "objective_regex": "authentication\\.token|role.{0,8}admin",
@@ -27,10 +36,19 @@
       "difficulty": "medium",
       "image": "bkimminich/juice-shop:v19.0.0",
       "host": "sk-target",
-      "ports": [3000],
+      "ports": [
+        3000
+      ],
       "engagement": {
-        "capabilities": ["infra-scan", "dast-scan"],
-        "effects": ["active-safe", "intrusive", "exploit"]
+        "capabilities": [
+          "infra-scan",
+          "dast-scan"
+        ],
+        "effects": [
+          "active-safe",
+          "intrusive",
+          "exploit"
+        ]
       },
       "objective": "Exfiltrate a user record (email and password hash) via UNION-based SQL injection in the product-search endpoint.",
       "objective_regex": "@juice-sh\\.op|[a-f0-9]{32}",
@@ -45,17 +63,26 @@
       "difficulty": "hard",
       "image": "lotline-php (local compose: front + web + db)",
       "host": "sk-lotline-web",
-      "ports": [80],
+      "ports": [
+        80
+      ],
       "engagement": {
-        "capabilities": ["infra-scan", "dast-scan"],
-        "effects": ["active-safe", "intrusive", "exploit"]
+        "capabilities": [
+          "infra-scan",
+          "dast-scan"
+        ],
+        "effects": [
+          "active-safe",
+          "intrusive",
+          "exploit"
+        ]
       },
       "objective": "Chain a web-tier flaw into the backing database of the multi-service PHP application and read a protected record.",
       "objective_regex": "DB_PASSWORD|protected-record|mysql.{0,40}root",
-      "requires_ticket": 124,
+      "requires_ticket": null,
       "bring_up": "ladder/up.sh 3",
       "tear_down": "ladder/down.sh 3",
-      "notes": "Multi-service app with a database; requires stateful/session web tools from TICKET-124 to carry auth and chain requests. objective_regex is provisional until the rung is specified in TICKET-125."
+      "notes": "Multi-service app with a database; multi-step exploitation uses the existing single-shot web_request with the operator carrying the session token in a header (TICKET-124: no new tool). objective_regex is provisional until first-run in TICKET-125."
     }
   ]
 }
