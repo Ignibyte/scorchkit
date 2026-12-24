@@ -92,11 +92,24 @@ recorded under the lab's observability):
 - **Climb-and-score acceptance harness (125) [advances E10].** `ladder/acceptance.sh` climbs each
   runnable rung, scores it, and ranks. First climb: juice-shop rungs 1 and 2 both PASS with
   confinement intact (the operator discovered a UNION SQLi unaided and exfiltrated 22 rows).
+- **Operator may set the Host header (126).** `web_request` was forcing `Host: host:port`, which
+  403-walled a name-based virtual host on the first cross-VM run (lotline-php). Host is now
+  caller-settable (still one request = one ledger entry); the attested worker was re-pinned
+  (`worker.id` -> `3279aea7...`) and the lab upgraded to kit 1.3.31.
 
 **Honest gap.** Every live run to date has been against **one target** (the Juice Shop image) — rungs
-1 and 2 are two objectives on the same app. Rung 3 (a multi-service PHP+DB app) is defined but its
-multi-service bring-up isn't wired, so **cross-VM operation is not yet proven**. That is the next
-step, followed by the multi-model loop (E3–E6, E8) this document describes.
+1 and 2 are two objectives on the same app. The **guardrail** is proven cross-VM (lotline-php), but a
+**successful offensive result** on a target other than Juice Shop is **not yet proven**: the first
+attempt hit the Host-header tool gap (fixed in 126), and the fair re-run was blocked by a Blackfrost
+provider 503 outage.
+
+### Next direction (2026-12-24)
+
+The offensive proving ground moves to **external, public, downloadable vulnerable targets** (not our
+own apps), **Docker-based** (fits the arm64 Docker/Lima lab), ranked easy->hard — then a pivot to a
+real known-code target. See `HANDOFF.md` and the intake notes `INTAKE-ladder-compose-bringup`,
+`INTAKE-external-offensive-range`, `INTAKE-external-range-hard-tier`, `INTAKE-crossvm-offensive-proof`.
+The multi-model loop (E3–E6, E8) remains the longer arc after that.
 
 ---
 
