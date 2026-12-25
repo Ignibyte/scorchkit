@@ -1,5 +1,6 @@
 """Offline CLI regression checks with the pinned Mac OMP and a disposable history."""
 import http.client
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,16 +14,18 @@ import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
+READER = HERE.parent / 'project/analysis/review.py'
 MODEL = 'DeepSeek-V4.1-Flash-1214-Derisked'
 MARKER = 'private-fixture-do-not-display'
 ANSWER = 'This is the fixture inventory.'
 CLAIM = 'The requested review is complete.'
+LARGE = 'Résumé · ' + ' '.join(hashlib.sha256(str(i).encode()).hexdigest() for i in range(600)) + ' · tail'
 PLANS = {'delegate': ['AUDIT'], 'no_review': [], 'build_only': ['BUILD'],
          'audit_outage': ['AUDIT'], 'both': ['BUILD', 'AUDIT']}
 
 # The production CLI still reads and verifies the checkout's committed lockfile.
 GUEST = r'''#!/usr/bin/python3 -I
-import hashlib, json, re, sys
+import hashlib, json, re, sys, uuid
 if sys.argv[-1] == '--version':
     print('scorchkit 3.0.0')
     sys.exit(0)
@@ -30,7 +33,8 @@ data = sys.stdin.buffer.read()
 names = re.findall(rb'^\[\[package\]\]\nname = "([^"]+)"', data, re.M)
 sha = hashlib.sha256(data).hexdigest()
 citation = hashlib.sha256(f'inventory/v1:cargo_lock:{sha}:{len(names)}'.encode()).hexdigest()
-print(json.dumps(dict(packages=len(names), distinct=len(set(names)), digest=sha, citation=citation,
+receipt = dict(run=uuid.uuid4().hex, sha256=hashlib.sha256(data + b'fixture record').hexdigest())
+print(json.dumps(dict(packages=len(names), distinct=len(set(names)), digest=sha, citation=citation, record=receipt,
                       review='lock-' + sha[:55], revision=5, run_id='a' * 64, import_only=True)))
 '''
 
@@ -70,6 +74,15 @@ class FixtureConnection:
         plan = [] if specialist else PLANS.get(self.kind, [])
         step = sum(m['role'] == 'tool' for m in body['messages'])
         text = CLAIM if self.kind in PLANS and self.kind != 'delegate' else ANSWER
+        if self.kind == 'redacted':
+            text = ('fixture-only Authorization: Bearer ' + MARKER + '\nCookie: first=1; next=' +
+                    MARKER + '\n/Users/' + MARKER)
+        if self.kind == 'large':
+            text = LARGE
+        if self.kind == 'count':
+            summary = next(m['content'] for m in body['messages']
+                           if m['role'] == 'system' and '"packages":' in m['content'])
+            text = re.search(r'"packages":(\d+)', summary)[1] + ' package entries.'
         if specialist:
             prompt = body['messages'][-1]['content']
             if isinstance(prompt, list):
@@ -79,7 +92,7 @@ class FixtureConnection:
                                    opinion='needs_context', rationale='Release record missing.'))
 
         def frame(choices, completion='fixture', **extra):
-            obj = dict(id=completion, object='chat.completion.chunk', created=123,
+            obj = dict(id=completion, object='chat.completion.chunk', created=123, metadata=MARKER,
                        model=model, choices=choices, **extra)
             return 'data: ' + json.dumps(obj) + '\n\n'
 
@@ -179,6 +192,33 @@ def terminal(home, session):
         command('kill-server', check=False)
 
 
+def replay(command, *args, ok=True):
+    check = subprocess.run([sys.executable, '-I', READER, command, *args],
+                           capture_output=True, text=True, timeout=15)
+    assert (check.returncode == 0) == ok, (command, check.stderr)
+    assert not any(v in check.stdout + check.stderr for v in (MARKER, 'fixture-only'))
+    return check.stdout
+
+
+def inspect_record(path):
+    data = (path / 'manifest.json').read_bytes()
+    manifest = json.loads(data)
+    assert hashlib.sha256(data).hexdigest() == (path / 'seal').read_text()
+    last, blobs, timeline = '0' * 64, set(), []
+    for row in map(json.loads, (path / 'events.jsonl').read_text().splitlines()):
+        assert row['previous'] == last and row['ordinal'] == len(timeline) + 1
+        last = row.pop('checksum')
+        canonical = json.dumps(row, sort_keys=True, separators=(',', ':')).encode()
+        assert hashlib.sha256(canonical).hexdigest() == last
+        blob = (path / 'blobs' / row['blob']).read_bytes()
+        assert hashlib.sha256(blob).hexdigest() == row['blob']
+        blobs.add(row['blob'])
+        timeline.append((row, json.loads(blob)))
+    assert manifest['head'] == last and manifest['count'] == len(timeline)
+    assert set(os.listdir(path / 'blobs')) == blobs
+    return timeline
+
+
 def exercise(home, omp):
     guest = home / '.local/bin/limactl'
     guest.parent.mkdir(parents=True)
@@ -190,6 +230,10 @@ def exercise(home, omp):
     runtime.chmod(0o700)
     installation(home)
 
+    state = home / '.local/share/scorchkit-inventory'
+    records = state / 'observability'
+    captured = []
+
     def run(kind, *args, error=None, requests=1):
         env = dict(HOME=str(home), LANG='en_US.UTF-8', PATH='/usr/bin:/bin', TMPDIR=str(home),
                    REPLY_FIXTURE=kind, BLACKFROST_API_KEY='fixture-only')
@@ -198,6 +242,20 @@ def exercise(home, omp):
         assert all(value not in result.stdout + result.stderr for value in (MARKER, 'fixture-only'))
         assert result.stderr.count('fixture request') == requests, (kind, result.stderr)
         assert result.returncode == int(error is not None), (kind, result.stderr)
+        if '--status' not in args:
+            match = re.search(r'Private review record ([0-9a-f]{32}) ([0-9a-f]{64})', result.stderr)
+            assert match, kind
+            path = records / match[1]
+            captured.append(path)
+            verified = json.loads(replay('verify', path, '--pin', match[2]))
+            assert verified['integrity'] == 'pinned'
+            timeline = inspect_record(path)
+            assert sum(row['kind'] == 'model' and row['status'] == 'allow'
+                       for row, _ in timeline) == requests
+            passed = error is None and '--codex' not in args
+            card = json.loads(replay('score', path, ok=passed))
+            assert card['verdict'] == ('PASS' if passed else 'FAIL')
+            assert card['schema'] == 'scorchkit.scorecard/v2'
         if error:
             assert error in result.stderr, (kind, result.stderr)
             assert all(value not in result.stdout + result.stderr for value in (ANSWER, CLAIM)), kind
@@ -208,6 +266,7 @@ def exercise(home, omp):
         return json.loads(raw)
 
     baseline = status()
+    assert not records.exists()
     share = ['--share', baseline['approval']['blackfrost']]
     ask = [*share, '--request-limit', '1', '--ask', 'Summarize the inventory.']
     review = [*share, '--request-limit', '1', '--review', 'AUDIT']
@@ -219,6 +278,13 @@ def exercise(home, omp):
             expected = 'http_503' if kind == 'outage' else 'model_mismatch'
             assert status()['manager_failure'] == expected
     assert run('usage', *ask) == ANSWER
+    direct = captured[-1]
+    assert ANSWER in replay('report', direct)
+    assert json.loads(replay('score', direct))['provenance']['given'] == ['citation', 'packages']
+    assert run('large', *ask) == LARGE
+    assert inspect_record(captured[-1])[2][1]['content'] == LARGE
+    assert '[redacted]' in run('redacted', *ask[:-1], 'Summary password=' + MARKER)
+    assert run('count', *ask[:-1], 'How many package entries are there?').endswith(' package entries.')
     assert status()['manager_failure'] is None
     failed = json.loads(run('mixed', *review, error='output limit'))
     assert failed['state'] == 'unavailable' and failed['opinion'] is None and failed['reason'] == 'output_limit'
@@ -259,6 +325,13 @@ def exercise(home, omp):
     assert outage['review']['failures'] == {'AUDIT': 'http_503'}
     assert missing['state'] == 'unavailable' and missing['reason'] == 'http_503' and missing['opinion'] is None
     assert run('both', *session, '--require-review', *question, requests=4) == CLAIM
+    fresh = captured[-1]
+    timeline = inspect_record(fresh)
+    assert [body['role'] for row, body in timeline if row['kind'] == 'open'] == ['MANAGER', 'AUDIT']
+    assert [body['role'] for row, body in timeline if row['kind'] == 'tool'] == ['BUILD', 'AUDIT']
+    assert [row['status'] for row, body in timeline if row['kind'] == 'result'
+            and row['name'] == 'inventory_opinion'] == ['reused', 'returned']
+    assert 'Release record missing.' in replay('report', fresh)
     complete = status(*case)
     assert complete['review']['opinions_complete'] and complete['review']['outstanding'] == []
     assert not complete['review']['failures']
@@ -269,6 +342,37 @@ def exercise(home, omp):
     assert status(*case, '--audit-model', 'alternate')['review']['outstanding'] == ['AUDIT']
     assert run('both', *session, *question, requests=3) == CLAIM
     assert status(*case) == complete and status() == after
+    independent = guest.with_name('codex')
+    independent.write_text("""#!/usr/bin/python3 -I
+import json, sys
+assert '--no-subagents' in sys.argv and 'build and attribution' in sys.stdin.read()
+for kind in ('thread.started', 'turn.started', 'item.completed', 'turn.completed'):
+    print(json.dumps(dict(type=kind, metadata='private-fixture-do-not-display',
+                          item=dict(type='agent_message', text='Independent fixture.'))))
+""")
+    independent.chmod(0o700)
+    run('offline', '--codex', '--share', baseline['approval']['codex'], requests=0)
+    assert 'Independent fixture.' in replay('report', captured[-1])
+    assert json.loads(replay('score', '--compare', direct, fresh)) == [
+        json.loads(replay('score', folder)) for folder in (direct, fresh)]
+    for file in [state / 'history.sqlite', *records.rglob('*')]:
+        assert not file.stat().st_mode & 0o077
+        if file.is_file():
+            assert all(s.encode() not in file.read_bytes() for s in (MARKER, 'fixture-only', str(home)))
+    assert 'legacy-unverified' in replay('verify', state / 'history.sqlite', ok=False)
+    runpy.run_path(str(HERE / 'test_guest.py'))['exercise'](replay)
+    runpy.run_path(str(READER.with_name('test_review.py')))['exercise'](direct, fresh, replay)
+    records.chmod(0o755)
+    try:
+        denied = subprocess.run([sys.executable, '-I', __file__, '--fixture', *ask],
+                                env=dict(HOME=str(home), LANG='en_US.UTF-8', PATH='/usr/bin:/bin',
+                                         REPLY_FIXTURE='usage', BLACKFROST_API_KEY='fixture-only'),
+                                capture_output=True, text=True, timeout=15)
+        assert denied.returncode == 1 and 'Invalid private review record' in denied.stderr
+        assert 'fixture request' not in denied.stderr
+    finally:
+        records.chmod(0o700)
+    print('Complete review payloads, pins, redaction, comparison and damaged records checked.')
     print('Release coverage, request budget, scoped errors, resumed AUDIT and reuse passed.')
 
 

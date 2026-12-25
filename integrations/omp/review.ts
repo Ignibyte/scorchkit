@@ -7,6 +7,7 @@ import { isDeepStrictEqual as equal } from 'node:util'
 import { root, controls, check, privateDir, read, replay, sha, version } from './release.ts'
 import { brief, fixture, observations, validate, type Role } from './protocol.ts'
 import { agent, route, scenarios } from './provider.ts'
+import { ReviewRecord } from './observability.ts'
 
 const maxBudget = 12
 export class ExhaustedBudget extends Error {}
@@ -292,6 +293,9 @@ export async function run(line: string, pin: string, signal: AbortSignal, releas
   const budget = Number(amount ?? 8)
   check(Number.isInteger(budget) && budget >= 1 && budget <= maxBudget, 'invalid budget')
   const book = journal(name, pin, command === 'review' ? budget : undefined)
+  const required = command === 'review' ? ['MANAGER', ...controls]
+    : command === 'resume' ? outstanding(book.state.report) : ['CLOSE']
+  let record: ReviewRecord | undefined
   async function dispatch(role: Role) {
     signal.throwIfAborted()
     const { events, report, budget } = book.state
@@ -306,9 +310,13 @@ export async function run(line: string, pin: string, signal: AbortSignal, releas
           ? scenario
           : 'normal'
     const session = randomUUID()
+    record ??= new ReviewRecord('panel-' + command, digest([name, book.state.report.plan_id]))
+    const id = record.open(role, route)
     const entry = { schema: 'scorchkit.omp-event/v1', role, session, scenario: test, context: digest(input) }
     book.save([...events, entry])
-    const result = await agent(input, read(join(root, role + '.md')), test, session, signal)
+    const result = await agent(input, read(join(root, role + '.md')), test, session, signal, record, id)
+    record.close(id, result.reply ? 'returned' : 'failed',
+      { assignment: input.id, reason: result.event.reason, detail: result.event.detail })
     book.save(book.state.events.map((e) => (e.session === session ? { ...e, result } : e)))
   }
   if (command === 'review') await dispatch('MANAGER')
@@ -335,5 +343,7 @@ export async function run(line: string, pin: string, signal: AbortSignal, releas
       )
     }
   }
-  return dashboard(book, command)
+  const lines = dashboard(book, command)
+  if (record) lines.push(record.seal({ required, closing: book.state.report.handoff.closing }))
+  return lines
 }

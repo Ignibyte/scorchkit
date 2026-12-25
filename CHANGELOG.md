@@ -4,6 +4,9 @@ All notable changes to ScorchKit will be documented in this file.
 
 ## [Unreleased]
 
+### Review records
+- Inventory and synthetic OMP reviews now retain private, redacted [v2 call records](docs/guide/review-records.md) with offline verification, timelines and comparative scorecards. Regenerate scripted inventory approvals for the new retention terms (TICKET-129).
+
 ### Fixed
 - The [inventory client](docs/guide/omp-inventory.md#read-status-and-resume) rejects incomplete or conflicting replies and retains failure reasons across restarts. The [saved reader](docs/guide/reader.md#reopen-earlier-readings) preserves earlier DeepSeek model names and usage (TICKET-128).
 - The [synthetic panel](docs/guide/omp.md#how-many-attempts-does-a-round-need) reports when four opinions have returned but no attempts remain for the closer (TICKET-128).

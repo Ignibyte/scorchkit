@@ -61,7 +61,10 @@ recipient before sharing.
 If AUDIT failed after BUILD returned, reopen the same case and review
 `review.outstanding`. After fresh consent, the manager can reuse BUILD
 and request just AUDIT. The host saves evidence references and opinions.
-It discards chat transcripts and the manager's free-text answer.
+Updated clients also keep private [review records](review-records.md)
+including redacted prompts, manager answers and tool results. Review this
+retention notice before sharing. Regenerate scripted approval values from
+current status. Approvals from earlier versions do not cover retention.
 
 A cutoff, conflicting completion IDs, a second choice or a repeated
 finish leaves an answer unresolved. A final usage record may follow one
@@ -151,7 +154,7 @@ used for the local rollout. If that file is unavailable, use
 The comparison never certifies a build.
 
 The installer checks the guest and runtime, stages pinned copies of the
-client, instructions and extension, saves the previous links privately,
+client, recorder, instructions and extension, saves the previous links privately,
 and selects the new commands. It leaves the signed reader package and
 shell startup files alone. Test `omp-inventory --check` and `scorchkit --version` in
 a fresh login. Trust the local account and checkout independently.
@@ -225,6 +228,11 @@ non-login account `scorch_inventory`. PostgreSQL 16 uses a database and a
 non-administrator owner of that same name via local peer authentication.
 The Mac invokes the inventory client and engine version check through Lima.
 The guest development database and source tree are separate.
+When updating the guest, install the matching reviewed
+`integrations/inventory/observability.py` beside `guest.py` under the same
+root ownership. Keep local review records private on the guest. Older guest
+responses can still supply inventory facts. Missing v2 receipts prevent a
+complete review score.
 The engine binary used in the initial trial has SHA-256
 `218772917bb58fce6be88716ffcada5fc818644b729ad40b25b69e9c2eb2c2d9`.
 The guest checkout predates the Mac revision. The inventory parser source
@@ -239,7 +247,8 @@ does not erase either history.
 
 ## Repeat the local checks
 
-On Apple silicon, the offline replay needs Python 3.9 or newer, tmux,
+On Apple silicon, the offline replay needs Python 3.9 or newer (with
+pip's bundled TOML reader on Python versions before 3.11), tmux,
 sandbox-exec, a trusted Git checkout and the pinned OMP 19.8.4 runtime.
 Run it from the repository root.
 

@@ -303,6 +303,28 @@ The recorded source revision is an assertion by the builder.
 
 ## Synthetic OMP review capabilities
 
+### Private review records
+
+The offline panel, inventory host and inventory guest have a local-state
+capability to create [review records](docs/guide/review-records.md) inside
+their existing private roots. Verification is a passive read of explicitly
+selected local records. The record writer adds no outbound connection,
+credential lookup, model, executable or agent tool. Existing consent and
+source limits still apply. Scripted inventory approval covers the current
+retention notice. The guest records local measurement calls separately.
+
+The host records admitted content after redaction. Diagnostics use local
+categories and numeric status. Protect the original machine, storage,
+account and display. Never include secrets in a question. Pattern-based
+redaction cannot identify an arbitrary unlabeled value. Each record is
+bounded to 4,096 events and 96 MiB of referenced data. Monitor available
+space and manage retention locally. A partial write may leave unsealed
+private data. Verification requires a complete chain. Retain the manifest
+digest independently to detect replacement of an entire record. These
+records grant no authority and are separate from metadata-only callbacks.
+
+### Panel rehearsal
+
 The optional Apple silicon rehearsal is a trusted local operator tool. Explicit
 installation authorizes private local-state writes to a fresh package and
 passive measurement of the selected binaries, role files and fixtures.

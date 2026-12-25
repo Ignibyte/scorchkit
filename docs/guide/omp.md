@@ -11,6 +11,11 @@ separate closing review on the bundled synthetic records. Rust determines the
 formal outcome. The panel simulates reviewer replies locally. It never
 contacts a live model or runs a target check.
 
+Each review, resume and close invocation writes a private
+[review record](review-records.md) under the installed package. Keep the
+printed run digest separately for offline verification. The record includes
+synthetic prompts, attempted structured returns and their outcomes.
+
 ## Conversation and the offline panel
 
 For a conversation about a saved record, the operator can use DeepSeek

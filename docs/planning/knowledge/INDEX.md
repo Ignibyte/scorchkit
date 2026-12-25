@@ -13,6 +13,10 @@ or architecture document. Capture reusable knowledge here and in the current AAR
 
 | ID | Rule | Source |
 |---|---|---|
+| `BF-scorchkit-review-cache-credit-001` | A terminal roster alone could credit an unmatched role. | [AAR-129](aar/AAR-129-review-observability.md) |
+| `PR-scorchkit-review-cache-credit-001` | Pin eligible prior replies at open and check new tool results against child assignments and completions. | [AAR-129](aar/AAR-129-review-observability.md) |
+| `BF-scorchkit-review-publication-001` | Moving publication after sealing initially lost the unavailable specialist JSON. | [AAR-129](aar/AAR-129-review-observability.md) |
+| `PR-scorchkit-review-publication-001` | Seal before scripted output and check both successful and unsuccessful stream contracts. | [AAR-129](aar/AAR-129-review-observability.md) |
 | `PR-scorchkit-session-single-shot-accountability-001` | Keep the red `web_request` worker a single-shot, per-request-ledgered probe; sessions/multi-step flows come from the operator carrying the token in a `Cookie`/`Authorization` header (framing headers stay reserved), not from a cookie-jar/redirect tool that would bundle actions behind one ledger entry (ground rule 4). | [AAR-124](aar/AAR-124-session-capability-proof.md) |
 | `PR-scorchkit-operator-tool-confinement-001` | Confine an OMP operator with `--tools ''` + `--only-mcp <server>` + an **absolute-path** deny-by-default `tool_call` hook whose allowlist is engine-derived, and refuse to launch unless a hook load-sentinel proves the hook loaded. `--tools` (run flag, not settings/`render-system`) is the real built-in disable; a bad `--hook` path fails open, so loading must be proven before any model runs. | [AAR-120](aar/AAR-120-operator-confinement.md) |
 | `PR-scorchkit-record-matches-code-001` | A pipeline record (plan/design/inspect/validate) must describe the code that actually ships; reconcile every phase doc against the full worktree diff before `pass inspect`/`pass validate`, or an inspect against a stale design can assert false invariants and launder un-reviewed capability. | [AAR-114](aar/AAR-114-red-roles.md) |

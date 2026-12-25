@@ -22,6 +22,7 @@ const work = mkdtempSync('/private/tmp/skomp-')
 const app = join(work, 'app')
 const node = process.execPath
 const launch = join(app, 'launch.ts')
+const reader = join(import.meta.dirname, '../project/analysis/review.py')
 const options = { encoding: 'utf8' as const, timeout: 90000, killSignal: 'SIGKILL' as const }
 const socket = join(work, 'tmux')
 const tmux = (...args: string[]) =>
@@ -168,7 +169,17 @@ try {
     assert.deepEqual(read(latest(name)), before)
   }
   cli('review', 'finished', '6', 'normal')
-  assert.match(cli('close', 'finished'), /closer returned/)
+  const closed = cli('close', 'finished')
+  assert.match(closed, /closer returned/)
+  const receipt = closed.match(/Private review record ([0-9a-f]{32}) ([0-9a-f]{64})/)
+  assert(receipt)
+  const records = join(app, 'observability')
+  const last = join(records, receipt[1])
+  const report = execFileSync('python3', ['-I', reader, 'report', last, '--pin', receipt[2]], options)
+  assert.match(report, /CLOSE model completion/)
+  assert.match(report, /CLOSE tool yield/)
+  assert.match(report, /Audit evidence conflicts/)
+  assert(!report.includes(work))
   assert.doesNotMatch(reject('resume', 'finished'), /budget exhausted/)
   assert.match(cli('review', 'held', '1', 'hold'), /MANAGER hold/)
   assert.doesNotMatch(reject('resume', 'held'), /budget exhausted/)
@@ -204,6 +215,33 @@ try {
     if (mode === 'timeout') assert.equal(event.detail, 'deadline')
     console.log(mode, event.detail, event.ms + 'ms')
   }
+  const cards = []
+  for (const dir of readdirSync(records)) {
+    const record = join(records, dir)
+    if (!existsSync(join(record, 'seal'))) {
+      const opened = JSON.parse(readFileSync(join(record, 'events.jsonl'), 'utf8').split('\n')[0])
+      const first = read(join(record, 'blobs', opened.blob))
+      const stoppedId = JSON.stringify(['stopped', read(latest('stopped')).report.plan_id])
+      assert.equal(first.task, createHash('sha256').update(stoppedId).digest('hex'))
+      const rejected = spawnSync('python3', ['-I', reader, 'report', record], options)
+      assert.equal(rejected.status, 1)
+      assert.equal(rejected.stdout, '')
+      continue
+    }
+    const manifest = read(join(record, 'manifest.json'))
+    const result = spawnSync('python3', ['-I', reader, 'score', record], options)
+    assert(result.stdout, [manifest.profile, result.stderr].join(' '))
+    const card = JSON.parse(result.stdout)
+    assert.equal(card.schema, 'scorchkit.scorecard/v2')
+    assert.equal(card.calls.models - card.calls.refused, manifest.agents.length - 1)
+    if (dir === receipt[1]) assert.equal(card.verdict, 'PASS')
+    cards.push(card)
+  }
+  assert(cards.some(c => c.profile === 'panel-review' && c.verdict === 'PASS'
+    && c.calls.models === 5 && c.calls.tools === 5))
+  assert(cards.some(c => c.profile === 'panel-resume' && c.verdict === 'PASS'))
+  assert(cards.some(c => c.profile === 'panel-review' && c.verdict === 'FAIL'))
+  console.log('Panel model calls, yield results, resume and pinned independent close verified.')
   appendFileSync(join(app, 'SESSION.md'), 'SENSITIVE')
   reject('doctor')
   assert.deepEqual(readdirSync(app).filter((n) => /^(ui|worker)-/.test(n)), [])

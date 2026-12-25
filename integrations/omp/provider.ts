@@ -8,6 +8,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { root, check, sha, isolated } from './release.ts'
 import { observations, schema, validate } from './protocol.ts'
+import type { ReviewRecord } from './observability.ts'
 
 export const model = 'scorchkit-fixture'
 export const route = 'simulation/' + model
@@ -96,7 +97,8 @@ export const scenarios = [
   'wrong_model',
   'hold',
 ]
-export async function agent(input, skill: string, scenario: string, id: string, signal: AbortSignal) {
+export async function agent(input, skill: string, scenario: string, id: string, signal: AbortSignal,
+                            record: ReviewRecord, agentId: number) {
   check(scenarios.includes(scenario), 'invalid simulation')
   const token = randomUUID()
   const home = mkdtempSync(join(root, 'worker-'))
@@ -116,6 +118,8 @@ export async function agent(input, skill: string, scenario: string, id: string, 
   const start = Date.now()
   const prompt = JSON.stringify(input)
   let reply
+  let modelEnd: ReturnType<ReviewRecord['begin']> | undefined
+  let yieldEnd: ReturnType<ReviewRecord['begin']> | undefined
   let failed = false
   function fail(reason: string, detail: string) {
     if (!failed) Object.assign(event, { reason, detail })
@@ -129,6 +133,7 @@ export async function agent(input, skill: string, scenario: string, id: string, 
     try {
       check(req.headers.authorization === 'Bearer ' + token, 'unknown caller')
       if (event.requests) {
+        record.begin(agentId, 'completion', {}, token, 'denied')({ reason: 'extra_request_denied' }, 'denied')
         fail('failed', 'extra_request_denied')
         res.writeHead(403).end()
         return
@@ -152,6 +157,9 @@ export async function agent(input, skill: string, scenario: string, id: string, 
       )
       check(request.model === model && request.stream === true, 'unexpected model')
       check(request.tools?.length === 1 && request.tools[0].function.name === 'yield', 'unexpected tools')
+      modelEnd = record.begin(agentId, 'completion', {
+        messages: request.messages, tools: request.tools, model: request.model, stream: request.stream,
+      }, token)
       const content = request.messages.at(-1).content
       const text = typeof content === 'string' ? content : content.map((x) => x.text).join('\n')
       check(text.includes(prompt), 'wrong brief')
@@ -203,6 +211,11 @@ export async function agent(input, skill: string, scenario: string, id: string, 
         created: 1,
         usage,
         choices: [{ index: 0, delta, finish_reason: 'tool_calls' }],
+      }
+      if (!failed || scenario === 'refusal') {
+        modelEnd({ content: '', tools: [delta.tool_calls[0].function] })
+        modelEnd = undefined
+        yieldEnd = record.begin(agentId, 'yield', args, token)
       }
       res.writeHead(200, { 'content-type': 'text/event-stream' })
       res.end('data: ' + JSON.stringify(packet) + '\n\ndata: [DONE]\n\n')
@@ -291,6 +304,8 @@ export async function agent(input, skill: string, scenario: string, id: string, 
     server.closeAllConnections()
     rmSync(home, { recursive: true, force: true })
     event.ms = Date.now() - start
+    if (modelEnd) modelEnd({ reason: event.detail }, 'failed')
+    if (yieldEnd) yieldEnd(reply ?? { reason: event.detail }, reply ? 'returned' : 'failed')
   }
   return { event, reply, author: sha('omp-session/v1:' + id) }
 }

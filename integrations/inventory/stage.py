@@ -25,7 +25,7 @@ else:
 st = base.lstat()
 if base.resolve() != base or not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
     raise SystemExit("Use a private, owner-controlled candidate directory.")
-assets = [root / name for name in ("review.py", "extension.ts", "manager.md")]
+assets = [root / name for name in ("review.py", "observability.py", "extension.ts", "manager.md")]
 assets += [repo / ".agents/skills" / f"scorchkit-review-{role}/SKILL.md"
            for role in ("audit", "build")]
 pins = {}

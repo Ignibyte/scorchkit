@@ -64,6 +64,7 @@ export const assets = [
   'review.ts',
   'release.ts',
   'provider.ts',
+  'observability.ts',
   'package.json',
   'panel.json',
   'saved.json',

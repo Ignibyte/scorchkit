@@ -6,6 +6,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import runpy
 import secrets
 import signal
 import socket
@@ -148,7 +149,7 @@ def retain(command, env, port, data, digest):
         finish(proc)
 
 
-def review(command, env, digest, count):
+def review(command, env, digest, count, record):
     name = "lock-" + digest[:55]
     proc = subprocess.Popen(command + ["review", name, "--managed", digest, "--module", "cargo_lock"],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
@@ -171,8 +172,14 @@ def review(command, env, digest, count):
         return reply["result"]
 
     def call(tool, args):
-        result = rpc("tools/call", dict(name=tool, arguments=args))
-        require(not result.get("isError"), "review rejected")
+        handle = record.begin(0, tool, args)
+        try:
+            result = rpc("tools/call", dict(name=tool, arguments=args))
+            require(not result.get("isError"), "review rejected")
+        except Exception:
+            record.end(handle, dict(reason="review_rejected"), "failed")
+            raise
+        record.end(handle, result)
         return result["structuredContent"]
 
     def step(action, prior=None):
@@ -243,7 +250,20 @@ def main():
         cmd, env, port = profile()
         retain(cmd, env, port, data, digest)
         audit("inventory-review", digest)
-        result = review(cmd, env, digest, len(packages))
+        writer = runpy.run_path(str(Path(__file__).with_name('observability.py')))['Record']
+        record = writer(ROOT, 'guest', digest, [value for key, value in env.items()
+                                              if key.endswith(('_TOKEN', '_KEY', '_DB', '_URL'))])
+        record.open('GUEST', 'local')
+        try:
+            result = review(cmd, env, digest, len(packages), record)
+        except Exception:
+            if not record.failed:
+                record.close(0, 'failed', {})
+                record.seal()
+            raise
+        record.close(0, 'returned', dict(packages=len(packages), citation=result['citation']))
+        result['record'] = record.seal()
+        audit("inventory-record", result['record']['sha256'])
         result.update(digest=digest, packages=len(packages), distinct=len(names))
         audit("inventory-confirmed", digest)
         print(json.dumps(result))
