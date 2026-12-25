@@ -1,4 +1,4 @@
-# Handoff — engagement operator, as of 2026-12-24
+# Handoff — engagement operator, as of 2026-12-25
 
 This is a dated record. Use the [ticket queue](tickets/INDEX.md) and
 [delivery checks](#delivery-status) for current work.
@@ -13,9 +13,9 @@ reports independently.
 
 ## Earlier work
 
-The earlier handoff recorded tickets 120–126 on `origin/main` at
-`9045d95` and ticket 127 on the local `codex/project-kit-distribution`
-branch. See `ROADMAP-engagement-operator.md` for the historical plan.
+Tickets 120–126 are on `origin/main` at `9045d95`. Tickets 127 and 128 are on
+`origin/codex/project-kit-distribution`, pushed at `acca859`. See
+`ROADMAP-engagement-operator.md` for the historical plan.
 
 - **120** operator tool confinement (`--tools ''` + `--only-mcp` + deny-by-default absolute-path hook + load sentinel).
 - **121** discover-not-follow persona (target-agnostic; live-proven autonomous discovery).
@@ -25,6 +25,7 @@ branch. See `ROADMAP-engagement-operator.md` for the historical plan.
 - **125** climb-and-score acceptance harness (`integrations/project/ladder/acceptance.sh`). First climb: Juice Shop rungs 1 & 2 PASS, confinement intact.
 - **126** operator may set the `Host` header; attested worker **re-pinned** (`worker.id` → `sha256:3279aea7...`, PREVIOUS → `046a914...`); kit **1.3.31**; lab upgraded.
 - **127** external offensive range, single-image tier: ladder rungs **4–7** (DVWA, bWAPP, Mutillidae II = amd64; WebGoat = arm64), pinned images, `arch`/`emulated` marks → `up.sh --platform`, validator pinned-image + arch checks. WebGoat live-proven contained; **amd64 rung 4 (DVWA) also live-proven contained under emulation (2026-12-24)** after the binfmt blocker was resolved — see below.
+- **128** inventory-reply completion integrity + reader-history preservation (Blackfrost inventory review — a workstream separate from the engagement operator). Shipped through the pipeline end to end (plan→…→validate→complete→delivery); delivery gate `--diff` GREEN (21/0/0); closed and archived. Committed `acca859`, pushed.
 
 **Proven:** the confined loop works end to end on one app (Juice Shop), and the **guardrail holds on a
 second, different app (lotline-php)** — a 157-call run stayed confined and the hook actively blocked a
@@ -74,17 +75,18 @@ Proven: DVWA (amd64) runs under emulation (`uname -m`→`x86_64`), contained (no
 
 1. `INTAKE-ladder-compose-bringup` — multi-service (compose) bring-up for ladder rungs; unblocks the hard tier and practice rung 3. **Next up.** Decided fixture approach (2026-12-24): prove the compose mechanism on a small, pinned, pullable multi-service target (e.g. `cytopia/dvwa` arm64 + a DB) — reproducible — not on the ephemeral local lotline images.
 2. `INTAKE-external-range-hard-tier` — tiers 6–7 (crAPI, Vulhub CVE envs) as compose rungs (needs #1).
-3. `INTAKE-crossvm-offensive-proof` — run the operator against an external rung; record the first successful cross-target scorecard. **Scope grew:** also confirm the four TICKET-127 rungs' provisional `objective_regex` on first climb (amd64 rungs 4–6 now run in this lab under emulation — binfmt blocker resolved).
+3. `INTAKE-crossvm-offensive-proof` — **rung 4 (DVWA) proven 2026-12-24**: the first successful cross-target scorecard (machine **PASS**), with rung 4's `objective_regex` now confirmed. **Remaining:** climb rungs 5 (bWAPP), 6 (Mutillidae) and 7 (WebGoat) to confirm their still-provisional `objective_regex`. Recommended next step, one pass: `acceptance.sh 5 6 7` (amd64 rungs 5–6 run under the now-installed emulation). Bring the project runtime up first — see Lab state.
 
 ~~`INTAKE-external-offensive-range`~~ — **DONE (TICKET-127)**: single-image tier shipped (rungs 4–7).
 
 ## Lab / environment state
 
-- Lab project `~/Projects/ScorchKit-Lab`, upgraded to release **1.3.31**; worker pinned `3279aea7...`.
-- `sk-target` (Juice Shop) running on internal `sk-range` (`internal=true`, no egress).
-- lotline-php stack still attached to `sk-range` (aliases `sk-lotline-front`/`sk-lotline-web`); nginx on `:8190` is `server_name localhost` (403 unless `Host: localhost`). Detach when no longer needed: `docker network disconnect sk-range sk-lotline-php-web-1` (and `-front-1`).
-- Agent image `scorchkit-agent:1.3.28` rebuilt with the Host persona line.
-- Keep credentials and private storage locations out of handoffs, logs and commits.
+- Lab project `~/Projects/ScorchKit-Lab`, release **1.3.31**; worker pinned `3279aea7...`.
+- **amd64 emulation is installed on VM `ddev`** (VM-level `qemu-user` + `qemu-user-binfmt`); amd64 rungs run under it. A `systemctl --user restart docker` drops the handler until a reboot re-registers it (or reinstall + restart docker) — see `BF-scorchkit-lab-amd64-emulation-001`.
+- **Before a climb:** the ScorchKit project runtime must be up, or the engine fail-closes every delegated call with `Project stopped`. Bring it up: `cd ~/Projects/ScorchKit-Lab && DOCKER_HOST=unix:///Users/chadpeppers/.lima/ddev/sock/docker.sock ./scorchkit-project up` (starts `…-engine-1` + `…-db-1`; both currently Up/healthy). A docker daemon restart stops it.
+- **Delivery gate** needs postgres:16 on `127.0.0.1:5433` — container `sk-deliv-pg` (currently Up; a daemon restart stops it → `docker start sk-deliv-pg`). The macOS gate toolchain + wrapper live in session scratch; reconstruct from `BF-scorchkit-macos-delivery-env-001`.
+- `sk-target` (Juice Shop) and the lotline-php stack are **stopped/removed** (the earlier daemon restart cleared them); bring them up via `ladder/up.sh` / their compose as needed. lotline nginx on `:8190` is `server_name localhost` (403 unless `Host: localhost`).
+- Agent image `scorchkit-agent:1.3.28` (Host persona line). Keep credentials and private storage locations out of handoffs, logs and commits.
 
 ## Historical run notes
 

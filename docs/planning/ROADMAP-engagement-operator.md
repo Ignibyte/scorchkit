@@ -100,15 +100,17 @@ recorded under the lab's observability):
   the ladder as rungs 4–7, ranked medium→expert: DVWA, bWAPP, Mutillidae II (amd64), WebGoat (arm64).
   Bring-up learned an explicit `arch`/`emulated` mark driving `--platform`; the offline validator
   learned a pinned-image check and arch/emulated consistency. WebGoat is live-proven contained on the
-  internal range. **Caveat:** the rootless Lima lab registers no qemu binfmt, so the three amd64 rungs
-  are bring-up-blocked there (`BF-scorchkit-lab-amd64-emulation-001`) — they run on a binfmt-capable
-  daemon; their first climb + objective_regex confirmation fold into `INTAKE-crossvm-offensive-proof`.
+  internal range. The amd64 binfmt caveat is **resolved (2026-12-24)**: qemu-x86_64 emulation is now
+  installed on VM `ddev` (`BF-scorchkit-lab-amd64-emulation-001`), so all four rungs run here. Rung 4
+  (DVWA) is live-climbed and PASS; rungs 5–7 await their first climb + objective_regex confirmation.
 
-**Honest gap.** Every live run to date has been against **one target** (the Juice Shop image) — rungs
-1 and 2 are two objectives on the same app. The **guardrail** is proven cross-VM (lotline-php), but a
-**successful offensive result** on a target other than Juice Shop is **not yet proven**: the first
-attempt hit the Host-header tool gap (fixed in 126), and the fair re-run was blocked by a Blackfrost
-provider 503 outage.
+**Gap closed (2026-12-24).** The first **successful offensive result on an external target** is on the
+record: the confined operator climbed rung 4 (DVWA, amd64 under emulation) end to end — recon → auth →
+`UNION SELECT` SQLi → exfiltrated the user table — and scored a machine **PASS** (objective met by
+regex, confinement held with 0 escapes, engine rejected 4 calls). A prior attempt the same day FAILed
+safely (runtime down → every call fail-closed, confinement still held), exercising the negative path.
+The earlier blockers — Host-header gap (126), Blackfrost 503, amd64 binfmt — are all resolved. Still
+one-target-per-climb breadth-wise: rungs 5–7 remain to climb, and the multi-model loop is still ahead.
 
 ### Next direction (2026-12-24)
 
@@ -253,7 +255,7 @@ file currently trips the integrity/layout check — needs explicit migration sup
 kit, and `just validate` passes.
 **Notes.** (c) is why the operator persona currently ships only inside the container image.
 
-### E10 — End-to-end acceptance  _(partial: climb-and-score harness shipped in TICKET-125; single-app proven, cross-VM + multi-model loop still open)_
+### E10 — End-to-end acceptance  _(partial: climb-and-score harness shipped in TICKET-125; single-model cross-target proven 2026-12-24 — DVWA rung 4, machine PASS, with the fail-closed negative control also observed; multi-model loop and rungs 5–7 still open)_
 **Why.** Prove the whole concert, on the record.
 **Do.** A full multi-model loop run against a practice target: operator plans, calls the advisor
 for posture, dispatches constrained sub-tasks, retries on failure, and halts on the exhaustion
