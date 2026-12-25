@@ -1,13 +1,16 @@
 # Ask OMP about a saved review
 
-If the [inventory commands](omp-inventory.md) are active, substitute
-`scorchkit-reader` for `omp` in the saved-review examples on this page.
-For example, run `scorchkit-reader status` in an enrolled folder.
+On Apple silicon, the signed reader opens one saved ScorchKit report in
+OMP 19.8.4. Reading a report needs neither the inventory VM nor a model
+account. Use the [verified installer](reader-install.md) for first setup.
 
-This Apple silicon component opens one saved ScorchKit report in OMP 19.8.4.
-Use the [verified installer](reader-install.md) to prepare a local candidate,
-then open a new terminal and type `omp sample`. Questions about the selected
-record work locally without a provider.
+| Installation | Try the sample | Check an enrolled folder | Open the reader |
+|---|---|---|---|
+| Standalone reader | `omp sample` | `omp status` | `omp` |
+| Reader alongside the [inventory commands](omp-inventory.md) | `scorchkit-reader sample` | `scorchkit-reader status` | `scorchkit-reader` |
+
+The examples below use the standalone command. If the inventory commands
+are installed, substitute `scorchkit-reader` for `omp` in the shell examples.
 
 ## Use an enrolled project
 
@@ -99,6 +102,15 @@ the [Blackfrost rates](https://blackfrostai.com/pricing) checked on 20
 December 2026 UTC. Per million tokens, input was USD 0.40, cached input
 USD 0.04 and output USD 1.50 including reasoning. Missing usage stays
 unknown. A provider statement is required to establish actual charges.
+
+### Reopen earlier readings
+
+Type `readings` to see the original model and reported token counts.
+Earlier `DeepSeek-V4.1-Flash` attempts count toward the allowance on the
+UTC day they ran. Their cost estimate stays unknown because historical
+rates may differ. If a stored model is unrecognized, the reader blocks
+new requests and keeps the local report available. Preserve the original
+history. A new preview always shows the model selected for that request.
 
 ## Work with your records
 

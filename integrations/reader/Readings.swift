@@ -81,13 +81,17 @@ struct Counts: Codable {
     }
 
     // USD per million tokens from the Blackfrost catalog on 20 December 2026 UTC.
-    var description: String {
+    func description(for model: String) -> String {
         let tokens = "\(prompt_tokens) in, \(completion_tokens) out"
         guard let cached = prompt_tokens_details?.cached_tokens else {
             return tokens + ". Cached input and estimate unknown."
         }
+        let detail = tokens + ", \(cached) cached"
+        guard model == Blackfrost.Model.flash1214.rawValue else {
+            return detail + ". Historical rate and estimate unknown."
+        }
         let cost = Double(prompt_tokens - cached) * 0.40 + Double(cached) * 0.04 + Double(completion_tokens) * 1.50
-        return tokens + ", \(cached) cached. Estimated USD " +
+        return detail + ". Estimated USD " +
             String(format: "%.8f", locale: Locale(identifier: "en_US_POSIX"), cost / 1_000_000) + "."
     }
 }
@@ -130,7 +134,7 @@ struct ReadingRound: Codable {
 
     var valid: Bool {
         isDigest(source) && isDigest(summary) && isLabel(label) && isVersion(release) &&
-        model == Blackfrost.model && (1...6).contains(readings.count) &&
+        Blackfrost.Model(rawValue: model) != nil && (1...6).contains(readings.count) &&
         Set(readings.map(\.role)).count == readings.count && readings.allSatisfy(\.valid)
     }
 

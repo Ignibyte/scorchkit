@@ -3,7 +3,12 @@ import Foundation
 // One text-only request, to one origin. This adapter implements no tool, retry, redirect,
 // or model substitution protocol. A new session isolates each role and each reading.
 enum Blackfrost {
-    static let model = "DeepSeek-V4.1-Flash-1214-Derisked"
+    // Keep earlier pins for journal attribution. Only the selected model can be requested.
+    enum Model: String {
+        case flash = "DeepSeek-V4.1-Flash"
+        case flash1214 = "DeepSeek-V4.1-Flash-1214-Derisked"
+    }
+    static let model = Model.flash1214.rawValue
     static let audience = "Blackfrost / " + model
     static let endpoint = "https://blackfrostai.com/api/v1/chat/completions"
     static let outputTokens = 512

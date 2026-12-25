@@ -34,12 +34,15 @@ export default function inventory(api) {
       return { content: [{ type: 'text', text: result }], details: { role: args.role } }
     },
   })
+  async function refresh(event: 'opened' | 'turn-ended', ctx) {
+    const status = JSON.parse(await post(event))
+    ctx.ui.setWidget('inventory', [process.env.INVENTORY_LINE, process.env.INVENTORY_BUILD, status])
+  }
   api.on('session_start', async (_event, ctx) => {
     api.setActiveTools(['inventory_opinion'])
     ctx.ui.setStatus('inventory', process.env.INVENTORY_LABEL)
-    ctx.ui.setWidget('inventory', [process.env.INVENTORY_LINE, process.env.INVENTORY_BUILD])
-    await post('opened')
+    await refresh('opened', ctx)
   })
-  api.on('agent_end', async () => { await post('turn-ended') })
+  api.on('agent_end', async (_event, ctx) => { await refresh('turn-ended', ctx) })
   api.on('session_shutdown', async () => { await post('closed') })
 }

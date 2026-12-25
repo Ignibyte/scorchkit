@@ -6,9 +6,11 @@ private identity and storage binding, and the matching Docker volumes.
 `scorchkit-project backup` exports observations. Save workspace notes,
 module source and original inputs separately.
 
-The [inventory review](omp-inventory.md) uses `omp-inventory` from the installed Mac profile
-and the Linux guest. You can move the downloaded installer packages without
-changing either one. Keep the checkout at its installed path.
+The [inventory review](omp-inventory.md) uses the installed Mac launcher,
+the original checkout and the `scorchkit` Lima guest. Keep the checkout at
+its installed path. Moving downloaded installers leaves these components
+alone. If the guest is missing, you can still [compare the installed
+files](omp-inventory.md#roll-back-or-update) and open a [saved report](reader.md).
 
 ## What was in Downloads
 
@@ -75,6 +77,9 @@ enrollment starts a separate history.
 
 ## What can be regenerated
 
+- **`integrations/defense/target/` and `integrations/project/runtime/target/`**
+  contain local Cargo build outputs. Leave them out of commits. Keep any
+  particular build you need for later comparison.
 - **`target/debug/`** contains Rust build products. After builds and tests
   finish, you can remove this cache if you do not need that particular
   debug binary. The next build recreates it.

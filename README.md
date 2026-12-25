@@ -183,10 +183,17 @@ compiler for [custom text reports](integrations/project/template/docs/module-dev
 It needs no core checkout or host Rust toolchain. The project supports
 local evidence review. For details on the full engine see [Install](#install).
 
-On the previously prepared Mac, `omp-inventory` still opens the
-[legacy VM review](docs/guide/omp-inventory.md). Use `omp-inventory --status`
-to see earlier opinions and `scorchkit --version` to identify the guest
-engine. The [local files guide](docs/guide/local-files.md) describes retained data.
+## Choose a review on Apple silicon
+
+| Task | Where to start | What it needs |
+|---|---|---|
+| Check a lockfile and compare a build record | [Release inventory](docs/guide/omp-inventory.md) · `omp-inventory --status` | The installed checkout and a running `scorchkit` Lima guest with its inventory database |
+| Reopen a saved report | [Saved reader](#open-a-saved-review-in-omp) · `scorchkit-reader status` | The signed reader and an enrolled folder |
+| Practice a refusal, restart and close | [Synthetic panel](docs/guide/omp.md#rehearse-a-refusal-and-restart) | A private rehearsal installation with bundled examples |
+
+All three checks work without a model account. If the VM is unavailable,
+you can still [compare installed inventory files](docs/guide/omp-inventory.md#roll-back-or-update)
+and [locate saved records](docs/guide/local-files.md#what-to-keep).
 
 ## Open a saved review in OMP
 
@@ -203,9 +210,8 @@ or `preview panel` shows the exact data and audience for an optional
 [DeepSeek reading](docs/guide/reader.md#ask-a-live-reader). Sending requires
 a second decision. Type `readings` to reopen replies, see which roles
 stopped and check reported usage without sending more requests.
-The [simulated panel](docs/guide/omp.md) is a separate
-offline rehearsal. You can also
-[try the CLI](#try-a-review) on any supported platform.
+
+You can also [try the CLI](#try-a-review) on any supported platform.
 The [local review beta](docs/planning/LOCAL-BETA.md) works with saved records
 and requires no model provider. Running [application checks](#application-checks-and-authorization)
 requires a separate engagement policy.

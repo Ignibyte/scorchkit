@@ -202,10 +202,12 @@ later, Swift, tmux, sandbox-exec, `OMP_BIN` pointing to the
 [qualified OMP binary](omp.md), and `OMP_LICENSE` pointing to its
 [19.8.4 license](https://raw.githubusercontent.com/can1357/oh-my-pi/v19.8.4/LICENSE).
 The gate builds the Rust reader and checks [signed installation and recovery](reader-install.md)
-in disposable home directories.
-All platforms run the offline repair and reopening suite. CI exercises
-the installed extension on a separate Apple silicon runner.
-
+in disposable home directories. Both gate 23 and Mac CI run the
+[inventory replay](omp-inventory.md#repeat-the-local-checks) with the pinned
+OMP client and simulated guest and provider replies. This covers interrupted
+reviews, reviewer failures and request limits without a VM or provider key.
+The separate VM check requires the prepared guest. All platforms run the
+offline repair and reopening suite.
 
 Run `just functional` to reopen a saved investigation in two independent ScorchKit server processes.
 Both servers reject a mismatched run digest. The HTTP check starts a loopback server, signs in,

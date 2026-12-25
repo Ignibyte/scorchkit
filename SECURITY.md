@@ -389,6 +389,11 @@ account, installed tools, staging sources and both hosts as trusted.
   It records the previous links in `switch.json` and actions in
   `installation.log`. Protect the private staging directory, including older
   versions required for rollback. Close reviews before changing the install.
+- The passive `stage.py --verify-installed` comparison reads only the
+  inventory links and expected private candidate files against the trusted
+  checkout. Each installed file read is bounded by its expected size plus
+  one byte. The command emits a local pass or failure event and exit status.
+  It does not invoke the candidate, write state or contact the guest.
 - Blackfrost sharing requires the selected case digest and an operator-provided
   credential. Interactive approval applies to one displayed review and roster.
   Only a foreground yes can request the named OMP Chat entry via the macOS
@@ -409,6 +414,9 @@ account, installed tools, staging sources and both hosts as trusted.
   rationale. The optional Codex interpretation has its own 80-second limit
   and separate credential and provider policy. An operator can decline that
   reading. No response can alter the formal evidence or approve a release.
+  The host checks saved opinions against the case, model, role and assignment.
+  Unavailable readings retain a bounded category without a provider error
+  body. Use `--require-review` for mandatory coverage in any language.
 
 ## Offline defense checker
 

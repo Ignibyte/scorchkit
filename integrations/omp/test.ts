@@ -36,6 +36,7 @@ function deny(args: string[]) {
   assert.equal(result.status, 1)
   assert.equal(result.stdout, '')
   assert(!result.stderr.includes('SENSITIVE'))
+  return result.stderr
 }
 async function until(test: () => boolean) {
   const end = Date.now() + 70000
@@ -154,6 +155,24 @@ try {
   console.log('Interrupted interactive dispatch recovered')
   assert.match(cli('review', 'limited', '1'), /budget_exhausted/)
   reject('resume', 'limited')
+  for (const [name, attempts, scenario] of [['exact', '5', 'normal'], ['retry', '6', 'refusal']]) {
+    cli('review', name, attempts, scenario)
+    if (scenario === 'refusal') cli('resume', name)
+    const status = cli('status', name)
+    assert.match(status, /opinions 4\/4 \| closer blocked \(budget exhausted\)/)
+    assert.match(status, /Gaps CLOSE budget_exhausted/)
+    const before = read(latest(name))
+    assert.equal(before.report.handoff.closing, 'pending')
+    assert.match(reject('close', name), /budget exhausted.*new round/)
+    assert.match(reject('resume', name), /budget exhausted.*new round/)
+    assert.deepEqual(read(latest(name)), before)
+  }
+  cli('review', 'finished', '6', 'normal')
+  assert.match(cli('close', 'finished'), /closer returned/)
+  assert.doesNotMatch(reject('resume', 'finished'), /budget exhausted/)
+  assert.match(cli('review', 'held', '1', 'hold'), /MANAGER hold/)
+  assert.doesNotMatch(reject('resume', 'held'), /budget exhausted/)
+  console.log('Exhausted closing budgets reported without changing the formal report')
   for (const mode of ['hold', 'duplicate']) {
     const out = cli('review', mode, '3', mode)
     if (mode === 'hold') assert.match(out, /MANAGER hold/)

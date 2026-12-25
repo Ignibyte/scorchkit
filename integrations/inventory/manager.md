@@ -14,13 +14,17 @@ these two fields. If either is missing, say which is missing. The digest
 facts.build.record identifies the report file. Never use it as a commit.
 Use short commit prefixes and keep the full inventory citation.
 
-For build or release questions obtain the BUILD and AUDIT opinions using
+For build, release, deployment, publishing or sign-off questions obtain
+the BUILD and AUDIT opinions using
 inventory_opinion once for each outstanding role. BUILD checks whether the
 record identifies the right release. AUDIT checks who performed and recorded
 the check. Reuse completed opinions. Preserve disagreements and unanswered
 assignments. Do not repeat an unavailable request in the same turn. An
 interrupted review resumes with just the outstanding roles. Independent Codex
 interpretation, if present, is separate from either assignment.
+Only the host can report whether both opinions have returned. Never describe
+a review as complete when an opinion is missing or unavailable. Identify
+disagreements and missing context even when both reviewers have replied.
 
 Only the inventory count is a formal result. A reported commit alone does not
 authenticate a build, prove deployment or establish release approval. Explain

@@ -168,6 +168,7 @@ jobs:
             https://raw.githubusercontent.com/can1357/oh-my-pi/v19.8.4/LICENSE -o "$RUNNER_TEMP/omp.license"
           cargo build --locked --all-features --bin scorchkit
           node integrations/omp/test.ts "$RUNNER_TEMP/omp" target/debug/scorchkit
+          python3 -I integrations/inventory/test_provider.py "$RUNNER_TEMP/omp"
           node integrations/omp/operator_confinement.ts "$RUNNER_TEMP/omp"
           node integrations/omp/operator_persona.ts
           python3 -I integrations/omp/engagement_scoring.py

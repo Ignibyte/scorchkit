@@ -9,6 +9,8 @@ import { brief, fixture, observations, validate, type Role } from './protocol.ts
 import { agent, route, scenarios } from './provider.ts'
 
 const maxBudget = 12
+export class ExhaustedBudget extends Error {}
+export const budgetMessage = 'Review budget exhausted. Start a new round to include a separate close.'
 const rounds = join(root, 'rounds')
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const digest = (data: unknown) => sha(JSON.stringify(data))
@@ -203,6 +205,8 @@ function journal(name: string, release: string, createBudget?: number) {
 function dashboard(book, command: string) {
   const { report, events, budget, base, manager } = book.state
   const { handoff, workflow } = report
+  // Rust determines whether closing is formally eligible. The host owns the launch budget.
+  const blockedClose = handoff.closing === 'pending' && events.length >= budget
   const rows = events.map(
     ({ role, result }) =>
       role +
@@ -222,7 +226,7 @@ function dashboard(book, command: string) {
       '/' +
       handoff.assigned +
       ' | closer ' +
-      handoff.closing +
+      (blockedClose ? 'blocked (budget exhausted)' : handoff.closing) +
       ' | verified ' +
       handoff.verified_controls +
       ' | ' +
@@ -231,9 +235,11 @@ function dashboard(book, command: string) {
     ...(Object.values(handoff.outstanding).includes('refused_without_reason')
       ? ['Explicit refusal · provider supplied no reason']
       : []),
+    ...(blockedClose ? [budgetMessage] : []),
     'Gaps ' +
       (Object.entries(handoff.outstanding)
         .map(([k, v]) => k + ' ' + v)
+        .concat(blockedClose ? ['CLOSE budget_exhausted'] : [])
         .join(', ') || 'none') +
       ' | open cases ' +
       report.session.open_cases,
@@ -289,7 +295,7 @@ export async function run(line: string, pin: string, signal: AbortSignal, releas
   async function dispatch(role: Role) {
     signal.throwIfAborted()
     const { events, report, budget } = book.state
-    check(events.length < budget, 'budget exhausted')
+    if (events.length >= budget) throw new ExhaustedBudget()
     const input = brief(role, report, outstanding(report))
     const test =
       role === 'MANAGER'
@@ -306,13 +312,14 @@ export async function run(line: string, pin: string, signal: AbortSignal, releas
     book.save(book.state.events.map((e) => (e.session === session ? { ...e, result } : e)))
   }
   if (command === 'review') await dispatch('MANAGER')
-  if (command === 'resume')
-    check(
-      book.state.manager?.decision === 'review' &&
-        outstanding(book.state.report).length &&
-        book.state.events.length < book.state.budget,
-      'no eligible resume',
-    )
+  if (command === 'resume') {
+    const { events, budget, manager, report } = book.state
+    const remaining = outstanding(report).length
+    check(manager?.decision === 'review' && (remaining || report.handoff.closing === 'pending'),
+      'no eligible resume')
+    if (events.length >= budget) throw new ExhaustedBudget()
+    check(remaining, 'no eligible resume')
+  }
   if (command === 'close') {
     check(book.state.report.handoff.closing === 'pending', 'closing blocked')
     await dispatch('CLOSE')

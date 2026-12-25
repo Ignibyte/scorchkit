@@ -209,7 +209,9 @@ def exercise(tmp, release):
     interrupted = log["rounds"][-1]
     interrupted["withdrawn"] = False
     row = interrupted["readings"][0]
-    row.update(state="requesting", started=time.time() - 978307200)
+    # Future attempts count conservatively. Keep these checks stable across UTC midnight.
+    attempt_time = time.time() - 978307200 + 120
+    row.update(state="requesting", started=attempt_time)
     row.pop("observed")
     row.pop("reason")
     journal.write_bytes(json.dumps(log).encode())
@@ -230,7 +232,7 @@ def exercise(tmp, release):
     # still consumed the attempt and tokens, but supplied no usable answer.
     replay = json.loads(preserved)
     past = replay["rounds"][-1]
-    stamp = time.time() - 978307200
+    stamp = attempt_time
     session_role = next(r for r in past["readings"] if r["role"] == "Session")
     cutoff = dict(session_role, state="failed", reason="Provider reported a length limit",
                   started=stamp, observed=stamp, usage={"prompt_tokens": 180, "completion_tokens": 512,
@@ -244,6 +246,29 @@ def exercise(tmp, release):
             "180 in, 512 out, 0 cached", "Estimated USD 0.00084000")
         ask("readings 2", "Prior readings hidden.")
         ask("show source", "saved 2   open 2", "READ ONLY")
+    # An earlier pin remains an attribution, never a choice for a new request.
+    earlier = dict(replay["rounds"][-1], model="DeepSeek-V4.1-Flash")
+    replay["rounds"].append(earlier)
+    journal.write_bytes(json.dumps(replay).encode())
+    head.write_text(json.dumps({"next": hashlib.sha256(journal.read_bytes()).hexdigest()}))
+    mixed = journal.read_bytes()
+    with session(tmp, app, first) as ask:
+        ask("", "Review B", "0/1 answered")
+        old = ask("readings 4", "DeepSeek-V4.1-Flash · earlier build",
+                  "180 in, 512 out, 0 cached. Historical rate and estimate unknown.")
+        assert "Estimated USD" not in old
+        ask("readings 3", "DeepSeek-V4.1-Flash-1214-Derisked", "Estimated USD 0.00084000")
+        ask("preview manager", "Private preview. Nothing sent.", "DeepSeek-V4.1-Flash-1214-Derisked")
+        ask("next", "3/0 requests", "share ")
+    assert journal.read_bytes() == mixed
+    earlier["model"] = "unrecognized-model"
+    journal.write_bytes(json.dumps(replay).encode())
+    head.write_text(json.dumps({"next": hashlib.sha256(journal.read_bytes()).hexdigest()}))
+    status = local("status")
+    assert "Live history unavailable" in status and "2 open, 2 saved" in status
+    local("limit", "12", fail=True)
+    journal.write_bytes(mixed)
+    head.write_text(json.dumps({"next": hashlib.sha256(mixed).hexdigest()}))
     local("select", "NEW")
     assert not any("reader-request-" in p.read_text() or "reader-credential" in p.read_text()
                    for p in (root / "decisions").glob("*.json"))

@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { check, root, verify, isolated, read } from './release.ts'
-import { run } from './review.ts'
+import { budgetMessage, ExhaustedBudget, run } from './review.ts'
 import { flags, environment } from './provider.ts'
 
 const [pin, ...command] = process.argv.slice(2)
@@ -39,8 +39,8 @@ async function interactive() {
       client.pause()
       try {
         client.end(JSON.stringify(await execute(request)))
-      } catch {
-        client.end(JSON.stringify([failure]))
+      } catch (error) {
+        client.end(JSON.stringify([error instanceof ExhaustedBudget ? budgetMessage : failure]))
       }
     })
   })
@@ -95,7 +95,7 @@ try {
   } finally {
     db.close()
   }
-} catch {
-  console.error(failure)
+} catch (error) {
+  console.error(error instanceof ExhaustedBudget ? budgetMessage : failure)
   process.exitCode = 1
 }

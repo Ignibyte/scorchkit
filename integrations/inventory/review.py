@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import secrets
 import signal
+import socket
 import sqlite3
 import stat
 import subprocess
@@ -151,11 +152,19 @@ class History:
                                    "ORDER BY rowid", (self.case,))
             latest, completed = {}, {}
             for role, session, state, model, body in rows:
-                if audit_model and role == 'AUDIT' and model != audit_model:
+                if audit_model and role in ROLES and model != (audit_model if role == 'AUDIT' else MANAGER):
                     continue
                 key = role if audit_model else role + '/' + model
+                payload = json.loads(body)
+                if state == 'returned' and role in ROLES:
+                    try:
+                        validate_opinion(payload, role, session)
+                    except (ValueError, TypeError, KeyError):
+                        state, payload = 'unavailable', 'invalid_opinion'
                 latest[key] = dict(session=session, state='interrupted' if state == 'assigned' else state,
-                                   model=model, opinion=json.loads(body))
+                                   model=model, opinion=payload if state == 'returned' else None)
+                if state == 'unavailable':
+                    latest[key]['reason'] = failure_code(payload)
                 if state == 'returned':
                     completed[key] = latest[key]
             # Preserve an accepted reading independently of subsequent failed attempts.
@@ -164,6 +173,21 @@ class History:
                     latest[key] = dict(prior, last_attempt=latest[key])
             return latest
 
+    def review_status(self, audit_model):
+        selected = self.results(audit_model)
+        outstanding = [role for role in ROLES if selected.get(role, {}).get('state') != 'returned']
+        return dict(opinions_complete=not outstanding, outstanding=outstanding,
+                    failures={r: selected[r]['reason'] for r in ROLES if 'reason' in selected.get(r, {})},
+                    roles={role: selected.get(role, {}).get('state', 'missing') for role in ROLES})
+
+    def manager_failure(self, audit_model):
+        with self.lock:
+            row = self.db.execute("SELECT state,body FROM events WHERE case_id=? AND role='MANAGER' "
+                                  "AND model=? AND state IN ('manager-error','provider-answer','provider-request') "
+                                  "AND session IN (SELECT session FROM events WHERE state='manager-roster' AND body=?) "
+                                  "ORDER BY rowid DESC LIMIT 1", (self.case, MANAGER, json.dumps(audit_model))).fetchone()
+        return failure_code(json.loads(row[1])) if row and row[0] == 'manager-error' else None
+
     def close(self):
         self.db.close()
 
@@ -171,7 +195,12 @@ class History:
 def checked_opinion(text, role, assignment):
     require(len(text.encode()) <= 2048, 'oversized opinion')
     result = json.loads(text, object_pairs_hook=unique)
-    require(set(result) == {'control', 'assignment', 'opinion', 'rationale'}
+    validate_opinion(result, role, assignment)
+    return result
+
+
+def validate_opinion(result, role, assignment):
+    require(isinstance(result, dict) and set(result) == {'control', 'assignment', 'opinion', 'rationale'}
             and result['control'] == role and result['assignment'] == assignment
             and result['opinion'] in ('supports', 'disputes', 'needs_context'),
             'incorrect review assignment')
@@ -179,7 +208,6 @@ def checked_opinion(text, role, assignment):
     require(isinstance(reason, str) and reason.strip() and reason.isprintable()
             and len(reason.encode()) <= 512 and not re.search(r'://|@|[/\\]|[A-Za-z0-9_-]{32}', reason),
             'unsafe rationale')
-    return result
 
 
 def run_child(cmd, cwd, env, data, timeout):
@@ -217,6 +245,132 @@ def assistant_text(raw, model, specialist=False):
     return text
 
 
+FAILURES = {
+    'offline': 'No Blackfrost request was authorized.',
+    'budget_exhausted': 'Request allowance exhausted. Reopen the review to continue.',
+    'review_incomplete': 'Release review incomplete. BUILD and AUDIT opinions are required.',
+    'unexpected_format': 'Unexpected Blackfrost response format.',
+    'response_too_large': 'Blackfrost response too large.',
+    'timeout': 'Blackfrost request timed out.',
+    'connection': 'Blackfrost connection failed.',
+    'truncated': 'Blackfrost stream ended early.',
+    'invalid_response': 'Invalid Blackfrost response.',
+    'model_mismatch': 'Blackfrost model mismatch.',
+    'ambiguous': 'Ambiguous Blackfrost answer.',
+    'declined': 'Blackfrost declined the request.',
+    'output_limit': 'Blackfrost output limit reached.',
+    'incomplete_answer': 'Incomplete Blackfrost answer.',
+    'invalid_opinion': 'The specialist reply did not match its assignment.',
+    'reviewer_failed': 'The specialist could not finish.',
+    'unknown': 'Check provider access and the review history.',
+}
+
+
+def failure_code(value):
+    # Earlier journals have null failure bodies. Never display free text from an error record.
+    if isinstance(value, str) and (value in FAILURES or re.fullmatch(r'http_[1-5][0-9]{2}', value)):
+        return value
+    return 'unknown'
+
+
+class ReviewError(Exception):
+    """A bounded failure category with a local, displayable explanation."""
+    def __init__(self, code):
+        self.code = failure_code(code)
+        super().__init__(FAILURES.get(self.code, f'Blackfrost returned HTTP {self.code[5:]}.'))
+
+
+def request_stream(outgoing, key):
+    try:
+        with contextlib.closing(http.client.HTTPSConnection('blackfrostai.com', 443, timeout=25)) as conn:
+            conn.request('POST', '/api/v1/chat/completions', outgoing, {
+                'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+            result = conn.getresponse()
+            if result.status != 200:
+                raise ReviewError(f'http_{result.status}')
+            if result.getheader('Content-Type', '').split(';', 1)[0].strip().lower() != 'text/event-stream':
+                raise ReviewError('unexpected_format')
+            data = result.read(512 * 1024 + 1)
+            if len(data) > 512 * 1024:
+                raise ReviewError('response_too_large')
+            return data
+    except (socket.timeout, TimeoutError) as exc:
+        raise ReviewError('timeout') from exc
+    except (OSError, http.client.HTTPException) as exc:
+        raise ReviewError('connection') from exc
+
+
+def checked_stream(data, model, role, pending, required):
+    """Check the entire single-choice stream before OMP can consume any of it."""
+    packets = [line[5:].strip() for line in data.splitlines() if line.startswith(b'data:')]
+    if not packets or packets.pop() != b'[DONE]' or not packets:
+        raise ReviewError('truncated')
+    finish = None
+    completion = None
+    has_text = has_tools = False
+    tool_frames = []
+    prose = []
+    for i, packet in enumerate(packets):
+        try:
+            frame = json.loads(packet, object_pairs_hook=unique)
+        except (ValueError, RecursionError) as exc:
+            raise ReviewError('invalid_response') from exc
+        if not isinstance(frame, dict):
+            raise ReviewError('invalid_response')
+        if frame.get('model') != model:
+            raise ReviewError('model_mismatch')
+        if 'id' in frame:
+            if not isinstance(frame['id'], str) or not frame['id']:
+                raise ReviewError('invalid_response')
+            if completion is not None and frame['id'] != completion:
+                raise ReviewError('ambiguous')
+            completion = frame['id']
+        choices = frame.get('choices')
+        # A usage-only trailer may follow the finish, but no more answer chunks.
+        if (finish is not None and i == len(packets) - 1 and choices == []
+                and isinstance(frame.get('usage'), dict)):
+            if pending:
+                tool_frames.append(frame)
+            continue
+        if finish is not None or not isinstance(choices, list) or len(choices) != 1:
+            raise ReviewError('ambiguous')
+        choice = choices[0]
+        if (not isinstance(choice, dict) or type(choice.get('index')) is not int
+                or choice['index'] != 0):
+            raise ReviewError('ambiguous')
+        delta = choice.get('delta')
+        if not isinstance(delta, dict) or delta.get('role') not in (None, 'assistant'):
+            raise ReviewError('invalid_response')
+        if delta.get('refusal'):
+            raise ReviewError('declined')
+        content = delta.get('content')
+        if content is not None and not isinstance(content, str):
+            raise ReviewError('invalid_response')
+        has_text |= bool(content and content.strip())
+        has_tools |= bool(delta.get('tool_calls'))
+        if pending:
+            # OMP renders prose in a tool turn too. Pass through only the assignment.
+            prose.append(content or '')
+            choice['delta'] = {k: delta[k] for k in ('role', 'tool_calls') if k in delta}
+            tool_frames.append(frame)
+        finish = choice.get('finish_reason')
+        if finish == 'length':
+            raise ReviewError('output_limit')
+    if finish == 'tool_calls' and role == 'MANAGER' and has_tools:
+        if pending:
+            data = b''.join(b'data: ' + encode(f) + b'\n\n' for f in tool_frames) + b'data: [DONE]\n\n'
+            if len(data) > 512 * 1024:
+                raise ReviewError('response_too_large')
+        return False, data
+    if finish != 'stop' or not has_text or has_tools:
+        raise ReviewError('incomplete_answer')
+    # Even a casual question may elicit an unsolicited claim of completion.
+    if pending and (required or re.search(r'\b(?:review|checks|opinions)\s+(?:(?:is|are|now|all)\s+)*'
+                                          r'(?:completed?|done|finished|returned)\b', ''.join(prose), re.I)):
+        raise ReviewError('review_incomplete')
+    return True, data
+
+
 def ask_to_share(args, facts, roster, history):
     """Choose a recipient for this exact observation, once, from a local terminal."""
     print(f"ScorchKit · {facts['inventory']} · {facts['commit']}")
@@ -240,7 +394,8 @@ def ask_to_share(args, facts, roster, history):
             if role in prior:
                 item = prior[role]
                 answer = item['opinion']
-                print(role, item['state'], f"{answer['opinion']} · {answer['rationale']}" if answer else '')
+                print(role, item['state'], f"{answer['opinion']} · {answer['rationale']}" if answer
+                      else item.get('reason', ''))
         print(f"Share these facts, role instructions, your questions and role replies for this session "
               f"(up to {args.request_limit} requests). Keep private records out of chat.")
         origin = 'environment' if os.environ.get('BLACKFROST_API_KEY') else 'OMP Chat – Blackfrost in Keychain'
@@ -316,15 +471,22 @@ class Endpoint(http.server.BaseHTTPRequestHandler):
             require(role == 'MANAGER' and not length, 'unrecognized operation')
             if self.path in ('/opened', '/turn-ended', '/closed'):
                 app.history.record(self.path[1:], role, model, session=session)
-                return self.reply(200, b'ok')
+                return self.reply(200, encode(app.summary()))
             require(self.path in ('/opinion/BUILD', '/opinion/AUDIT'), 'unknown opinion')
             opinion = app.review(self.path.split('/')[-1])
             self.reply(200, encode(opinion))
         except Exception as e:
+            message = 'Review unavailable. Check provider access and consent.'
             issue = str(e) if type(e) is ValueError else type(e).__name__
+            if isinstance(e, ReviewError):
+                message = issue = str(e)
+                with app.guard:
+                    app.failures[session] = e.code
+                if role == 'MANAGER':
+                    app.history.record('manager-error', role, model, e.code, session)
             app.history.record('request-denied', role, model, issue, session)
             with contextlib.suppress(OSError):
-                self.reply(403, encode(dict(error=dict(message='Review unavailable. Check provider access and consent.'))))
+                self.reply(403, encode(dict(error=dict(message=message))))
 
     def reply(self, status, body, kind='application/json'):
         self.send_response(status)
@@ -339,6 +501,7 @@ class Runtime:
         self.args, self.history, self.facts, self.key = args, history, facts, key
         self.guard = threading.Lock()
         self.sessions = {}
+        self.failures = {}
         self.locks = {r: threading.Lock() for r in ROLES}
         self.sent, self.answered, self.attempts = {}, set(), set()
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Endpoint)
@@ -357,6 +520,29 @@ class Runtime:
         commit, raw = source(self.args.inventory)
         require(commit == self.facts['commit'] and digest(raw) == self.facts['lock_sha256'] and
                 self.facts['build'] == build(self.args.build, commit), 'source has changed')
+
+    def summary(self):
+        review = self.history.review_status(self.args.audit_model)
+        states = review['roles'].copy()
+        for role, reason in review['failures'].items():
+            states[role] += f' ({reason})'
+        roles = ', '.join(f'{role} {state}' for role, state in states.items())
+        with self.guard:
+            used = sum(self.sent.values())
+        return f"Release review · {roles} · {used}/{self.args.request_limit} requests · no release approval"
+
+    def requires_review(self, messages):
+        # The explicit mode covers any language. For ordinary chat look only at the
+        # current question, never at the manager instructions or a previous turn.
+        if self.args.require_review:
+            return True
+        question = self.args.ask
+        if question is None:
+            question = next((m.get('content') for m in reversed(messages) if m['role'] == 'user'), '')
+            if isinstance(question, list):
+                question = ' '.join(item['text'] for item in question)
+        return bool(re.search(r'\b(builds?|releases?|ship(?:ping)?|sign[- ]?off|deploy|deployment|'
+                              r'publish|go[- ]?live|ready for production)\b', question or '', re.I))
 
     def complete(self, role, model, session, payload):
         """Keep credentials in the host and verify the provider's returned model before display."""
@@ -394,42 +580,28 @@ class Runtime:
             require(session in {v[2] for v in self.sessions.values()}, 'expired session')
             if not self.key:
                 self.history.record('provider-unavailable', role, model, session=session)
-                raise ValueError('provider unavailable')
-            require(sum(self.sent.values()) < self.args.request_limit and
-                    (role == 'MANAGER' or not self.sent.get(session)), 'request allowance reached')
+                raise ReviewError('offline')
+            if sum(self.sent.values()) >= self.args.request_limit or (role != 'MANAGER' and self.sent.get(session)):
+                raise ReviewError('budget_exhausted')
             self.sent[session] = self.sent.get(session, 0) + 1
+            self.failures.pop(session, None)
             self.history.record('provider-request', role, model, session=session)
-        conn = http.client.HTTPSConnection('blackfrostai.com', 443, timeout=25)
         try:
-            conn.request('POST', '/api/v1/chat/completions', outgoing, {
-                'Content-Type': 'application/json', 'Authorization': 'Bearer ' + self.key})
-            result = conn.getresponse()
-            require(result.status == 200, f'provider HTTP {result.status}')
-            require(result.getheader('Content-Type', '').startswith('text/event-stream'),
-                    'unexpected provider format')
-            data = result.read(512 * 1024 + 1)
-            require(len(data) <= 512 * 1024, 'oversized reply')
-            packets = [line[5:].strip() for line in data.splitlines() if line.startswith(b'data:')]
-            require(packets and packets.pop() == b'[DONE]' and packets, 'truncated reply')
-            frames = [json.loads(line, object_pairs_hook=unique) for line in packets]
-            require(all(f.get('model') == model for f in frames), 'model mismatch')
-            choices = [c for f in frames for c in f.get('choices', [])]
-            require(choices and not any(c['delta'].get('refusal') for c in choices), 'missing answer')
-            finish = choices[-1].get('finish_reason')
-            require(finish != 'length', 'provider output limit reached')
-            require(finish in ('stop', 'tool_calls'), 'incomplete answer')
+            data = request_stream(outgoing, self.key)
+            pending = (role == 'MANAGER'
+                       and not self.history.review_status(self.args.audit_model)['opinions_complete'])
+            required = pending and self.requires_review(body['messages'])
+            answered, data = checked_stream(data, model, role, pending, required)
             self.current()
             self.history.record('provider-answer', role, model, session=session)
-            if (choices[-1]['finish_reason'] == 'stop' and
-                    any(c['delta'].get('content') for c in choices)):
+            if answered:
                 with self.guard:
                     self.answered.add(session)
             return data
-        except Exception:
-            self.history.record('provider-failed', role, model, session=session)
+        except Exception as error:
+            blocked = isinstance(error, ReviewError) and error.code == 'review_incomplete'
+            self.history.record('review-incomplete' if blocked else 'provider-failed', role, model, session=session)
             raise
-        finally:
-            conn.close()
 
     @contextlib.contextmanager
     def client(self, role, model, session, instruction):
@@ -485,6 +657,7 @@ class Runtime:
             session = str(uuid.uuid4())
             self.history.record('assigned', role, model, session=session)
             skill = REPO / '.agents/skills' / ('scorchkit-review-' + role.lower()) / 'SKILL.md'
+            failure = 'reviewer_failed'
             try:
                 prompt = dict(id=session, control=role, evidence_digest=self.history.case,
                               observation=self.facts)
@@ -496,16 +669,22 @@ class Runtime:
                     raw = run_child(cmd + ['--mode', 'json', '-p', encode(prompt).decode()],
                                     home, env, b'', 55)
                 require(session in self.answered, 'incomplete reviewer')
+                failure = 'invalid_opinion'
                 text = assistant_text(raw, model, specialist=True)
                 result = checked_opinion(text, role, session)
+                failure = 'reviewer_failed'
                 self.current()
                 self.history.record('returned', role, model, result, session)
             except Exception:
-                self.history.record('unavailable', role, model, session=session)
+                self.history.record('unavailable', role, model, self.failures.get(session, failure), session)
             return self.history.results(self.args.audit_model)[role]
 
     def manager(self):
+        self.history.record('manager-roster', model=MANAGER, body=self.args.audit_model)
         instruction = read(HERE / 'manager.md').decode() + '\nApproved review facts and earlier opinions\n'
+        if self.args.require_review:
+            instruction += ('Obtain both BUILD and AUDIT opinions before any final answer in this session, '
+                            'including simple counts. Reuse completed opinions.\n')
         prior = {r: v for r, v in self.history.results(self.args.audit_model).items() if r in ROLES}
         instruction += encode(dict(facts=self.facts, prior=prior)).decode()
         session = self.history.session
@@ -514,10 +693,13 @@ class Runtime:
                 cmd.extend(['--mode', 'json', '-p', self.args.ask])
                 try:
                     output = run_child(cmd, cwd, env, b'', 130)
+                    require(session in self.answered and output.strip(), 'no live manager answer')
+                    answer = assistant_text(output, MANAGER)
                 except ValueError as exc:
-                    raise ValueError('No completed manager reply. Check provider access and the review history.') from exc
-                require(session in self.answered and output.strip(), 'no live manager answer')
-                print(assistant_text(output, MANAGER))
+                    problem = ReviewError(self.failures.get(session))
+                    raise ValueError(f'No completed manager reply. {problem} {self.summary()}') from exc
+                print(self.summary())
+                print(answer)
             else:
                 require(sys.stdin.isatty(), 'interactive terminal required')
                 proc = subprocess.Popen(cmd, cwd=cwd, env=env)
@@ -561,6 +743,8 @@ def run(args, history):
     if args.status:
         print(json.dumps(dict(case=history.case, facts=facts, inventory_run=run_id, import_only=imports,
                               opinions=history.results(), blackfrost=roster,
+                              review=history.review_status(args.audit_model),
+                              manager_failure=history.manager_failure(args.audit_model),
                               independent='Codex gpt-6-sol, Daybreak Blue requested', approval=offers),
                          indent=2), flush=True)
         return
@@ -613,7 +797,8 @@ def run(args, history):
         if args.review:
             result = runtime.review(args.review)
             print(json.dumps(result))
-            require(result['state'] == 'returned', 'specialist unavailable')
+            if result['state'] != 'returned':
+                raise ValueError(f"specialist unavailable. {ReviewError(result.get('reason'))}")
         else:
             runtime.manager()
     finally:
@@ -646,11 +831,15 @@ def main(engine=False, installed_build=False):
         mode.add_argument('--review', choices=ROLES)
         mode.add_argument('--codex', action='store_true')
         mode.add_argument('--ask', help='one question about the inventory')
+        parser.add_argument('--require-review', action='store_true',
+                            help='require BUILD and AUDIT opinions before any manager answer')
     args = parser.parse_args()
     if engine:
         args.status = True
     elif args.offline and args.codex:
         parser.error('--offline cannot request Codex')
+    elif args.require_review and (args.review or args.codex or args.status or args.check):
+        parser.error('--require-review applies to a manager question or interactive session')
     state = HOME / '.local/share/scorchkit-inventory'
     if installed_build and args.inventory == 'root' and not args.inventory_only and args.build is None:
         args.build = state / 'installed-build.json'

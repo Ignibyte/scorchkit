@@ -122,14 +122,27 @@ installation if later rollback detection matters.
   and `mismatch`. Only the first requested attempt gets that simulation.
 - `resume NAME` explicitly requests the remaining specialists. An interrupted
   dispatch keeps its attempt. Check `status` and `usage` before resuming.
-  A held or missing manager decision, exhausted budget or changed evidence
-  requires a fresh name. A missing closer requires an explicit `close NAME`.
+  A held or missing manager decision or changed evidence requires a fresh name.
+- `close NAME` starts a separate closer once all four opinions have returned.
+  Reserve one attempt for this command.
 - `project`, `agents`, `evidence`, `decisions`, `gaps`, `status`, `report` and
   `usage` each take the name. Usage estimates divide serialized bytes by
   four and round up. Worker times can overlap. No charges are measured.
 - For scripting, pass the same words without `/scorch` after the launcher's
   pin. Only one controller may own the package. An operation that records a
   gap can succeed. Read the formal report before drawing conclusions.
+
+### How many attempts does a round need?
+
+The normal path needs six launches for a manager, four specialists and
+a closer. A single refusal followed by a successful retry needs seven.
+
+| Dashboard | Next action |
+|---|---|
+| Specialist missing and attempts remain | Use `resume NAME` to request the outstanding work. |
+| Four opinions and `closer pending` | Use `close NAME`. |
+| `CLOSE budget_exhausted` | Start a new named round with enough attempts. The formal report still records a pending close. |
+| `closer returned` | Read `report NAME`. A closing opinion grants no release approval. |
 
 ## Upgrade, rollback and evaluation
 

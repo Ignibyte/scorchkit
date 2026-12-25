@@ -5,6 +5,8 @@ All notable changes to ScorchKit will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- The [inventory client](docs/guide/omp-inventory.md#read-status-and-resume) rejects incomplete or conflicting replies and retains failure reasons across restarts. The [saved reader](docs/guide/reader.md#reopen-earlier-readings) preserves earlier DeepSeek model names and usage (TICKET-128).
+- The [synthetic panel](docs/guide/omp.md#how-many-attempts-does-a-round-need) reports when four opinions have returned but no attempts remain for the closer (TICKET-128).
 - The [Blue Team quickstart](README.md#start-a-blue-team-review) separates the local ARM64 candidate from the published inventory installer and demonstrates one approved receipt through restart (TICKET-113).
 - Coverage now moves new default LLVM profiles to a private build folder on success or failure. The [local files guide](docs/guide/local-files.md) separates disposable files from saved reports, recovery packages and installation state (TICKET-088).
 - Kept [CLI tracing](docs/guide/development.md#test-public-behavior) on stderr across commands so query warnings cannot corrupt JSON results (TICKET-086).
@@ -31,6 +33,7 @@ All notable changes to ScorchKit will be documented in this file.
 - The engine accepts specialists and an independent closer through a [vendor-neutral host contract](docs/guide/review-host.md). Replace old plugin pins and remove retired AI adapter settings. Built-in inference defaults to disabled. New saved findings use `scorchkit.saved-findings/v1`. Historical snapshots retain their original provenance (TICKET-061).
 
 ### Added
+- Use [`--require-review`](docs/guide/omp-inventory.md#sharing-and-attribution) to require both BUILD and AUDIT before a manager answer. [`--verify-installed`](docs/guide/omp-inventory.md#roll-back-or-update) compares the Mac inventory commands with the checkout. Mac CI and delivery gate 23 run the [offline replay](docs/guide/omp-inventory.md#repeat-the-local-checks) (TICKET-128).
 - An [offline pilot handoff](docs/guide/pilot-readiness.md) with separate signed scope and acknowledgment, replayable control citations, independent scoped retests and explicit rollout holds (TICKET-112).
 - A [local Blue Team acceptance matrix](docs/planning/BLUE-ACCEPTANCE.md) for the pinned ARM64 candidate with a single-project lifecycle, isolated client comparisons and explicit limits on platform and live reviewer claims (TICKET-111).
 - An offline [1.3.16 ARM64 project candidate](integrations/project/README.md#3-start-a-project) with the pinned Kali worker, host-independent creation, original-volume preflight and resumable project upgrades (TICKET-110).

@@ -57,7 +57,7 @@ extension LiveReview {
                 lines.append("Opinion: " + answer.explanation)
                 lines.append("Claims \(answer.open_cases) open, \(answer.verified_controls) verified, approval \(answer.release_approved).")
             }
-            lines.append(row.usage?.description ?? "Usage and charge unknown.")
+            lines.append(row.usage?.description(for: result.model) ?? "Usage and charge unknown.")
             if selected.count == 1 { lines.append("Observed \(time). Client report only. No release approval.") }
         }
         if selected.count > 1 { lines.append("Client observations only. No release approval.") }

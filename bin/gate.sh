@@ -321,6 +321,7 @@ offline_review_gate() {
         fi
         cargo build --locked --all-features --bin scorchkit || return 1
         node integrations/omp/test.ts "$OMP_BIN" "${CARGO_TARGET_DIR:-target}/debug/scorchkit" || return 1
+        python3 -I integrations/inventory/test_provider.py "$OMP_BIN" || return 1
         node integrations/omp/operator_confinement.ts "$OMP_BIN" || return 1
         node integrations/omp/operator_persona.ts || return 1
         python3 -I integrations/omp/engagement_scoring.py || return 1
@@ -364,6 +365,11 @@ gate_selftest() {
         || ! grep -q 'node tests/rustal_console_ui.mjs css' bin/gate.sh \
         || ! grep -q 'bash bin/console.sh check' bin/gate.sh; then
         echo "gate selftest failed: delivery UI evidence is not wired" >&2
+        return 1
+    fi
+    if ! grep -Eq '^[[:space:]]+python3 -I integrations/inventory/test_provider[.]py .* [|][|] return 1$' bin/gate.sh \
+        || ! grep -Eq '^[[:space:]]+python3 -I integrations/inventory/test_provider[.]py ' .github/workflows/ci.yml; then
+        echo "gate selftest failed: inventory provider replay missing from delivery or CI" >&2
         return 1
     fi
     grep -q 'node integrations/omp/operator_confinement.ts' bin/gate.sh || {
