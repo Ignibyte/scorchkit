@@ -1,5 +1,6 @@
 /target
 /examples/*/target
+integrations/**/target/
 /examples/*/Cargo.lock
 *.swp
 *.swo

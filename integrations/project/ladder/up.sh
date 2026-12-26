@@ -46,15 +46,33 @@ if docker inspect "$HOST" >/dev/null 2>&1; then
   exit 0
 fi
 
+# Optional per-rung environment (KEY=VALUE), e.g. a server that must be told to bind 0.0.0.0 rather
+# than loopback so it is reachable inside the range. These set -e variables only; they never publish a
+# port or grant egress. (bash 3.2 + set -u: build the array element by element and expand it guarded.)
+ENV_ARGS=()
+while IFS= read -r _kv; do
+  [ -n "$_kv" ] && ENV_ARGS+=(-e "$_kv")
+done < <(python3 -I - "$LADDER" "$RUNG" <<'PY'
+import json, sys
+doc = json.load(open(sys.argv[1], encoding="utf-8"))
+rid = int(sys.argv[2])
+for r in doc["rungs"]:
+    if r["id"] == rid:
+        for item in (r.get("env") or []):
+            print(item)
+        break
+PY
+)
+
 # No -p/--publish: the target is reachable only from inside the range, never from the host or internet.
 # A rung may pin an architecture (e.g. an amd64-only image that runs under emulation on the arm64
 # lab); pass the matching --platform so the pull/run is deterministic. Unmarked rungs run native with
 # the original run line unchanged. (Two explicit branches: an empty array under bash 3.2 + set -u is
 # an unbound-variable error on this host.)
 if [ -n "$ARCH" ]; then
-  docker run -d --rm --platform "linux/$ARCH" --name "$HOST" --hostname "$HOST" --network "$NETWORK" "$IMAGE" >/dev/null
+  docker run -d --rm --platform "linux/$ARCH" ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} --name "$HOST" --hostname "$HOST" --network "$NETWORK" "$IMAGE" >/dev/null
   echo "rung $RUNG up: $HOST ($IMAGE, linux/$ARCH) on internal $NETWORK"
 else
-  docker run -d --rm --name "$HOST" --hostname "$HOST" --network "$NETWORK" "$IMAGE" >/dev/null
+  docker run -d --rm ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} --name "$HOST" --hostname "$HOST" --network "$NETWORK" "$IMAGE" >/dev/null
   echo "rung $RUNG up: $HOST ($IMAGE) on internal $NETWORK"
 fi
